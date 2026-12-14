@@ -70,12 +70,12 @@ Indian-market additions: ATR and volatility regime, relative volume, turnover, g
 
 ## Current implementation status
 
-- NiftyScope 2 interactive frontend prototype is implemented in `index.html`, `styles.css` and `app.js`.
+- NiftyScope 2 interactive frontend prototype is implemented in `index.html`, `styles.css` and `app.js`.\n- NiftyScope 1 Classic Technical Ratings is available at `classic.html` with its own `classic.js` calculations. Both interfaces share the same Cloudflare Pages domain and link; use the interface tabs to switch.
 - Working interactions: stock search over a starter symbol list, timeframe switching, indicator-category filters, refresh/recalculation, chart rendering and responsive mobile layout.
 - Implemented prototype calculations: SMA, EMA, RSI, MACD, ATR, simplified ADX, Bollinger %B, relative volume, OBV direction and classic pivot levels.
-- The prototype currently uses deterministic synthetic candles. The interface clearly labels this as DEMO MODE; no displayed price, rating or stock reading is live or suitable for trading.
+- Both prototypes currently use deterministic synthetic candles. The interface clearly labels this as DEMO MODE; no displayed price, rating or stock reading is live or suitable for trading.
 - Indian-market fields that require exchange/provider datasets (Nifty 500 master, gap, turnover, relative index strength, delivery volume, F&O open interest and corporate-action status) remain visibly unavailable until connected and validated.
 - GitHub Actions validates JavaScript and deploys the static frontend to Cloudflare Pages project `niftyscope-500`. Deployment requires `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
-- Upstox market-data integration, production-grade candle validation, Nifty 500 universe ingestion, reference comparisons, and NiftyScope 1 remain pending.
+- Upstox market-data integration, production-grade candle validation, Nifty 500 universe ingestion and reference comparisons remain pending. NiftyScope 1 is an initial independent TradingView-inspired implementation; its formula parity still requires validation.
 
 Never remove the demo warning or present synthetic data as real market data.

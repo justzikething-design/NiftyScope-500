@@ -1,4 +1,5 @@
 (() => {
+  let authenticated = false;
   const TIMEFRAMES = {
     "1m": ["minutes","1",30], "2m": ["minutes","2",30], "3m": ["minutes","3",30],
     "5m": ["minutes","5",30], "10m": ["minutes","10",30], "15m": ["minutes","15",30],
@@ -34,6 +35,7 @@
       .filter(c => [c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)).slice(-250);
     if (!candles.length) throw new Error("Upstox returned no historical candles for this symbol/timeframe.");
     const quoteData = quote?.data ? Object.values(quote.data)[0] : null;
+    authenticated = true;
     return {
       status:"ok", source:"Upstox", exchange:"NSE", symbol, instrumentKey:match.instrument_key,
       timeframe, fetchedAt:new Date().toISOString(), quoteTimestamp:quoteData?.timestamp || null,
@@ -41,5 +43,5 @@
       candles, candleMode:"historical_completed"
     };
   }
-  window.NiftyScopePrivate = { getMarket, hasKey:() => true, connect:async()=>true, forget:()=>{} };
+  window.NiftyScopePrivate = { getMarket, hasKey:() => authenticated, connect:async()=>true, forget:()=>{ authenticated = false; } };
 })();

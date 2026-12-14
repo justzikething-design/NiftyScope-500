@@ -8,3 +8,29 @@ let ma=[];for(let n of [10,20,30,50,100,200]){let s=sma(c,n),e=ema(c.slice(-Math
 function counts(a){let c={Buy:0,Sell:0,Neutral:0};a.forEach(x=>c[x.a]++);return c}function label(c){let n=c.Buy-c.Sell,t=c.Buy+c.Sell+c.Neutral;if(n>=Math.max(3,t*.35))return"Strong buy";if(n>=2)return"Buy";if(n<=-Math.max(3,t*.35))return"Strong sell";if(n<=-2)return"Sell";return"Neutral"}function fmt(v){return Number(v).toFixed(5)}function render(){let x=calc(),oc=counts(x.osc),mc=counts(x.ma),all=counts([...x.osc,...x.ma]);function gauge(key,c){let net=(c.Buy-c.Sell)/(c.Buy+c.Sell+c.Neutral||1);$("g"+key).style.setProperty("--needle",(net*75)+"deg");$("r"+key).textContent=label(c);$("r"+key).style.color=c.Buy>c.Sell?"var(--green)":c.Sell>c.Buy?"var(--red)":"var(--amber)";$("c"+key).innerHTML=["Sell","Neutral","Buy"].map(k=>'<div>'+k+'<b>'+c[k]+'</b></div>').join("")}gauge("Overall",all);gauge("Osc",oc);gauge("Ma",mc);
 function rows(a){return a.map(z=>'<tr><td>'+z.n+'</td><td>'+fmt(z.v)+'</td><td><span class="classic-action '+z.a.toLowerCase()+'">'+z.a+'</span></td></tr>').join("")}$("oscRows").innerHTML=rows(x.osc);$("maRows").innerHTML=rows(x.ma);let b=x.b,pr=b.at(-2),H=pr.high,L=pr.low,C=pr.close,P=(H+L+C)/3,R=H-L,W=(H+L+2*C)/4;let piv=[["R3",P+2*R,P+R,C+1.1*R,W+2*R],["R2",P+R*.618,P+R*.618,C+1.1*R/2,W+R],["R1",2*P-L,P+R*.382,C+1.1*R/4,2*W-L],["P",P,P,P,W],["S1",2*P-H,P-R*.382,C-1.1*R/4,2*W-H],["S2",P-R*.618,P-R*.618,C-1.1*R/2,W-R],["S3",P-2*R,P-R,C-1.1*R,W-2*R]];$("pivotRows").innerHTML=piv.map(row=>'<tr>'+row.map((v,i)=>'<td>'+(i?v.toFixed(2):v)+'</td>').join("")+'</tr>').join("");$("company").textContent=names[$("symbol").value.toUpperCase()]||"Nifty 500 constituent";$("symbol").value=$("symbol").value.toUpperCase()}
 $("symbol").addEventListener("change",render);$("tf").addEventListener("change",render);render();
+
+// Authenticated private Upstox candles replace the illustrative series only after a successful fetch.
+const syntheticBars = bars;
+let privateBars = null;
+bars = function(){ return privateBars || syntheticBars(); };
+async function loadPrivateUpstox() {
+  const button = $("connectDataBtn");
+  if (button) { button.disabled = true; button.textContent = "Connecting…"; }
+  try {
+    const data = await window.NiftyScopePrivate.getMarket($("symbol").value.trim().toUpperCase(), $("tf").value);
+    if (!data) return;
+    privateBars = data.candles.map(c => ({ open:c.open, high:c.high, low:c.low, close:c.close, volume:c.volume, time:c.time }));
+    render();
+    const status = $("marketStatus");
+    if (status) status.innerHTML = "<i></i> UPSTOX SNAPSHOT";
+    const banner = document.querySelector(".demo-banner");
+    if (banner) banner.innerHTML = "<span>ⓘ</span><div><b>Authenticated Upstox historical candles connected.</b> Ratings use completed candles returned by Upstox. Last fetched: " + new Date(data.fetchedAt).toLocaleString("en-IN", { timeZone:"Asia/Kolkata" }) + " IST. Live quote is shown separately in the intelligence view.</div>";
+    if (button) button.textContent = "Refresh Upstox";
+  } catch (error) {
+    alert(error.message);
+    if (button) button.textContent = "Retry Upstox";
+  } finally { if (button) button.disabled = false; }
+}
+$("connectDataBtn")?.addEventListener("click", loadPrivateUpstox);
+$("symbol")?.addEventListener("change", () => { if (window.NiftyScopePrivate.hasKey()) loadPrivateUpstox(); });
+$("tf")?.addEventListener("change", () => { if (window.NiftyScopePrivate.hasKey()) loadPrivateUpstox(); });

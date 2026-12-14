@@ -31,6 +31,7 @@ jobs:
           node --check functions/_middleware.js
           node --check functions/api/upstox/quote.js
           node --check functions/api/upstox/candles.js
+          node --check functions/api/upstox/instruments.js
 
       - name: Validate required frontend files
         run: |
@@ -42,6 +43,7 @@ jobs:
           test -s functions/_middleware.js
           test -s functions/api/upstox/quote.js
           test -s functions/api/upstox/candles.js
+          test -s functions/api/upstox/instruments.js
           grep -q 'DEMO MODE' index.html
           grep -q 'Demonstration data' index.html
 

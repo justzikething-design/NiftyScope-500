@@ -65,8 +65,11 @@ Indian-market additions: ATR and volatility regime, relative volume, turnover, g
 - Separate GitHub repository and Cloudflare deployment.
 - Prefer Cloudflare Pages + Workers; add KV/D1 only when the actual requirements justify persistent storage.
 - Keep provider credentials in GitHub/Cloudflare secrets. Never commit API keys.
-- Public dashboard should be free to access, with rate limits and caching.
-- Public display/redistribution of exchange/provider data must comply with the relevant data licence and API terms.
+- This deployment is intended for the owner's personal use only.
+- Upstox market data must remain private to the authenticated account holder; do not share the dashboard or its data with other users.
+- Protect the entire site and all `/api/upstox/*` routes with a Cloudflare Access application restricted to the owner's email.
+- Keep provider credentials in Cloudflare Pages secrets. Never commit API keys or expose them in browser JavaScript.
+- Upstox market-data API calls are made server-side only, after Cloudflare Access JWT verification.
 
 ## Current implementation status
 
@@ -76,6 +79,9 @@ Indian-market additions: ATR and volatility regime, relative volume, turnover, g
 - Both prototypes currently use deterministic synthetic candles. The interface clearly labels this as DEMO MODE; no displayed price, rating or stock reading is live or suitable for trading.
 - Indian-market fields that require exchange/provider datasets (Nifty 500 master, gap, turnover, relative index strength, delivery volume, F&O open interest and corporate-action status) remain visibly unavailable until connected and validated.
 - GitHub Actions validates JavaScript and deploys the static frontend to Cloudflare Pages project `niftyscope-500`. Deployment requires `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
-- Upstox market-data integration, production-grade candle validation, Nifty 500 universe ingestion and reference comparisons remain pending. NiftyScope 1 is an initial independent TradingView-inspired implementation; its formula parity still requires validation.
+- Private Upstox Pages Functions have been added for NSE instrument search, full market quotes and historical candles. They fail closed unless Cloudflare Access JWT verification is configured and valid.
+- The private API functions require Cloudflare Pages environment variables/secrets: `UPSTOX_ACCESS_TOKEN`, `CF_ACCESS_TEAM_DOMAIN` (the full `team-name.cloudflareaccess.com` hostname) and `CF_ACCESS_AUD` (the Access application's AUD tag).
+- The site is not yet live-data-ready: Cloudflare Access must first be configured for the whole site and restricted to the owner's email; the three environment values must be added in Cloudflare Pages; then the frontend must be connected to the private API and validated with actual Upstox responses.
+- Do not remove the synthetic-data warning until real candles, source timestamps, exchange session boundaries and formula calculations have been validated.
 
 Never remove the demo warning or present synthetic data as real market data.

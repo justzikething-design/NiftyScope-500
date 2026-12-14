@@ -34,3 +34,31 @@ function render(){let x=calc(),s=score(x),sig=signal(s.overall),positive=x.last.
 function choose(sym){state.symbol=sym;state.bars=makeBars(sym,state.tf);$("symbolInput").value=sym;$("symbolSuggestions").classList.add("hidden");render()}
 function suggestions(q){let list=STOCKS.filter(x=>x[0].includes(q.toUpperCase())||x[1].toLowerCase().includes(q.toLowerCase())).slice(0,7);$("symbolSuggestions").innerHTML=list.map(x=>'<button data-symbol="'+x[0]+'"><b>'+x[0]+'</b><small>'+x[1]+'</small></button>').join("");$("symbolSuggestions").classList.toggle("hidden",!list.length)}
 $("symbolInput").addEventListener("input",e=>suggestions(e.target.value));$("symbolInput").addEventListener("focus",e=>suggestions(e.target.value));$("symbolSuggestions").addEventListener("click",e=>{let b=e.target.closest("[data-symbol]");if(b)choose(b.dataset.symbol)});$("symbolDrop").onclick=()=>suggestions($("symbolInput").value);$("timeframes").addEventListener("click",e=>{let b=e.target.closest("[data-tf]");if(!b)return;state.tf=b.dataset.tf;document.querySelectorAll("[data-tf]").forEach(x=>x.classList.toggle("selected",x===b));state.bars=makeBars(state.symbol,state.tf);render()});document.querySelectorAll(".filter").forEach(b=>b.onclick=()=>{state.filter=b.dataset.filter;document.querySelectorAll(".filter").forEach(x=>x.classList.toggle("active",x===b));render()});$("refreshBtn").onclick=()=>{state.bars=makeBars(state.symbol,state.tf);render()};$("classicTab").onclick=()=>{location.href="./classic.html"};$("intelligenceTab").onclick=()=>{};window.addEventListener("resize",()=>drawChart(calc()));state.bars=makeBars(state.symbol,state.tf);render();
+
+
+// Private Upstox connection: historical candles are only used after authenticated fetch succeeds.
+async function loadPrivateUpstox() {
+  const button = $("connectDataBtn");
+  if (button) { button.disabled = true; button.textContent = "Connecting…"; }
+  try {
+    const data = await window.NiftyScopePrivate.getMarket(state.symbol, state.tf);
+    if (!data) return;
+    state.bars = data.candles.map(c => ({ open:c.open, high:c.high, low:c.low, close:c.close, volume:c.volume, time:c.time }));
+    state.liveQuote = data.lastPrice;
+    render();
+    const status = $("marketStatus");
+    if (status) status.innerHTML = "<i></i> UPSTOX SNAPSHOT";
+    const banner = document.querySelector(".demo-banner");
+    if (banner) banner.innerHTML = "<span>ⓘ</span><div><b>Authenticated Upstox data connected.</b> Chart and indicators use returned historical candles. The quote is a separate exchange snapshot; candle completion and timestamps remain distinct. Last fetched: " + new Date(data.fetchedAt).toLocaleString("en-IN", { timeZone:"Asia/Kolkata" }) + " IST.</div>";
+    if (data.lastPrice != null) $("lastPrice").textContent = "₹" + Number(data.lastPrice).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2});
+    if (data.quoteTimestamp) $("asOf").textContent = "Quote timestamp: " + data.quoteTimestamp;
+    $("calcStatus").textContent = "UPSTOX HISTORICAL";
+    if (button) button.textContent = "Refresh Upstox";
+  } catch (error) {
+    alert(error.message);
+    if (button) button.textContent = "Retry Upstox";
+  } finally { if (button) button.disabled = false; }
+}
+$("connectDataBtn")?.addEventListener("click", loadPrivateUpstox);
+$("timeframes")?.addEventListener("click", () => { if (window.NiftyScopePrivate.hasKey()) setTimeout(loadPrivateUpstox, 0); });
+$("symbolSuggestions")?.addEventListener("click", () => { if (window.NiftyScopePrivate.hasKey()) setTimeout(loadPrivateUpstox, 0); });

@@ -1,0 +1,72 @@
+# NiftyScope 500
+
+Free, mobile-first Indian equity technical-analysis platform for the Nifty 500 universe.
+
+## Two analysis interfaces
+
+### NiftyScope 1 — Classic Technical Ratings
+A TradingView-style technical-ratings view with:
+- Overall Summary: Strong Buy / Buy / Neutral / Sell / Strong Sell
+- Separate Oscillators and Moving Averages ratings
+- Indicator-by-indicator values and actions
+- Standard pivot levels (Classic, Fibonacci, Camarilla, Woodie; additional formulas where validated)
+- Timeframes: 1m, 5m, 15m, 30m, 1h, 2h, 4h, 1D and 1W where data availability permits.
+
+This is an independently implemented, formula-transparent approximation. It is not affiliated with TradingView and will not use TradingView proprietary code or data.
+
+### NiftyScope 2 — Indian Market Technical Intelligence
+A richer analysis interface with:
+- Trend, momentum, volatility, volume and market-structure modules
+- Relative strength versus Nifty 50 / relevant sector index
+- Gap and opening-range analysis
+- Liquidity and turnover context
+- Delivery-volume context when a licensed/reliable data source provides it
+- F&O open-interest and expiry context for eligible derivatives stocks when data is available
+- Multi-timeframe alignment and disagreement
+- Explainable signal contributors, data freshness and confidence/coverage indicators
+
+## Market universe
+- Official Nifty 500 constituents, refreshed from an authoritative source.
+- NSE symbols and instrument identifiers must be validated against the provider's instrument master.
+- Delisted, suspended, newly listed and corporate-action-affected securities require explicit handling.
+
+## Data integrity requirements
+- Use exchange-session-aware candle construction in Asia/Kolkata.
+- Distinguish completed candles from forming candles.
+- Validate OHLCV ordering, missing intervals, duplicates, stale data and abnormal gaps.
+- Do not silently treat missing volume as zero.
+- Record source, interval, timestamp and adjustment status.
+- Corporate-action adjustment status must be surfaced; do not assume every provider series is adjusted.
+- Ratings must disclose stale or incomplete input data.
+
+## Initial technical indicators
+Oscillators: RSI, Stochastic, CCI, ADX, Awesome Oscillator, Momentum, MACD, Stochastic RSI, Williams %R, Bull/Bear Power, Ultimate Oscillator.
+
+Moving averages: SMA, EMA, VWMA, Hull MA, Ichimoku components, using documented periods including 10, 20, 30, 50, 100 and 200 where sufficient history exists.
+
+Indian-market additions: ATR and volatility regime, relative volume, turnover, gap analysis, opening range, relative strength, pivot/support/resistance and (only with suitable data) delivery percentage and derivatives open interest.
+
+## Rating methodology
+- Every indicator has a documented formula, input requirements and Buy/Neutral/Sell rule.
+- Aggregation uses transparent counts/weights; no hidden predictive claims.
+- Avoid double-counting highly correlated indicators. The interface must show raw counts and category scores.
+- Insufficient history or stale/incomplete candles produce "Insufficient data", not a fabricated Neutral.
+- Oscillator, Moving Average and overall ratings remain separate.
+- A rating is an indicator summary, not a guaranteed forecast or investment recommendation.
+
+## Validation
+1. Unit-test formulas against independently calculated reference fixtures.
+2. Compare Classic ratings against a reference platform only when symbol, exchange, timeframe, candle close and indicator parameters match.
+3. Test across large-cap, mid-cap, low-liquidity, volatile, trending, sideways and gap-heavy NSE stocks.
+4. Backtest ratings as historical observations without look-ahead bias; report costs and survivorship limitations.
+5. Track data coverage, freshness, missing candles and calculation errors.
+
+## Deployment direction
+- Separate GitHub repository and Cloudflare deployment.
+- Prefer Cloudflare Pages + Workers; add KV/D1 only when the actual requirements justify persistent storage.
+- Keep provider credentials in GitHub/Cloudflare secrets. Never commit API keys.
+- Public dashboard should be free to access, with rate limits and caching.
+- Public display/redistribution of exchange/provider data must comply with the relevant data licence and API terms.
+
+## Project status
+Initial repository created. Data provider integration, indicator implementation, validation and deployment are pending.

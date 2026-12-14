@@ -79,9 +79,10 @@ Indian-market additions: ATR and volatility regime, relative volume, turnover, g
 - Both prototypes currently use deterministic synthetic candles. The interface clearly labels this as DEMO MODE; no displayed price, rating or stock reading is live or suitable for trading.
 - Indian-market fields that require exchange/provider datasets (Nifty 500 master, gap, turnover, relative index strength, delivery volume, F&O open interest and corporate-action status) remain visibly unavailable until connected and validated.
 - GitHub Actions validates JavaScript and deploys the static frontend to Cloudflare Pages project `niftyscope-500`. Deployment requires `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
-- Private Upstox Pages Functions have been added for NSE instrument search, full market quotes and historical candles. They fail closed unless Cloudflare Access JWT verification is configured and valid.
+- Private Upstox Pages Functions are wired for NSE instrument search, full market quotes and historical candles. `private-data.js` now requests these endpoints from both interfaces and converts returned completed candles for indicator calculations.
+- All `/api/upstox/*` routes fail closed unless a valid Cloudflare Access JWT is present. The website itself must also be protected by a Cloudflare Access application restricted to the owner email.
 - The private API functions require Cloudflare Pages environment variables/secrets: `UPSTOX_ACCESS_TOKEN`, `CF_ACCESS_TEAM_DOMAIN` (the full `team-name.cloudflareaccess.com` hostname) and `CF_ACCESS_AUD` (the Access application's AUD tag).
-- The site is not yet live-data-ready: Cloudflare Access must first be configured for the whole site and restricted to the owner's email; the three environment values must be added in Cloudflare Pages; then the frontend must be connected to the private API and validated with actual Upstox responses.
+- The site is not yet verified with live data: Cloudflare Access must be configured for the whole site and restricted to the owner email. Set `UPSTOX_ACCESS_TOKEN`, `CF_ACCESS_TEAM_DOMAIN`, and `CF_ACCESS_AUD` in GitHub Actions secrets (the deployment workflow syncs them to Pages), then test the connection against actual Upstox responses.
 - Do not remove the synthetic-data warning until real candles, source timestamps, exchange session boundaries and formula calculations have been validated.
 
 Never remove the demo warning or present synthetic data as real market data.

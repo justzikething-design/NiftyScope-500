@@ -68,5 +68,14 @@ Indian-market additions: ATR and volatility regime, relative volume, turnover, g
 - Public dashboard should be free to access, with rate limits and caching.
 - Public display/redistribution of exchange/provider data must comply with the relevant data licence and API terms.
 
-## Project status
-Initial repository created. Data provider integration, indicator implementation, validation and deployment are pending.
+## Current implementation status
+
+- NiftyScope 2 interactive frontend prototype is implemented in `index.html`, `styles.css` and `app.js`.
+- Working interactions: stock search over a starter symbol list, timeframe switching, indicator-category filters, refresh/recalculation, chart rendering and responsive mobile layout.
+- Implemented prototype calculations: SMA, EMA, RSI, MACD, ATR, simplified ADX, Bollinger %B, relative volume, OBV direction and classic pivot levels.
+- The prototype currently uses deterministic synthetic candles. The interface clearly labels this as DEMO MODE; no displayed price, rating or stock reading is live or suitable for trading.
+- Indian-market fields that require exchange/provider datasets (Nifty 500 master, gap, turnover, relative index strength, delivery volume, F&O open interest and corporate-action status) remain visibly unavailable until connected and validated.
+- GitHub Actions validates JavaScript and deploys the static frontend to Cloudflare Pages project `niftyscope-500`. Deployment requires `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
+- Upstox market-data integration, production-grade candle validation, Nifty 500 universe ingestion, reference comparisons, and NiftyScope 1 remain pending.
+
+Never remove the demo warning or present synthetic data as real market data.

@@ -84,8 +84,6 @@ jobs:
           else
             echo "UPSTOX_ACCESS_TOKEN secret not configured; private market API will remain disabled."
           fi
-          else
-          fi
 
       - name: Deploy static dashboard
         env:

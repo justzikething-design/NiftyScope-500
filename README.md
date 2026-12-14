@@ -70,7 +70,7 @@ Indian-market additions: ATR and volatility regime, relative volume, turnover, g
 
 ## Current implementation status
 
-- NiftyScope 2 interactive frontend prototype is implemented in `index.html`, `styles.css` and `app.js`.\n- NiftyScope 1 Classic Technical Ratings is available at `classic.html` with its own `classic.js` calculations. Both interfaces share the same Cloudflare Pages domain and link; use the interface tabs to switch.
+- NiftyScope 2 interactive frontend prototype is implemented in `index.html`, `styles.css` and `app.js`.\n\n- NiftyScope 1 Classic Technical Ratings is available at `classic.html` with its own `classic.js` calculations. Both interfaces share the same Cloudflare Pages domain and link; use the interface tabs to switch.
 - Working interactions: stock search over a starter symbol list, timeframe switching, indicator-category filters, refresh/recalculation, chart rendering and responsive mobile layout.
 - Implemented prototype calculations: SMA, EMA, RSI, MACD, ATR, simplified ADX, Bollinger %B, relative volume, OBV direction and classic pivot levels.
 - Both prototypes currently use deterministic synthetic candles. The interface clearly labels this as DEMO MODE; no displayed price, rating or stock reading is live or suitable for trading.

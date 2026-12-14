@@ -28,6 +28,7 @@ jobs:
         run: |
           node --check app.js
           node --check classic.js
+          node --check private-data.js
           node --check functions/_middleware.js
           node --check functions/api/upstox/quote.js
           node --check functions/api/upstox/candles.js
@@ -40,6 +41,7 @@ jobs:
           test -s app.js
           test -s classic.html
           test -s classic.js
+          test -s private-data.js
           test -s functions/_middleware.js
           test -s functions/api/upstox/quote.js
           test -s functions/api/upstox/candles.js

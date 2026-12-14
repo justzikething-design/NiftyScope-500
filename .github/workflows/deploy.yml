@@ -66,17 +66,25 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
-          NIFTYSCOPE_ACCESS_KEY: ${{ secrets.NIFTYSCOPE_ACCESS_KEY }}
+          CF_ACCESS_TEAM_DOMAIN: ${{ secrets.CF_ACCESS_TEAM_DOMAIN }}
+          CF_ACCESS_AUD: ${{ secrets.CF_ACCESS_AUD }}
         run: |
+          if [ -n "$CF_ACCESS_TEAM_DOMAIN" ]; then
+            printf '%s' "$CF_ACCESS_TEAM_DOMAIN" | wrangler pages secret put CF_ACCESS_TEAM_DOMAIN --project-name niftyscope-500
+          else
+            echo "CF_ACCESS_TEAM_DOMAIN must be configured in GitHub secrets or Cloudflare Pages."
+          fi
+          if [ -n "$CF_ACCESS_AUD" ]; then
+            printf '%s' "$CF_ACCESS_AUD" | wrangler pages secret put CF_ACCESS_AUD --project-name niftyscope-500
+          else
+            echo "CF_ACCESS_AUD must be configured in GitHub secrets or Cloudflare Pages."
+          fi
           if [ -n "$UPSTOX_ACCESS_TOKEN" ]; then
             printf '%s' "$UPSTOX_ACCESS_TOKEN" | wrangler pages secret put UPSTOX_ACCESS_TOKEN --project-name niftyscope-500
           else
             echo "UPSTOX_ACCESS_TOKEN secret not configured; private market API will remain disabled."
           fi
-          if [ -n "$NIFTYSCOPE_ACCESS_KEY" ]; then
-            printf '%s' "$NIFTYSCOPE_ACCESS_KEY" | wrangler pages secret put NIFTYSCOPE_ACCESS_KEY --project-name niftyscope-500
           else
-            echo "NIFTYSCOPE_ACCESS_KEY secret not configured; private market API will remain locked."
           fi
 
       - name: Deploy static dashboard

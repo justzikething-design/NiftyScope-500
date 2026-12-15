@@ -2,7 +2,9 @@ const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache
 function reply(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS }); }
 const allowed = new Set(["minutes:1","minutes:2","minutes:3","minutes:5","minutes:10","minutes:15","minutes:30","minutes:60","hours:1","hours:2","hours:3","hours:4","hours:5","days:1","weeks:1","months:1"]);
 function validDate(value) { return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z")); }
+function nseSessionOpen(now=new Date()) { const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(now); const v=Object.fromEntries(parts.map(x=>[x.type,x.value])); const m=Number(v.hour)*60+Number(v.minute); return ["Mon","Tue","Wed","Thu","Fri"].includes(v.weekday) && m>=555 && m<930; }
 export async function onRequestGet({ request, env }) {
+  if(!nseSessionOpen()) return reply({error:"NSE market is closed. Upstox API request blocked to preserve quota.",code:"MARKET_CLOSED"},403);
   const q = new URL(request.url).searchParams;
   const key = q.get("instrument_key") || "";
   const unit = q.get("unit") || "minutes";

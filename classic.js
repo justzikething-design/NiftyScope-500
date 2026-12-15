@@ -22,9 +22,9 @@ async function loadPrivateUpstox() {
     privateBars = data.candles.map(c => ({ open:c.open, high:c.high, low:c.low, close:c.close, volume:c.volume, time:c.time }));
     render();
     const status = $("marketStatus");
-    if (status) status.innerHTML = "<i></i> UPSTOX SNAPSHOT";
+    if (status) status.innerHTML = "<i></i> UPSTOX LIVE · 15s QUOTES";
     const banner = document.querySelector(".demo-banner");
-    if (banner) banner.innerHTML = "<span>ⓘ</span><div><b>Authenticated Upstox historical candles connected.</b> Ratings use completed candles returned by Upstox. Last fetched: " + new Date(data.fetchedAt).toLocaleString("en-IN", { timeZone:"Asia/Kolkata" }) + " IST. Live quote is shown separately in the intelligence view.</div>";
+    if (banner) banner.innerHTML = "<span>ⓘ</span><div><b>UPSTOX DATA CONNECTED.</b> Ratings use completed candles. LTP refreshes every 15 seconds; candles refresh every 60 seconds. Last candle: " + new Date(data.fetchedAt).toLocaleString("en-IN", { timeZone:"Asia/Kolkata" }) + " IST. Live quote is shown separately in the intelligence view.</div>";
     if (button) button.textContent = "Refresh Upstox";
   } catch (error) {
     alert(error.message);
@@ -34,3 +34,21 @@ async function loadPrivateUpstox() {
 $("connectDataBtn")?.addEventListener("click", loadPrivateUpstox);
 $("symbol")?.addEventListener("change", () => { if (window.NiftyScopePrivate.hasKey()) loadPrivateUpstox(); });
 $("tf")?.addEventListener("change", () => { if (window.NiftyScopePrivate.hasKey()) loadPrivateUpstox(); });
+
+
+// Keep the Classic Ratings interface synchronized with the live Upstox feed.
+let classicQuoteTimer=null, classicCandleTimer=null;
+function startClassicLivePolling(){
+  if(classicQuoteTimer) clearInterval(classicQuoteTimer);
+  if(classicCandleTimer) clearInterval(classicCandleTimer);
+  classicQuoteTimer=setInterval(async()=>{
+    try{
+      const q=await window.NiftyScopePrivate.getQuote($("symbol").value.trim().toUpperCase());
+      const status=$("marketStatus");
+      if(status) status.title="LTP ₹"+q.lastPrice.toFixed(2)+(q.timestamp?" · "+q.timestamp:"");
+    }catch(e){const status=$("marketStatus");if(status)status.title=e.message;}
+  },15000);
+  classicCandleTimer=setInterval(()=>loadPrivateUpstox(),60000);
+}
+const classicInitialLoader=loadPrivateUpstox;
+loadPrivateUpstox=async function(){await classicInitialLoader();if(window.NiftyScopePrivate.hasKey())startClassicLivePolling();};

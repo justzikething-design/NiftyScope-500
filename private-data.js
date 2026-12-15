@@ -83,7 +83,11 @@
       low:Number(c[3]), close:Number(c[4]), volume:c[5] == null ? null : Number(c[5])
     })).filter(c => Number.isFinite(c.timestamp) && [c.open,c.high,c.low,c.close].every(Number.isFinite))
       .sort((a,b) => a.timestamp-b.timestamp);
-    const completed = candles.filter(c => c.timestamp + duration <= now.getTime()).slice(-500);
+    const istParts = new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(now);
+    const ist = Object.fromEntries(istParts.map(x=>[x.type,x.value]));
+    const minuteOfDay = Number(ist.hour)*60+Number(ist.minute);
+    const sessionClosed = !["Mon","Tue","Wed","Thu","Fri"].includes(ist.weekday) || minuteOfDay >= 930 || minuteOfDay < 555;
+    const completed = candles.filter(c => c.timestamp + duration <= now.getTime() || (timeframe === "1D" && sessionClosed && istDate(new Date(c.timestamp)) === to)).slice(-500);
     if (completed.length < 30) throw new Error("Upstox returned only " + completed.length + " completed candles. More history is required for reliable indicator calculations.");
     for (let i=1;i<completed.length;i++) {
       if (completed[i].timestamp <= completed[i-1].timestamp) throw new Error("Duplicate or unordered candle timestamps detected.");

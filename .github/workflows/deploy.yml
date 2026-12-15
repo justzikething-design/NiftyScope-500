@@ -1,4 +1,5 @@
 name: Deploy NiftyScope 500 to Cloudflare Pages
+# Final validation: both public interfaces use Upstox and the official full NSE universe.
 
 on:
   push:

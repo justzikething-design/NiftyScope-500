@@ -22,7 +22,7 @@
     <div class="control-divider"></div>
     <div class="asof"><label>CALCULATION STATUS</label><b id="calcStatus">DEMO SNAPSHOT</b><small id="asOf">Illustrative data · not live</small></div>
   </section>
-  <div class="demo-banner"><span>ⓘ</span><div><b>Separate development workspace.</b> Interface 03 is the experimental copy of Interface 02. Changes here will not alter Interfaces 01 or 02.</div></div>
+  <section class="panel replay-panel"><div class="panel-heading"><div><span class="eyebrow">HISTORICAL REPLAY</span><h2>Time rollback · candle by candle</h2></div><span class="tag muted">CACHED DATA ONLY</span></div><div class="replay-controls"><label>TRADING DATE <select id="replayDate"><option value="">Load cached data first</option></select></label><label class="replay-slider-label">CANDLE <input id="replaySlider" type="range" min="0" max="0" value="0" disabled><small id="replayTime">No replay data loaded</small></label><div class="replay-buttons"><button id="replayPrev" disabled>◀ Previous</button><button id="replayPlay" disabled>Play</button><button id="replayNext" disabled>Next ▶</button></div></div><p id="replayStatus" class="method-note">Replay reads previously cached Upstox candles on this device; it does not request new market data.</p></section>
   <section class="headline-grid">
     <article class="panel score-panel">
       <div class="panel-heading"><div><span class="eyebrow">NIFTYSCOPE COMPOSITE</span><h2>Technical outlook</h2></div><span class="tag">MODEL 2</span></div>
@@ -79,5 +79,5 @@
   <footer><div class="brand small-brand"><span class="brand-mark">N</span><b>NIFTYSCOPE 500</b></div><span>Independent technical calculations · Not investment advice</span><span id="footerBuild">Interface 03 · Live Upstox build</span></footer>
 </main>
 </div>
-<script src="../live.js"></script>
+<script src="../live.js"></script><script src="../replay.js"></script>
 </body></html>

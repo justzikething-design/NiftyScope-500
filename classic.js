@@ -20,6 +20,7 @@ async function loadPrivateUpstox() {
     const data = await window.NiftyScopePrivate.getMarket($("symbol").value.trim().toUpperCase(), $("tf").value);
     if (!data) return;
     privateBars = data.candles.map(c => ({ open:c.open, high:c.high, low:c.low, close:c.close, volume:c.volume, time:c.time }));
+    const lp=$("livePrice"); if(lp && data.quote) lp.textContent="NSE LTP ₹"+data.quote.lastPrice.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+(data.quote.timestamp?" · "+data.quote.timestamp:"");
     render();
     const status = $("marketStatus");
     if (status) status.innerHTML = "<i></i> UPSTOX LIVE · 15s QUOTES";
@@ -44,6 +45,7 @@ function startClassicLivePolling(){
   classicQuoteTimer=setInterval(async()=>{
     try{
       const q=await window.NiftyScopePrivate.getQuote($("symbol").value.trim().toUpperCase());
+      const lp=$("livePrice"); if(lp) lp.textContent="NSE LTP ₹"+q.lastPrice.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+(q.timestamp?" · "+q.timestamp:"");
       const status=$("marketStatus");
       if(status) status.title="LTP ₹"+q.lastPrice.toFixed(2)+(q.timestamp?" · "+q.timestamp:"");
     }catch(e){const status=$("marketStatus");if(status)status.title=e.message;}

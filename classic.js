@@ -63,5 +63,5 @@ loadPrivateUpstox=async function(){await classicInitialLoader();if(window.NiftyS
 
 // Load the official full constituent universe and latest exchange data on opening.
 loadNifty500Universe();
-$("symbol").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const s=e.target.value.trim().toUpperCase();if(s){e.target.value=s;render();loadPrivateUpstox();}}});
+$("symbol").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const s=e.target.value.trim().toUpperCase();if(s){e.target.value=s;privateBars=null;render();loadPrivateUpstox();}}});
 if($("connectDataBtn")) setTimeout(()=>loadPrivateUpstox(),250);

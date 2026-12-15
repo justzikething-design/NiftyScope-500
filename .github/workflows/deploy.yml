@@ -41,6 +41,7 @@ jobs:
           test -s styles.css
           test -s app.js
           test -s live.html
+          test -s live/index.html
           test -s live.js
           test -s classic.html
           test -s classic.js
@@ -101,7 +102,7 @@ jobs:
           FROM_DATE=$(TZ=Asia/Kolkata date -d '30 days ago' +%F)
           CANDLES=$(curl --retry 3 --retry-delay 5 --retry-all-errors -fsS "$BASE/api/upstox/candles?instrument_key=$ENCODED_KEY&unit=minutes&interval=1&to_date=$TO_DATE&from_date=$FROM_DATE")
           printf '%s' "$CANDLES" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);const a=j.data?.candles||[];if(j.status!=="success"||!a.length)throw Error("1-minute candle smoke test failed: "+s);console.log("Upstox 1m candles OK · "+a.length+" candles");});'
-          LIVE_PAGE=$(curl --retry 3 --retry-delay 5 --retry-all-errors -fsS "$BASE/live.html")
+          LIVE_PAGE=$(curl --retry 3 --retry-delay 5 --retry-all-errors -fsS "$BASE/live/")
           if ! printf '%s' "$LIVE_PAGE" | grep -q 'Interface 03 Live Intelligence'; then
             echo "Unexpected /live.html response: ${LIVE_PAGE:0:700}"
             exit 1

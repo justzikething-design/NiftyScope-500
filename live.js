@@ -93,3 +93,15 @@ loadPrivateUpstox=async function(){await initialLiveLoader();if(state.liveConnec
 
 // Attempt the private Upstox connection automatically when the interface opens.
 if($("connectDataBtn")) setTimeout(()=>loadPrivateUpstox(),250);
+
+// Allow exact NSE symbols across the full universe, not only the starter suggestions.
+$("symbolInput").addEventListener("keydown",event=>{
+  if(event.key!=="Enter") return;
+  const symbol=event.target.value.trim().toUpperCase();
+  if(!symbol) return;
+  state.symbol=symbol;
+  state.bars=makeBars(symbol,state.tf);
+  render();
+  $("symbolSuggestions").classList.add("hidden");
+  if(window.NiftyScopePrivate.hasKey()) loadPrivateUpstox();
+});

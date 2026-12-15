@@ -31,8 +31,9 @@ async function loadPrivateUpstox() {
     if (banner) banner.innerHTML = "<span>ⓘ</span><div><b>"+(data.cached?"MARKET CLOSED · LOCAL CACHE":"UPSTOX DATA CONNECTED.")+"</b> Ratings use completed candles. "+(data.cached?"Showing previously saved data from this device. No Upstox API request was made.":"Quotes refresh every 15 seconds and candles every 60 seconds during NSE market hours only.")+" Latest candle: " + (data.latestCandleTime||"not timestamped") + ".</div>";
     if (button) button.textContent = "Refresh Upstox";
   } catch (error) {
-    alert(error.message);
-    if (button) button.textContent = "Retry Upstox";
+    const banner=document.querySelector(".demo-banner");
+    if(banner) banner.innerHTML="<span>ⓘ</span><div><b>NO SAVED MARKET DATA.</b> "+error.message+" Any visible fallback values are illustrative only.</div>";
+    if (button) button.textContent = "Retry during market hours";
   } finally { if (button) button.disabled = false; }
 }
 $("connectDataBtn")?.addEventListener("click", loadPrivateUpstox);
@@ -62,5 +63,5 @@ loadPrivateUpstox=async function(){await classicInitialLoader();if(window.NiftyS
 
 // Load the official full constituent universe and latest exchange data on opening.
 loadNifty500Universe();
-$("symbol").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const s=e.target.value.trim().toUpperCase();if(s){e.target.value=s;render();if(window.NiftyScopePrivate.hasKey())loadPrivateUpstox();}}});
+$("symbol").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const s=e.target.value.trim().toUpperCase();if(s){e.target.value=s;render();loadPrivateUpstox();}}});
 if($("connectDataBtn")) setTimeout(()=>loadPrivateUpstox(),250);

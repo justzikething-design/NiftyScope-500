@@ -134,7 +134,7 @@
     return result;
   }
   window.NiftyScopePrivate = {
-    getMarket, getQuote, getUniverse, isMarketOpen:marketSession, hasKey:() => connected,
+    getMarket, getQuote, getUniverse, getCachedMarket:(symbol,timeframe)=>readMarketCache(String(symbol||"").trim().toUpperCase(),timeframe), isMarketOpen:marketSession, hasKey:() => connected,
     forget:() => { connected = false; instrumentCache.clear(); }
   };
 })();

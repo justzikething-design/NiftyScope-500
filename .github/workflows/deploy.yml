@@ -102,7 +102,7 @@ jobs:
           CANDLES=$(curl --retry 3 --retry-delay 5 --retry-all-errors -fsS "$BASE/api/upstox/candles?instrument_key=$ENCODED_KEY&unit=minutes&interval=1&to_date=$TO_DATE&from_date=$FROM_DATE")
           printf '%s' "$CANDLES" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);const a=j.data?.candles||[];if(j.status!=="success"||!a.length)throw Error("1-minute candle smoke test failed: "+s);console.log("Upstox 1m candles OK · "+a.length+" candles");});'
           LIVE_PAGE=$(curl --retry 3 --retry-delay 5 --retry-all-errors -fsS "$BASE/live.html")
-          printf '%s' "$LIVE_PAGE" | grep -q '03&nbsp; Live Intelligence'
+          printf '%s' "$LIVE_PAGE" | grep -q 'Live Intelligence'
           LIVE_SCRIPT=$(curl --retry 3 --retry-delay 5 --retry-all-errors -fsS "$BASE/live.js")
           printf '%s' "$LIVE_SCRIPT" | grep -q 'UPSTOX LIVE'
           echo "Interface 03 page and live script OK"

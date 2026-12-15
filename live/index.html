@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080d18"><meta name="description" content="NiftyScope 500 — Indian market technical intelligence">
+<title>NiftyScope 500 | Interface 03 Live Intelligence</title>
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+<div class="app-shell">
+<header class="topbar">
+  <a class="brand" href="#"><span class="brand-mark">N</span><span><b>NIFTYSCOPE<span class="brand-500">500</span></b><small>INDIAN MARKET TECHNICAL INTELLIGENCE · LIVE 03</small></span></a>
+  <div class="top-actions"><span class="market-status" id="marketStatus"><i></i> CONNECTING UPSTOX</span><button class="icon-btn" id="connectDataBtn" title="Connect private Upstox data">Connect Upstox</button><button class="icon-btn" id="refreshBtn" title="Refresh demo calculations">↻</button><button class="avatar">NS</button></div>
+</header>
+<main>
+  <section class="welcome-row"><div><div class="eyebrow">LIVE MARKET INTELLIGENCE / TECHNICAL ANALYSIS</div><h1>See the live market beneath the price.</h1><p>Live Upstox quotes, completed exchange candles and multi-layer technical analysis.</p></div><div class="session-card"><span class="pulse"></span><div><b>Market data connection</b><small id="connectionText">Awaiting Upstox integration</small></div></div></section>
+  <nav class="product-tabs" aria-label="Switch analysis interface"><a class="product-tab switch-tab" href="../classic.html">01&nbsp; Classic Ratings <small>TradingView-style</small></a><a class="product-tab switch-tab" href="../index.html">02&nbsp; NiftyScope Intelligence <small>Original interface</small></a><a class="product-tab active switch-tab" href="./" aria-current="page">03&nbsp; Live Intelligence <small>Upstox connected</small></a></nav>
+  <section class="control-panel">
+    <div class="stock-picker"><label for="symbolInput">NIFTY 500 STOCK</label><div class="search-wrap"><span>⌕</span><input id="symbolInput" value="RELIANCE" autocomplete="off" aria-label="Search stock"><button id="symbolDrop">⌄</button><div id="symbolSuggestions" class="suggestions hidden"></div></div><small id="companyName">Reliance Industries Ltd.</small></div>
+    <div class="control-divider"></div>
+    <div class="time-controls"><label>TIMEFRAME</label><div class="timeframes" id="timeframes"><button data-tf="1m">1m</button><button data-tf="5m">5m</button><button data-tf="15m">15m</button><button data-tf="30m">30m</button><button data-tf="1h" class="selected">1H</button><button data-tf="2h">2H</button><button data-tf="4h">4H</button><button data-tf="1D">1D</button><button data-tf="1W">1W</button></div><small>All timestamps use Asia/Kolkata</small></div>
+    <div class="control-divider"></div>
+    <div class="asof"><label>CALCULATION STATUS</label><b id="calcStatus">DEMO SNAPSHOT</b><small id="asOf">Illustrative data · not live</small></div>
+  </section>
+  <div class="demo-banner"><span>ⓘ</span><div><b>Connecting to Upstox.</b> Live quote and completed candle data are being loaded. If connection fails, any fallback readings remain clearly marked as demo data.</div></div>
+  <section class="headline-grid">
+    <article class="panel score-panel">
+      <div class="panel-heading"><div><span class="eyebrow">NIFTYSCOPE COMPOSITE</span><h2>Technical outlook</h2></div><span class="tag">MODEL 2</span></div>
+      <div class="score-main"><div class="score-ring" id="scoreRing"><div><strong id="scoreValue">68</strong><small>/ 100</small></div></div><div class="score-copy"><span class="signal-pill buy" id="overallSignal">BUY BIAS</span><h3 id="outlookTitle">Constructive trend</h3><p id="outlookText">Trend and momentum are aligned in this illustrative snapshot.</p></div></div>
+      <div class="score-scale"><span>BEARISH</span><div><i></i></div><span>BULLISH</span></div>
+      <div class="score-breakdown"><div><span>Trend</span><b id="trendScore">74</b><div class="mini-track"><i id="trendBar"></i></div></div><div><span>Momentum</span><b id="momentumScore">66</b><div class="mini-track"><i id="momentumBar"></i></div></div><div><span>Participation</span><b id="participationScore">58</b><div class="mini-track"><i id="participationBar"></i></div></div><div><span>Structure</span><b id="structureScore">71</b><div class="mini-track"><i id="structureBar"></i></div></div></div>
+    </article>
+    <article class="panel price-panel">
+      <div class="panel-heading"><div><span class="eyebrow">PRICE & TREND CONTEXT</span><h2 id="priceTitle">RELIANCE · 1H</h2></div><span class="tag muted">CONNECTING</span></div>
+      <div class="price-line"><strong id="lastPrice">₹1,284.60</strong><span class="positive" id="priceChange">+0.84% <small>illustrative</small></span></div>
+      <div class="chart-legend"><span><i class="legend-price"></i> Price</span><span><i class="legend-ema"></i> EMA 20</span><span><i class="legend-ema50"></i> EMA 50</span></div>
+      <canvas id="priceChart" height="190" aria-label="Illustrative price and moving average chart"></canvas>
+      <div class="chart-footer"><span>Previous candles</span><span>Latest candle →</span></div>
+    </article>
+  </section>
+  <section class="metrics-grid">
+    <article class="metric-card"><span>VOLATILITY REGIME</span><b id="volRegime">NORMAL</b><small id="atrValue">ATR(14) · —</small></article>
+    <article class="metric-card"><span>RELATIVE VOLUME</span><b id="relVolume">1.24×</b><small>Compared with 20-bar average</small></article>
+    <article class="metric-card"><span>RSI (14)</span><b id="rsiValue">57.8</b><small id="rsiState">Momentum: positive</small></article>
+    <article class="metric-card"><span>ADX (14)</span><b id="adxValue">24.6</b><small id="adxState">Trend strength: developing</small></article>
+  </section>
+  <section class="content-grid">
+    <article class="panel">
+      <div class="panel-heading"><div><span class="eyebrow">ENGINE CONTRIBUTIONS</span><h2>What is driving the rating?</h2></div><span class="tag">EXPLAINABLE</span></div>
+      <div class="contribution-list" id="contributionList"></div>
+      <div class="method-note">Scores are normalized component readings, not probabilities of profit. Correlated indicators are grouped to reduce double counting.</div>
+    </article>
+    <article class="panel">
+      <div class="panel-heading"><div><span class="eyebrow">INDIAN MARKET CONTEXT</span><h2>Local market diagnostics</h2></div><span class="tag muted">DATA-DEPENDENT</span></div>
+      <div class="diagnostic-list">
+        <div><span>Opening gap</span><b id="gapValue">Awaiting data</b><small>Previous close vs session open</small></div>
+        <div><span>Turnover / liquidity</span><b id="turnoverValue">Awaiting data</b><small>Value traded and liquidity profile</small></div>
+        <div><span>Relative strength vs Nifty 50</span><b id="relativeStrength">Awaiting data</b><small>Same-period comparative return</small></div>
+        <div><span>Delivery participation</span><b class="neutral-text">Not connected</b><small>Requires licensed delivery-volume data</small></div>
+        <div><span>F&O positioning</span><b class="neutral-text">Not connected</b><small>OI analysis for eligible F&O stocks only</small></div>
+      </div>
+    </article>
+  </section>
+  <section class="panel indicator-panel">
+    <div class="panel-heading"><div><span class="eyebrow">CALCULATED INDICATORS</span><h2>Indicator detail</h2><p class="subheading">Values are recalculated when the stock or timeframe changes.</p></div><div class="filter-tabs"><button class="filter active" data-filter="all">All</button><button class="filter" data-filter="trend">Trend</button><button class="filter" data-filter="momentum">Momentum</button><button class="filter" data-filter="volatility">Volatility</button><button class="filter" data-filter="volume">Volume</button></div></div>
+    <div class="table-scroll"><table><thead><tr><th>INDICATOR</th><th>VALUE</th><th>READING</th><th>INTERPRETATION</th></tr></thead><tbody id="indicatorRows"></tbody></table></div>
+  </section>
+  <section class="bottom-grid">
+    <article class="panel">
+      <div class="panel-heading"><div><span class="eyebrow">PRICE STRUCTURE</span><h2>Key levels</h2></div><span class="tag muted">CLASSIC PIVOT</span></div>
+      <div class="levels" id="levels"></div>
+    </article>
+    <article class="panel">
+      <div class="panel-heading"><div><span class="eyebrow">TIMEFRAME AGREEMENT</span><h2>Trend alignment</h2></div><span class="tag">MULTI-TF</span></div>
+      <div class="alignment" id="alignment"></div>
+      <p class="method-note">Agreement is calculated independently for each timeframe. A disagreement can indicate a pullback inside a larger trend.</p>
+    </article>
+  </section>
+  <footer><div class="brand small-brand"><span class="brand-mark">N</span><b>NIFTYSCOPE 500</b></div><span>Independent technical calculations · Not investment advice</span><span id="footerBuild">Interface 03 · Live Upstox build</span></footer>
+</main>
+</div>
+<script src="../private-data.js"></script><script src="../live.js"></script>
+</body></html>

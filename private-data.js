@@ -11,6 +11,19 @@
     "1D": ["days","1",365,86_400_000], "1W": ["weeks","1",365,604_800_000]
   };
   const nowIso = () => new Date().toISOString();
+  function marketSession() {
+    const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
+    const v=Object.fromEntries(parts.map(x=>[x.type,x.value]));
+    const minute=Number(v.hour)*60+Number(v.minute);
+    return ["Mon","Tue","Wed","Thu","Fri"].includes(v.weekday) && minute>=555 && minute<930;
+  }
+  function cacheKey(symbol,timeframe){return "niftyscope-market-v1:"+symbol+":"+timeframe;}
+  function readMarketCache(symbol,timeframe){
+    try { const raw=localStorage.getItem(cacheKey(symbol,timeframe)); return raw?JSON.parse(raw):null; } catch { return null; }
+  }
+  function writeMarketCache(symbol,timeframe,data){
+    try { localStorage.setItem(cacheKey(symbol,timeframe),JSON.stringify(data)); } catch {}
+  }
   function istDate(date) {
     return new Intl.DateTimeFormat("en-CA", { timeZone:"Asia/Kolkata", year:"numeric", month:"2-digit", day:"2-digit" }).format(date);
   }
@@ -64,13 +77,25 @@
     return normalizeQuote(body, instrumentKey);
   }
   async function getQuote(symbol) {
-    const instrument = await getInstrument(symbol);
+    const normalized=String(symbol||"").trim().toUpperCase();
+    if(!marketSession()){
+      const cached=readMarketCache(normalized,"1m") || readMarketCache(normalized,"1h") || readMarketCache(normalized,"1D");
+      if(cached?.quote) return {...cached.quote,symbol:normalized,source:"Local cache",cached:true};
+      throw new Error("Market is closed. No Upstox request was made, and no previously cached quote exists on this device.");
+    }
+    const instrument = await getInstrument(normalized);
     return { ...await getQuoteByKey(instrument.instrument_key), instrumentKey:instrument.instrument_key, symbol:instrument.trading_symbol, source:"Upstox" };
   }
   async function getMarket(symbol, timeframe) {
+    const normalized=String(symbol||"").trim().toUpperCase();
     const tf = TIMEFRAMES[timeframe];
     if (!tf) throw new Error("Unsupported timeframe: " + timeframe);
-    const instrument = await getInstrument(symbol);
+    if(!marketSession()){
+      const cached=readMarketCache(normalized,timeframe);
+      if(cached) return {...cached,marketSession:"closed",cached:true,cacheMessage:"Market closed. Displaying the latest data previously saved on this device; no Upstox API request was made."};
+      throw new Error("Market is closed. No Upstox request was made. Open this interface during NSE market hours once to save candles for offline review.");
+    }
+    const instrument = await getInstrument(normalized);
     const [unit, interval, days, duration] = tf;
     const now = new Date(), to = istDate(now), from = istDate(new Date(now.getTime() - days * 86_400_000));
     const url = "/api/upstox/candles?instrument_key=" + encodeURIComponent(instrument.instrument_key) +
@@ -96,16 +121,19 @@
           completed[i].high < completed[i].low) throw new Error("Invalid OHLC candle received from Upstox.");
     }
     connected = true;
-    return {
+    const result={
       status:"ok", source:"Upstox", exchange:"NSE", symbol:instrument.trading_symbol,
       instrumentKey:instrument.instrument_key, timeframe, fetchedAt:nowIso(),
       quote, lastPrice:quote.lastPrice, quoteTimestamp:quote.timestamp,
       candles:completed, candleMode:"completed_only",
-      latestCandleTime:completed.at(-1)?.time || null
+      latestCandleTime:completed.at(-1)?.time || null,marketSession:"open",cached:false
     };
+    writeMarketCache(normalized,timeframe,result);
+    writeMarketCache(normalized,"1m",{...result,timeframe:"1m"});
+    return result;
   }
   window.NiftyScopePrivate = {
-    getMarket, getQuote, getUniverse, hasKey:() => connected,
+    getMarket, getQuote, getUniverse, isMarketOpen:marketSession, hasKey:() => connected,
     forget:() => { connected = false; instrumentCache.clear(); }
   };
 })();

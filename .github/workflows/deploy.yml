@@ -110,7 +110,7 @@ jobs:
             exit 1
           fi
           LIVE_SCRIPT=$(curl --retry 3 --retry-delay 5 --retry-all-errors -fsS "$BASE/live.js")
-          if ! printf '%s' "$LIVE_SCRIPT" | grep -q 'MODEL LAB'; then
+          if ! printf '%s' "$LIVE_SCRIPT" | grep -qi 'model lab'; then
             echo "Unexpected /live.js response: ${LIVE_SCRIPT:0:500}"
             exit 1
           fi

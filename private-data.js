@@ -1,5 +1,6 @@
 (() => {
   const instrumentCache = new Map();
+  let connected = false;
   const TIMEFRAMES = {
     "1m": ["minutes","1",30,60_000], "2m": ["minutes","2",30,120_000],
     "3m": ["minutes","3",30,180_000], "5m": ["minutes","5",30,300_000],
@@ -82,6 +83,7 @@
           completed[i].low > Math.min(completed[i].open,completed[i].close) ||
           completed[i].high < completed[i].low) throw new Error("Invalid OHLC candle received from Upstox.");
     }
+    connected = true;
     return {
       status:"ok", source:"Upstox", exchange:"NSE", symbol:instrument.trading_symbol,
       instrumentKey:instrument.instrument_key, timeframe, fetchedAt:nowIso(),
@@ -91,7 +93,7 @@
     };
   }
   window.NiftyScopePrivate = {
-    getMarket, getQuote, hasKey:() => true,
-    forget:() => instrumentCache.clear()
+    getMarket, getQuote, hasKey:() => connected,
+    forget:() => { connected = false; instrumentCache.clear(); }
   };
 })();

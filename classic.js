@@ -28,7 +28,7 @@ async function loadPrivateUpstox() {
     const status = $("marketStatus");
     if (status) status.innerHTML = "<i></i> "+marketSessionLabel();
     const banner = document.querySelector(".demo-banner");
-    if (banner) banner.innerHTML = "<span>ⓘ</span><div><b>UPSTOX DATA CONNECTED.</b> Ratings use completed candles. LTP refreshes every 15 seconds; candles refresh every 60 seconds. Latest available candle: " + (data.latestCandleTime||"not timestamped") + ". Quotes refresh every 15 seconds during session; latest available data is retained when market is closed.</div>";
+    if (banner) banner.innerHTML = "<span>ⓘ</span><div><b>"+(data.cached?"MARKET CLOSED · LOCAL CACHE":"UPSTOX DATA CONNECTED.")+"</b> Ratings use completed candles. "+(data.cached?"Showing previously saved data from this device. No Upstox API request was made.":"Quotes refresh every 15 seconds and candles every 60 seconds during NSE market hours only.")+" Latest candle: " + (data.latestCandleTime||"not timestamped") + ".</div>";
     if (button) button.textContent = "Refresh Upstox";
   } catch (error) {
     alert(error.message);
@@ -45,7 +45,9 @@ let classicQuoteTimer=null, classicCandleTimer=null;
 function startClassicLivePolling(){
   if(classicQuoteTimer) clearInterval(classicQuoteTimer);
   if(classicCandleTimer) clearInterval(classicCandleTimer);
+  if(!window.NiftyScopePrivate.isMarketOpen()) return;
   classicQuoteTimer=setInterval(async()=>{
+    if(!window.NiftyScopePrivate.isMarketOpen()){clearInterval(classicQuoteTimer);clearInterval(classicCandleTimer);return;}
     try{
       const q=await window.NiftyScopePrivate.getQuote($("symbol").value.trim().toUpperCase());
       const lp=$("livePrice"); if(lp) lp.textContent="NSE LTP ₹"+q.lastPrice.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+(q.timestamp?" · "+q.timestamp:"");
@@ -53,7 +55,7 @@ function startClassicLivePolling(){
       if(status) status.title="LTP ₹"+q.lastPrice.toFixed(2)+(q.timestamp?" · "+q.timestamp:"");
     }catch(e){const status=$("marketStatus");if(status)status.title=e.message;}
   },15000);
-  classicCandleTimer=setInterval(()=>loadPrivateUpstox(),60000);
+  classicCandleTimer=setInterval(()=>{if(window.NiftyScopePrivate.isMarketOpen())loadPrivateUpstox();else{clearInterval(classicQuoteTimer);clearInterval(classicCandleTimer);}},60000);
 }
 const classicInitialLoader=loadPrivateUpstox;
 loadPrivateUpstox=async function(){await classicInitialLoader();if(window.NiftyScopePrivate.hasKey())startClassicLivePolling();};

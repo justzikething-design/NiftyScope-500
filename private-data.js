@@ -42,7 +42,7 @@
     if (!quote || !Number.isFinite(Number(quote.last_price))) throw new Error("Upstox quote response did not contain a valid last traded price.");
     return {
       lastPrice:Number(quote.last_price),
-      previousClose:Number(quote.ohlc?.close ?? quote.prev_close_price ?? NaN),
+      previousClose:Number(quote.prev_close_price ?? quote.ohlc?.close ?? NaN),
       open:Number(quote.ohlc?.open ?? NaN),
       high:Number(quote.ohlc?.high ?? NaN),
       low:Number(quote.ohlc?.low ?? NaN),

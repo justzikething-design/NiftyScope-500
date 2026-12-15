@@ -68,7 +68,7 @@ async function loadPrivateUpstox() {
 }
 $("connectDataBtn")?.addEventListener("click", loadPrivateUpstox);
 $("timeframes")?.addEventListener("click", () => { if (window.NiftyScopePrivate.hasKey()) setTimeout(loadPrivateUpstox, 0); });
-$("symbolSuggestions")?.addEventListener("click", () => { if (window.NiftyScopePrivate.hasKey()) setTimeout(loadPrivateUpstox, 0); });
+
 
 // Full Nifty 500 search, quote polling and latest-session candle refresh.
 let quotePollHandle=null,candlePollHandle=null;

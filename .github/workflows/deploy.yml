@@ -34,7 +34,7 @@ jobs:
           node --check private-data.js
           node --check functions/_middleware.js
           node --check functions/api/upstox/quote.js
-          node --check functions/api/upstox/candles.js
+          node --check functions/api/upstox/candles/index.js
           node --check functions/api/upstox/instruments.js
           node --check functions/api/universe.js
 
@@ -52,7 +52,7 @@ jobs:
           test -s replay.js
           test -s functions/_middleware.js
           test -s functions/api/upstox/quote.js
-          test -s functions/api/upstox/candles.js
+          test -s functions/api/upstox/candles/index.js
           test -s functions/api/upstox/instruments.js
           test -s functions/api/universe.js
           grep -q 'id="connectDataBtn"' index.html

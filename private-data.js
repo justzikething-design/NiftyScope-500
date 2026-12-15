@@ -39,7 +39,7 @@
     if (instrumentCache.has(normalized)) return instrumentCache.get(normalized);
     const result = await requestJson("/api/upstox/instruments?q=" + encodeURIComponent(normalized));
     const rows = Array.isArray(result.data) ? result.data : [];
-    const match = rows.find(x => x.segment === "NSE_EQ" && x.instrument_type === "EQ" && String(x.trading_symbol).toUpperCase() === normalized);
+    const match = rows.find(x => x.segment === "NSE_EQ" && ["EQ","REIT","INVIT"].includes(x.instrument_type) && String(x.trading_symbol).toUpperCase() === normalized);
     if (!match) throw new Error("No matching NSE equity instrument found for " + normalized + ".");
     instrumentCache.set(normalized, match);
     return match;

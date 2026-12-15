@@ -87,3 +87,6 @@ function startLivePolling(){
 }
 const initialLiveLoader=loadPrivateUpstox;
 loadPrivateUpstox=async function(){await initialLiveLoader();if(state.liveConnected)startLivePolling();};
+
+// Attempt the private Upstox connection automatically when the interface opens.
+if($("connectDataBtn")) setTimeout(()=>loadPrivateUpstox(),250);

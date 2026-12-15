@@ -129,7 +129,6 @@
       latestCandleTime:completed.at(-1)?.time || null,marketSession:"open",cached:false
     };
     writeMarketCache(normalized,timeframe,result);
-    writeMarketCache(normalized,"1m",{...result,timeframe:"1m"});
     return result;
   }
   window.NiftyScopePrivate = {

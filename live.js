@@ -92,7 +92,7 @@ const initialLiveLoader=loadPrivateUpstox;
 loadPrivateUpstox=async function(){await initialLiveLoader();if(state.liveConnected)startLivePolling();};
 
 // Attempt the private Upstox connection automatically when the interface opens.
-if($("connectDataBtn")) setTimeout(()=>loadPrivateUpstox(),250);
+// Model Lab is intentionally isolated from the live-data connector.
 
 // Allow exact NSE symbols across the full universe, not only the starter suggestions.
 $("symbolInput").addEventListener("keydown",event=>{
@@ -103,5 +103,5 @@ $("symbolInput").addEventListener("keydown",event=>{
   state.bars=makeBars(symbol,state.tf);
   render();
   $("symbolSuggestions").classList.add("hidden");
-  if(window.NiftyScopePrivate.hasKey()) loadPrivateUpstox();
+  if(window.NiftyScopePrivate?.hasKey()) loadPrivateUpstox();
 });

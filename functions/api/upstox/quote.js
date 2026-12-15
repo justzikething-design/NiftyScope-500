@@ -1,6 +1,8 @@
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "private, no-store" };
 function reply(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS }); }
+function nseSessionOpen(now=new Date()) { const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(now); const v=Object.fromEntries(parts.map(x=>[x.type,x.value])); const m=Number(v.hour)*60+Number(v.minute); return ["Mon","Tue","Wed","Thu","Fri"].includes(v.weekday) && m>=555 && m<930; }
 export async function onRequestGet({ request, env }) {
+  if(!nseSessionOpen()) return reply({error:"NSE market is closed. Upstox API request blocked to preserve quota.",code:"MARKET_CLOSED"},403);
   const url = new URL(request.url);
   const raw = url.searchParams.get("instrument_key") || "";
   const keys = raw.split(",").map(x => x.trim()).filter(Boolean);

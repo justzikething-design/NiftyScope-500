@@ -1,5 +1,5 @@
 const STOCKS=[["RELIANCE","Reliance Industries Ltd."],["HDFCBANK","HDFC Bank Ltd."],["ICICIBANK","ICICI Bank Ltd."],["INFY","Infosys Ltd."],["TCS","Tata Consultancy Services"],["SBIN","State Bank of India"],["BHARTIARTL","Bharti Airtel Ltd."],["ITC","ITC Ltd."],["LT","Larsen & Toubro Ltd."],["AXISBANK","Axis Bank Ltd."],["TATAMOTORS","Tata Motors Ltd."],["MARUTI","Maruti Suzuki India Ltd."],["SUNPHARMA","Sun Pharmaceutical Industries"],["BAJFINANCE","Bajaj Finance Ltd."],["KOTAKBANK","Kotak Mahindra Bank Ltd."]];
-const state={symbol:"RELIANCE",tf:"1h",filter:"all",bars:[],liveConnected:false,liveQuote:null};
+const state={symbol:"RELIANCE",tf:"1h",filter:"all",bars:[]};
 const $=id=>document.getElementById(id);
 function hash(s){let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h>>>0}
 function rng(seed){let x=seed>>>0;return()=>{x=(Math.imul(x,1664525)+1013904223)>>>0;return x/4294967296}}
@@ -33,7 +33,7 @@ function drawChart(x){let cv=$("priceChart"),ctx=cv.getContext("2d"),w=cv.client
 function render(){let x=calc(),s=score(x),sig=signal(s.overall),positive=x.last.close>=x.prev.close; $("companyName").textContent=(STOCKS.find(z=>z[0]===state.symbol)||[state.symbol,state.symbol])[1];$("priceTitle").textContent=state.symbol+" · "+state.tf.toUpperCase();$("lastPrice").textContent="₹"+fmt(x.last.close);$("priceChange").innerHTML=(positive?"+":"")+(((x.last.close/x.prev.close)-1)*100).toFixed(2)+"% <small>synthetic</small>";$("priceChange").className=positive?"positive":"negative";$("scoreValue").textContent=s.overall;$("scoreRing").style.background="conic-gradient("+(s.overall>=60?"var(--green)":s.overall>=43?"var(--amber)":"var(--red)")+" 0 "+s.overall+"%,#263348 "+s.overall+"% 100%)";$("overallSignal").textContent=sig;$("overallSignal").className="signal-pill "+(s.overall>=60?"buy":s.overall<43?"sell":"neutral");$("outlookTitle").textContent=s.overall>=60?"Constructive technical backdrop":s.overall<43?"Weak technical backdrop":"Mixed / consolidating";$("outlookText").textContent="Composite built from trend, momentum, participation and price-structure modules. Not a probability forecast.";for(let [k,v] of Object.entries({trend:s.trend,momentum:s.momentum,participation:s.participation,structure:s.structure})){ $(k+"Score").textContent=v;$(k+"Bar").style.width=v+"%";$(k+"Bar").style.background=v>=60?"var(--green)":v<43?"var(--red)":"var(--amber)"}$("rsiValue").textContent=fmt(x.r);$("rsiState").textContent=x.r>70?"Momentum: overbought":x.r<30?"Momentum: oversold":x.r>=50?"Momentum: positive":"Momentum: negative";$("adxValue").textContent=fmt(x.d);$("adxState").textContent=x.d>25?"Trend strength: elevated":"Trend strength: not established";$("atrValue").textContent="ATR(14) · ₹"+fmt(x.a);$("volRegime").textContent=x.a/x.last.close>.025?"HIGH":x.a/x.last.close<.01?"LOW":"NORMAL";$("relVolume").textContent=fmt(x.rv)+"×";$("contributionList").innerHTML=[["Trend",s.trend],["Momentum",s.momentum],["Participation",s.participation],["Structure",s.structure]].map(([n,v])=>'<div class="contribution"><span>'+n+'</span><div class="bar"><i style="width:'+v+'%;background:'+(v>=60?"var(--green)":v<43?"var(--red)":"var(--amber)")+'"></i></div><b>'+v+'</b></div>').join("");$("indicatorRows").innerHTML=x.indicators.filter(q=>state.filter==="all"||q.cat===state.filter).map(q=>'<tr><td>'+q.name+'</td><td>'+fmt(q.value)+'</td><td><span class="reading '+(q.reading==="Buy"?"buy":q.reading==="Sell"?"sell":"neutral")+'">'+q.reading+'</span></td><td>'+q.desc+'</td></tr>').join("");let hi=Math.max(...x.b.slice(-25).map(z=>z.high)),lo=Math.min(...x.b.slice(-25).map(z=>z.low)),p=(hi+lo+x.last.close)/3;$("levels").innerHTML=[["R2",p+(hi-lo)*.5],["R1",2*p-lo],["PIVOT",p],["S1",2*p-hi],["S2",p-(hi-lo)*.5]].map(([n,v])=>'<div class="level"><span>'+n+'</span><b>₹'+fmt(v)+'</b></div>').join("");$("alignment").innerHTML=[["15m",s.overall>55?"BUY":s.overall<43?"SELL":"MIXED"],["1H",sig.replace(" BIAS","")],["4H",s.trend>55?"BUY":s.trend<43?"SELL":"MIXED"],["1D",s.structure>55?"BUY":"MIXED"],["1W",s.structure>60?"BUY":"MIXED"]].map(([t,v])=>'<div class="align-cell"><span>'+t+'</span><b>'+v+'</b></div>').join("");drawChart(x)}
 function choose(sym){state.symbol=sym;state.bars=makeBars(sym,state.tf);$("symbolInput").value=sym;$("symbolSuggestions").classList.add("hidden");render()}
 function suggestions(q){let list=STOCKS.filter(x=>x[0].includes(q.toUpperCase())||x[1].toLowerCase().includes(q.toLowerCase())).slice(0,7);$("symbolSuggestions").innerHTML=list.map(x=>'<button data-symbol="'+x[0]+'"><b>'+x[0]+'</b><small>'+x[1]+'</small></button>').join("");$("symbolSuggestions").classList.toggle("hidden",!list.length)}
-$("symbolInput").addEventListener("input",e=>suggestions(e.target.value));$("symbolInput").addEventListener("focus",e=>suggestions(e.target.value));$("symbolSuggestions").addEventListener("click",e=>{let b=e.target.closest("[data-symbol]");if(b)choose(b.dataset.symbol)});$("symbolDrop").onclick=()=>suggestions($("symbolInput").value);$("timeframes").addEventListener("click",e=>{let b=e.target.closest("[data-tf]");if(!b)return;state.tf=b.dataset.tf;document.querySelectorAll("[data-tf]").forEach(x=>x.classList.toggle("selected",x===b));state.bars=makeBars(state.symbol,state.tf);render()});document.querySelectorAll(".filter").forEach(b=>b.onclick=()=>{state.filter=b.dataset.filter;document.querySelectorAll(".filter").forEach(x=>x.classList.toggle("active",x===b));render()});$("refreshBtn").onclick=()=>{if(state.liveConnected){loadPrivateUpstox();return;}state.bars=makeBars(state.symbol,state.tf);render()};$("classicTab").onclick=()=>{location.href="./classic.html"};$("intelligenceTab").onclick=()=>{};window.addEventListener("resize",()=>drawChart(calc()));state.bars=makeBars(state.symbol,state.tf);render();
+$("symbolInput").addEventListener("input",e=>suggestions(e.target.value));$("symbolInput").addEventListener("focus",e=>suggestions(e.target.value));$("symbolSuggestions").addEventListener("click",e=>{let b=e.target.closest("[data-symbol]");if(b)choose(b.dataset.symbol)});$("symbolDrop").onclick=()=>suggestions($("symbolInput").value);$("timeframes").addEventListener("click",e=>{let b=e.target.closest("[data-tf]");if(!b)return;state.tf=b.dataset.tf;document.querySelectorAll("[data-tf]").forEach(x=>x.classList.toggle("selected",x===b));state.bars=makeBars(state.symbol,state.tf);render()});document.querySelectorAll(".filter").forEach(b=>b.onclick=()=>{state.filter=b.dataset.filter;document.querySelectorAll(".filter").forEach(x=>x.classList.toggle("active",x===b));render()});$("refreshBtn").onclick=()=>{state.bars=makeBars(state.symbol,state.tf);render()};$("classicTab").onclick=()=>{location.href="./classic.html"};$("intelligenceTab").onclick=()=>{};window.addEventListener("resize",()=>drawChart(calc()));state.bars=makeBars(state.symbol,state.tf);render();
 
 
 // Private Upstox connection: historical candles are only used after authenticated fetch succeeds.
@@ -44,16 +44,15 @@ async function loadPrivateUpstox() {
     const data = await window.NiftyScopePrivate.getMarket(state.symbol, state.tf);
     if (!data) return;
     state.bars = data.candles.map(c => ({ open:c.open, high:c.high, low:c.low, close:c.close, volume:c.volume, time:c.time }));
-    state.liveQuote = data.quote;
-    state.liveConnected = true;
+    state.liveQuote = data.lastPrice;
     render();
     const status = $("marketStatus");
-    if (status) status.innerHTML = "<i></i> UPSTOX LIVE · 15s QUOTES";
+    if (status) status.innerHTML = "<i></i> UPSTOX SNAPSHOT";
     const banner = document.querySelector(".demo-banner");
-    if (banner) banner.innerHTML = "<span>ⓘ</span><div><b>UPSTOX DATA CONNECTED.</b> Indicators use completed exchange candles. LTP is refreshed every 15 seconds; completed candles refresh every 60 seconds. Last candle: " + new Date(data.fetchedAt).toLocaleString("en-IN", { timeZone:"Asia/Kolkata" }) + " IST.</div>";
-    updateLiveQuote(data.quote);
-    if (data.quoteTimestamp) $("asOf").textContent = "Exchange quote: " + data.quoteTimestamp;
-    $("calcStatus").textContent = "UPSTOX LIVE";
+    if (banner) banner.innerHTML = "<span>ⓘ</span><div><b>Authenticated Upstox data connected.</b> Chart and indicators use returned historical candles. The quote is a separate exchange snapshot; candle completion and timestamps remain distinct. Last fetched: " + new Date(data.fetchedAt).toLocaleString("en-IN", { timeZone:"Asia/Kolkata" }) + " IST.</div>";
+    if (data.lastPrice != null) $("lastPrice").textContent = "₹" + Number(data.lastPrice).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2});
+    if (data.quoteTimestamp) $("asOf").textContent = "Quote timestamp: " + data.quoteTimestamp;
+    $("calcStatus").textContent = "UPSTOX HISTORICAL";
     if (button) button.textContent = "Refresh Upstox";
   } catch (error) {
     alert(error.message);
@@ -63,30 +62,3 @@ async function loadPrivateUpstox() {
 $("connectDataBtn")?.addEventListener("click", loadPrivateUpstox);
 $("timeframes")?.addEventListener("click", () => { if (window.NiftyScopePrivate.hasKey()) setTimeout(loadPrivateUpstox, 0); });
 $("symbolSuggestions")?.addEventListener("click", () => { if (window.NiftyScopePrivate.hasKey()) setTimeout(loadPrivateUpstox, 0); });
-
-
-// Live market mode: poll LTP separately from completed technical-analysis candles.
-let quotePollHandle=null, candlePollHandle=null;
-function updateLiveQuote(q){
-  if(!q || !Number.isFinite(q.lastPrice)) return;
-  state.liveQuote=q;
-  const price=$("lastPrice"), change=$("priceChange");
-  if(price) price.textContent="₹"+q.lastPrice.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
-  if(change && Number.isFinite(q.previousClose) && q.previousClose>0){
-    const pct=(q.lastPrice/q.previousClose-1)*100;
-    change.textContent=(pct>=0?"+":"")+pct.toFixed(2)+"% ";
-    change.className=pct>=0?"positive":"negative";
-  }
-  const stamp=$("asOf"); if(stamp) stamp.textContent="Quote refreshed: "+new Date(q.fetchedAt).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata"})+" IST";
-}
-function startLivePolling(){
-  if(quotePollHandle) clearInterval(quotePollHandle);
-  if(candlePollHandle) clearInterval(candlePollHandle);
-  quotePollHandle=setInterval(async()=>{try{updateLiveQuote(await window.NiftyScopePrivate.getQuote(state.symbol));}catch(e){const s=$("marketStatus");if(s)s.innerHTML="<i></i> QUOTE RETRY";}},15000);
-  candlePollHandle=setInterval(()=>loadPrivateUpstox(),60000);
-}
-const initialLiveLoader=loadPrivateUpstox;
-loadPrivateUpstox=async function(){await initialLiveLoader();if(state.liveConnected)startLivePolling();};
-
-// Attempt the private Upstox connection automatically when the interface opens.
-if($("connectDataBtn")) setTimeout(()=>loadPrivateUpstox(),250);

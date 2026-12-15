@@ -1,0 +1,11 @@
+(() => {
+const $=id=>document.getElementById(id);let candles=[],playHandle=null;
+function key(){return "niftyscope-market-v1:"+state.symbol+":"+state.tf}
+function cached(){try{return JSON.parse(localStorage.getItem(key())||"null")}catch{return null}}
+function dateOf(c){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata"}).format(new Date(c.timestamp||Date.parse(c.time)))}
+function setIndex(i){if(!candles.length)return;i=Math.max(0,Math.min(candles.length-1,i));$("replaySlider").value=i;const c=candles[i];$("replayTime").textContent=new Date(c.timestamp||Date.parse(c.time)).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"});state.bars=candles.slice(0,i+1);render();$("replayStatus").textContent="Replay "+(i+1)+"/"+candles.length+" · only candles up to this point are used.";$("replayPrev").disabled=i===0;$("replayNext").disabled=i===candles.length-1}
+function load(){const data=cached(),sel=$("replayDate"),slider=$("replaySlider");if(!data?.candles?.length){sel.innerHTML='<option value="">No cached candles for this stock/timeframe</option>';slider.disabled=true;$("replayStatus").textContent="No local cache. Load this stock and timeframe in Interface 01 or 02 during NSE market hours first.";return}const groups={};data.candles.forEach(c=>(groups[dateOf(c)]??=[]).push(c));const dates=Object.keys(groups).sort();sel.innerHTML=dates.map(d=>'<option value="'+d+'">'+d+'</option>').join("");sel.onchange=()=>{candles=groups[sel.value];slider.max=candles.length-1;slider.disabled=false;$("replayPlay").disabled=false;setIndex(0)};sel.value=dates.at(-1);sel.onchange()}
+$("replaySlider").addEventListener("input",e=>setIndex(+e.target.value));$("replayPrev").onclick=()=>setIndex(+$("replaySlider").value-1);$("replayNext").onclick=()=>setIndex(+$("replaySlider").value+1);
+$("replayPlay").onclick=()=>{if(playHandle){clearInterval(playHandle);playHandle=null;$("replayPlay").textContent="Play";return}$("replayPlay").textContent="Pause";playHandle=setInterval(()=>{const n=+$("replaySlider").value+1;if(n>=candles.length){clearInterval(playHandle);playHandle=null;$("replayPlay").textContent="Play";return}setIndex(n)},500)};
+$("symbolInput").addEventListener("change",load);$("timeframes").addEventListener("click",()=>setTimeout(load,0));load();
+})();

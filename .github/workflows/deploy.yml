@@ -91,30 +91,23 @@ jobs:
           test -n "$DEPLOY_URL"
           echo "DEPLOY_URL=$DEPLOY_URL" >> "$GITHUB_ENV"
 
-      - name: Smoke-test deployed Upstox endpoints
+      - name: Smoke-test deployment without spending Upstox quota
         run: |
           set -euo pipefail
           BASE="${DEPLOY_URL:?Cloudflare deployment URL was not captured}"
-          INSTRUMENTS=$(curl --retry 3 --retry-delay 5 --retry-all-errors -fsS "$BASE/api/upstox/instruments?q=RELIANCE")
-          KEY=$(printf '%s' "$INSTRUMENTS" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);const x=(j.data||[]).find(v=>v.trading_symbol==="RELIANCE"&&v.segment==="NSE_EQ"&&v.instrument_type==="EQ");if(!x)process.exit(2);process.stdout.write(x.instrument_key);});')
-          test -n "$KEY"
-          ENCODED_KEY=$(node -e 'process.stdout.write(encodeURIComponent(process.argv[1]))' "$KEY")
-          QUOTE=$(curl --retry 3 --retry-delay 5 --retry-all-errors -fsS "$BASE/api/upstox/quote?instrument_key=$ENCODED_KEY")
-          printf '%s' "$QUOTE" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);const q=Object.values(j.data||{})[0];if(j.status!=="success"||!q||!Number.isFinite(Number(q.last_price)))throw Error("Quote smoke test failed: "+s);console.log("Upstox quote OK · LTP "+q.last_price);});'
-          TO_DATE=$(TZ=Asia/Kolkata date +%F)
-          FROM_DATE=$(TZ=Asia/Kolkata date -d '30 days ago' +%F)
-          CANDLES=$(curl --retry 3 --retry-delay 5 --retry-all-errors -fsS "$BASE/api/upstox/candles?instrument_key=$ENCODED_KEY&unit=minutes&interval=1&to_date=$TO_DATE&from_date=$FROM_DATE")
-          printf '%s' "$CANDLES" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);const a=j.data?.candles||[];if(j.status!=="success"||!a.length)throw Error("1-minute candle smoke test failed: "+s);console.log("Upstox 1m candles OK · "+a.length+" candles");});'
           LIVE_PAGE=$(curl --retry 3 --retry-delay 5 --retry-all-errors -fsS "$BASE/live/")
-          if ! printf '%s' "$LIVE_PAGE" | grep -q 'Interface 03 Model Lab'; then
-            echo "Unexpected /live.html response: ${LIVE_PAGE:0:700}"
-            exit 1
-          fi
+          printf '%s' "$LIVE_PAGE" | grep -qi 'Interface 03 Model Lab'
           LIVE_SCRIPT=$(curl --retry 3 --retry-delay 5 --retry-all-errors -fsS "$BASE/live.js")
-          if ! printf '%s' "$LIVE_SCRIPT" | grep -qi 'model lab'; then
-            echo "Unexpected /live.js response: ${LIVE_SCRIPT:0:500}"
-            exit 1
-          fi
-          echo "Interface 03 page and live script OK"
+          printf '%s' "$LIVE_SCRIPT" | grep -qi 'model lab'
+          echo "Interface 03 page and script OK"
           UNIVERSE=$(curl --retry 3 --retry-delay 5 --retry-all-errors -fsS "$BASE/api/universe")
           printf '%s' "$UNIVERSE" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);const n=j.stocks?.length||0;if(j.source?.indexOf("NSE Indices")<0||n!==500||!j.stocks.some(x=>x.symbol==="RELIANCE"))throw Error("Nifty 500 universe check failed: "+JSON.stringify({count:n,error:j.error}));console.log("Official NSE constituent universe OK · "+n+" entries");});'
+          for endpoint in "/api/upstox/instruments?q=RELIANCE" "/api/upstox/quote?instrument_key=NSE_EQ%7CINE002A01018" "/api/upstox/candles?instrument_key=NSE_EQ%7CINE002A01018&unit=minutes&interval=1&to_date=2026-12-15"; do
+            code=$(curl -sS -o /tmp/upstox-guard.json -w "%{http_code}" "$BASE$endpoint")
+            if [ "$code" != "403" ]; then
+              echo "Expected market-hours guard to return 403; got $code for $endpoint"
+              cat /tmp/upstox-guard.json
+              exit 1
+            fi
+          done
+          echo "Upstox endpoints correctly blocked outside NSE session; no quota-consuming upstream requests made."

@@ -27,6 +27,7 @@ jobs:
       - name: Validate JavaScript
         run: |
           node --check app.js
+          node --check live.js
           node --check classic.js
           node --check private-data.js
           node --check functions/_middleware.js
@@ -39,6 +40,8 @@ jobs:
           test -s index.html
           test -s styles.css
           test -s app.js
+          test -s live.html
+          test -s live.js
           test -s classic.html
           test -s classic.js
           test -s private-data.js

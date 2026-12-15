@@ -1,5 +1,6 @@
 (() => {
   const instrumentCache = new Map();
+  let universeCache = null;
   let connected = false;
   const TIMEFRAMES = {
     "1m": ["minutes","1",30,60_000], "2m": ["minutes","2",30,120_000],
@@ -23,6 +24,13 @@
       throw new Error(message);
     }
     if (body.status && body.status !== "success") throw new Error(body.errors?.[0]?.message || "Upstox returned an unsuccessful response.");
+    return body;
+  }
+  async function getUniverse(force=false) {
+    if(universeCache && !force) return universeCache;
+    const body=await requestJson("/api/universe");
+    if(!Array.isArray(body.stocks) || body.stocks.length<450) throw new Error("Official NSE constituent list did not return the expected Nifty 500 universe.");
+    universeCache=body;
     return body;
   }
   async function getInstrument(symbol) {
@@ -93,7 +101,7 @@
     };
   }
   window.NiftyScopePrivate = {
-    getMarket, getQuote, hasKey:() => connected,
+    getMarket, getQuote, getUniverse, hasKey:() => connected,
     forget:() => { connected = false; instrumentCache.clear(); }
   };
 })();

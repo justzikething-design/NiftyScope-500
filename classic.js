@@ -1,4 +1,6 @@
 const $=id=>document.getElementById(id);const names={RELIANCE:"Reliance Industries Ltd.",HDFCBANK:"HDFC Bank Ltd.",ICICIBANK:"ICICI Bank Ltd.",INFY:"Infosys Ltd.",TCS:"Tata Consultancy Services",SBIN:"State Bank of India",BHARTIARTL:"Bharti Airtel Ltd.",ITC:"ITC Ltd.",LT:"Larsen & Toubro Ltd.",AXISBANK:"Axis Bank Ltd."};
+function marketSessionLabel(){const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());const v=Object.fromEntries(p.map(x=>[x.type,x.value]));const m=Number(v.hour)*60+Number(v.minute),weekday=["Mon","Tue","Wed","Thu","Fri"].includes(v.weekday);return weekday&&m>=555&&m<930?"MARKET SESSION":"MARKET CLOSED · LATEST AVAILABLE DATA";}
+async function loadNifty500Universe(){try{const data=await window.NiftyScopePrivate.getUniverse();const dl=$("stocks");dl.innerHTML=data.stocks.map(x=>`<option value="${x.symbol}">${x.name}</option>`).join("");data.stocks.forEach(x=>names[x.symbol]=x.name||x.symbol);const s=$("universeStatus");if(s)s.textContent=data.count+" NSE constituents loaded · official list";}catch(e){const s=$("universeStatus");if(s)s.textContent="NSE universe unavailable · "+e.message;}}
 function hash(s){let h=2166136261;for(let c of s)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0}function rng(s){let x=s>>>0;return()=>((x=Math.imul(x,1664525)+1013904223>>>0)/4294967296)}
 function bars(){let r=rng(hash($("symbol").value+$("tf").value)),p=800+hash($("symbol").value)%1400,a=[];for(let i=0;i<220;i++){let o=p,c=Math.max(10,p+(r()-.47)*p*.008,h=Math.max(o,c)+r()*p*.002,l=Math.min(o,c)-r()*p*.002);a.push({open:o,high:h,low:l,close:c,volume:50000+r()*150000});p=c}return a}
 function sma(a,n){return a.slice(-n).reduce((s,v)=>s+v,0)/n}function ema(a,n){let k=2/(n+1),v=a[0];for(let x of a)v=x*k+v*(1-k);return v}function rsi(a,n=14){let g=0,l=0;for(let i=a.length-n;i<a.length;i++){let d=a[i]-a[i-1];if(d>0)g+=d;else l-=d}return l===0?100:100-100/(1+g/l)}
@@ -23,9 +25,9 @@ async function loadPrivateUpstox() {
     const lp=$("livePrice"); if(lp && data.quote) lp.textContent="NSE LTP ₹"+data.quote.lastPrice.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+(data.quote.timestamp?" · "+data.quote.timestamp:"");
     render();
     const status = $("marketStatus");
-    if (status) status.innerHTML = "<i></i> UPSTOX LIVE · 15s QUOTES";
+    if (status) status.innerHTML = "<i></i> "+marketSessionLabel();
     const banner = document.querySelector(".demo-banner");
-    if (banner) banner.innerHTML = "<span>ⓘ</span><div><b>UPSTOX DATA CONNECTED.</b> Ratings use completed candles. LTP refreshes every 15 seconds; candles refresh every 60 seconds. Last candle: " + new Date(data.fetchedAt).toLocaleString("en-IN", { timeZone:"Asia/Kolkata" }) + " IST. Live quote is shown separately in the intelligence view.</div>";
+    if (banner) banner.innerHTML = "<span>ⓘ</span><div><b>UPSTOX DATA CONNECTED.</b> Ratings use completed candles. LTP refreshes every 15 seconds; candles refresh every 60 seconds. Latest available candle: " + (data.latestCandleTime||"not timestamped") + ". Quotes refresh every 15 seconds during session; latest available data is retained when market is closed.</div>";
     if (button) button.textContent = "Refresh Upstox";
   } catch (error) {
     alert(error.message);
@@ -55,5 +57,7 @@ function startClassicLivePolling(){
 const classicInitialLoader=loadPrivateUpstox;
 loadPrivateUpstox=async function(){await classicInitialLoader();if(window.NiftyScopePrivate.hasKey())startClassicLivePolling();};
 
-// Attempt the private Upstox connection automatically when Classic Ratings opens.
+// Load the official full constituent universe and latest exchange data on opening.
+loadNifty500Universe();
+$("symbol").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const s=e.target.value.trim().toUpperCase();if(s){e.target.value=s;render();if(window.NiftyScopePrivate.hasKey())loadPrivateUpstox();}}});
 if($("connectDataBtn")) setTimeout(()=>loadPrivateUpstox(),250);

@@ -54,3 +54,6 @@ function startClassicLivePolling(){
 }
 const classicInitialLoader=loadPrivateUpstox;
 loadPrivateUpstox=async function(){await classicInitialLoader();if(window.NiftyScopePrivate.hasKey())startClassicLivePolling();};
+
+// Attempt the private Upstox connection automatically when Classic Ratings opens.
+if($("connectDataBtn")) setTimeout(()=>loadPrivateUpstox(),250);

@@ -28,6 +28,7 @@ jobs:
       - name: Validate JavaScript
         run: |
           node --check app.js
+          node --check replay.js
           node --check live.js
           node --check classic.js
           node --check private-data.js
@@ -48,12 +49,14 @@ jobs:
           test -s classic.html
           test -s classic.js
           test -s private-data.js
+          test -s replay.js
           test -s functions/_middleware.js
           test -s functions/api/upstox/quote.js
           test -s functions/api/upstox/candles.js
           test -s functions/api/upstox/instruments.js
           test -s functions/api/universe.js
-          grep -q 'CONNECTING TO UPSTOX' index.html
+          grep -q 'id="connectDataBtn"' index.html
+          grep -q 'replaySlider' live/index.html
           grep -q 'universeStatus' index.html
 
       - name: Install Wrangler

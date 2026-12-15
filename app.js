@@ -48,6 +48,7 @@ async function loadPrivateUpstox() {
     state.bars = data.candles.map(c => ({ open:c.open, high:c.high, low:c.low, close:c.close, volume:c.volume, time:c.time }));
     state.liveQuote = data.quote;
     state.marketData = data;
+    state.liveConnected = true;
     render();
     const status = $("marketStatus");
     if (status) status.innerHTML = "<i></i> "+marketSessionLabel();

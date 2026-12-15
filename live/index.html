@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#080d18"><meta name="description" content="NiftyScope 500 — Indian market technical intelligence">
-<title>NiftyScope 500 | Interface 03 Live Intelligence</title>
+<title>NiftyScope 500 | Interface 03 Model Lab</title>
 <link rel="stylesheet" href="../styles.css">
 </head>
 <body>
 <div class="app-shell">
 <header class="topbar">
-  <a class="brand" href="#"><span class="brand-mark">N</span><span><b>NIFTYSCOPE<span class="brand-500">500</span></b><small>INDIAN MARKET TECHNICAL INTELLIGENCE · LIVE 03</small></span></a>
-  <div class="top-actions"><span class="market-status" id="marketStatus"><i></i> CONNECTING UPSTOX</span><button class="icon-btn" id="connectDataBtn" title="Connect private Upstox data">Connect Upstox</button><button class="icon-btn" id="refreshBtn" title="Refresh demo calculations">↻</button><button class="avatar">NS</button></div>
+  <a class="brand" href="#"><span class="brand-mark">N</span><span><b>NIFTYSCOPE<span class="brand-500">500</span></b><small>MODEL LAB · INTERFACE 02 DEVELOPMENT</small></span></a>
+  <div class="top-actions"><span class="market-status" id="marketStatus"><i></i> MODEL LAB</span><button class="icon-btn" id="refreshBtn" title="Refresh demo calculations">↻</button><button class="avatar">NS</button></div>
 </header>
 <main>
-  <section class="welcome-row"><div><div class="eyebrow">LIVE MARKET INTELLIGENCE / TECHNICAL ANALYSIS</div><h1>See the live market beneath the price.</h1><p>Live Upstox quotes, completed exchange candles and multi-layer technical analysis.</p></div><div class="session-card"><span class="pulse"></span><div><b>Market data connection</b><small id="connectionText">Awaiting Upstox integration</small></div></div></section>
-  <nav class="product-tabs" aria-label="Switch analysis interface"><a class="product-tab switch-tab" href="../classic.html">01&nbsp; Classic Ratings <small>TradingView-style</small></a><a class="product-tab switch-tab" href="../index.html">02&nbsp; NiftyScope Intelligence <small>Original interface</small></a><a class="product-tab active switch-tab" href="./" aria-current="page">03&nbsp; Live Intelligence <small>Upstox connected</small></a></nav>
+  <section class="welcome-row"><div><div class="eyebrow">MODEL LAB / INTERFACE 02 DEVELOPMENT</div><h1>See the live market beneath the price.</h1><p>A separate development workspace for testing and improving the Interface 02 model.</p></div><div class="session-card"><span class="pulse"></span><div><b>Market data connection</b><small id="connectionText">Awaiting Upstox integration</small></div></div></section>
+  <nav class="product-tabs" aria-label="Switch analysis interface"><a class="product-tab switch-tab" href="../classic.html">01&nbsp; Classic Ratings <small>TradingView-style</small></a><a class="product-tab switch-tab" href="../index.html">02&nbsp; NiftyScope Intelligence <small>Original interface</small></a><a class="product-tab active switch-tab" href="./" aria-current="page">03&nbsp; Model Lab <small>Development fork of 02</small></a></nav>
   <section class="control-panel">
     <div class="stock-picker"><label for="symbolInput">NIFTY 500 STOCK</label><div class="search-wrap"><span>⌕</span><input id="symbolInput" value="RELIANCE" autocomplete="off" aria-label="Search stock"><button id="symbolDrop">⌄</button><div id="symbolSuggestions" class="suggestions hidden"></div></div><small id="companyName">Reliance Industries Ltd.</small></div>
     <div class="control-divider"></div>
@@ -22,7 +22,7 @@
     <div class="control-divider"></div>
     <div class="asof"><label>CALCULATION STATUS</label><b id="calcStatus">DEMO SNAPSHOT</b><small id="asOf">Illustrative data · not live</small></div>
   </section>
-  <div class="demo-banner"><span>ⓘ</span><div><b>Connecting to Upstox.</b> Live quote and completed candle data are being loaded. If connection fails, any fallback readings remain clearly marked as demo data.</div></div>
+  <div class="demo-banner"><span>ⓘ</span><div><b>Separate development workspace.</b> Interface 03 is the experimental copy of Interface 02. Changes here will not alter Interfaces 01 or 02.</div></div>
   <section class="headline-grid">
     <article class="panel score-panel">
       <div class="panel-heading"><div><span class="eyebrow">NIFTYSCOPE COMPOSITE</span><h2>Technical outlook</h2></div><span class="tag">MODEL 2</span></div>
@@ -79,5 +79,5 @@
   <footer><div class="brand small-brand"><span class="brand-mark">N</span><b>NIFTYSCOPE 500</b></div><span>Independent technical calculations · Not investment advice</span><span id="footerBuild">Interface 03 · Live Upstox build</span></footer>
 </main>
 </div>
-<script src="../private-data.js"></script><script src="../live.js"></script>
+<script src="../live.js"></script>
 </body></html>

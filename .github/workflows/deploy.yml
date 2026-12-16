@@ -105,15 +105,15 @@ jobs:
           set -euo pipefail
           TMP=$(mktemp)
           BASE=""
-          for candidate in "https://niftyscope-500.pages.dev" "${DEPLOY_URL:?Cloudflare deployment URL was not captured}" "https://main.niftyscope-500.pages.dev"; do
+          for candidate in "${DEPLOY_URL:?Cloudflare deployment URL was not captured}" "https://niftyscope-500.pages.dev" "https://main.niftyscope-500.pages.dev"; do
             for attempt in 1 2 3 4 5; do
-              code=$(curl -sS -o "$TMP" -w "%{http_code}" "$candidate/")
+              code=$(curl -L -sS -o "$TMP" -w "%{http_code}" "$candidate/")
               if [ "$code" = "200" ] && grep -qi 'Indian Market Technical Intelligence' "$TMP"; then
                 BASE="$candidate"
                 break 2
               fi
-              echo "Attempt $attempt: $candidate returned HTTP $code; waiting for Pages deployment."
-              sleep 5
+              echo "Attempt $attempt: $candidate returned HTTP $code or did not serve the NiftyScope homepage."
+              sleep 3
             done
           done
           if [ -z "$BASE" ]; then
@@ -124,13 +124,18 @@ jobs:
           echo "Verified application hostname: $BASE"
           fetch_page() {
             path="$1"
-            code=$(curl -sS -o "$TMP" -w "%{http_code}" "$BASE$path")
-            if [ "$code" != "200" ]; then
-              echo "HTTP $code while checking $path"
-              cat "$TMP"
-              exit 1
-            fi
-            echo "HTTP 200 · $path"
+            for attempt in 1 2 3 4 5; do
+              code=$(curl -L -sS -o "$TMP" -w "%{http_code}" "$BASE$path")
+              if [ "$code" = "200" ]; then
+                echo "HTTP 200 · $path"
+                return 0
+              fi
+              echo "Attempt $attempt: HTTP $code for $path; waiting for asset propagation."
+              sleep 3
+            done
+            echo "Could not verify $path"
+            cat "$TMP"
+            exit 1
           }
           fetch_page "/classic.html"
           grep -qi 'Classic Technical Ratings' "$TMP"

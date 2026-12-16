@@ -46,7 +46,7 @@ async function loadPrivateUpstox() {
   try {
     const data = await window.NiftyScopePrivate.getMarket(state.symbol, state.tf);
     if (!data) return;
-    state.bars = data.candles.map(c => ({ open:c.open, high:c.high, low:c.low, close:c.close, volume:c.volume, time:c.time }));if(state.bars.length<50)throw new Error("Upstox returned fewer than 50 completed candles; technical score withheld.");
+    state.bars = data.candles.map(c => ({ open:c.open, high:c.high, low:c.low, close:c.close, volume:c.volume, time:c.time, timestamp:c.timestamp }));if(state.bars.length<50)throw new Error("Upstox returned fewer than 50 completed candles; technical score withheld.");
     state.liveQuote = data.quote;
     state.marketData = data;
     state.liveConnected = true;
@@ -54,7 +54,7 @@ async function loadPrivateUpstox() {
     const status = $("marketStatus");
     if (status) status.innerHTML = "<i></i> "+marketSessionLabel();
     const banner = document.querySelector(".demo-banner");
-    if (banner) banner.innerHTML = "<span>ⓘ</span><div><b>Upstox data connected.</b> Indicators use the latest completed exchange candles. When the market is closed, the latest available session remains displayed. Latest candle: " + (data.latestCandleTime||"not timestamped") + ". Quote refreshes every 15 seconds during the session; candles refresh every 60 seconds.</div>";
+    if (banner) banner.innerHTML = "<span>ⓘ</span><div><b>Upstox data connected.</b> Indicators use the latest completed exchange candles. When the market is closed, the latest available session remains displayed. Latest candle: " + (data.latestCandleTime||"not timestamped") + ". The live WebSocket stream updates automatically; candle and technical calculations are processed once per second when new ticks arrive.</div>";
     if (data.lastPrice != null) $("lastPrice").textContent = "₹" + Number(data.lastPrice).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2});
     if (data.quoteTimestamp) $("asOf").textContent = "Quote timestamp: " + data.quoteTimestamp;
     $("calcStatus").textContent = marketSessionLabel();

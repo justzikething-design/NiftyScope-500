@@ -1,5 +1,5 @@
 let STOCKS=[["RELIANCE","Reliance Industries Ltd."],["HDFCBANK","HDFC Bank Ltd."],["ICICIBANK","ICICI Bank Ltd."],["INFY","Infosys Ltd."],["TCS","Tata Consultancy Services"],["SBIN","State Bank of India"],["BHARTIARTL","Bharti Airtel Ltd."],["ITC","ITC Ltd."],["LT","Larsen & Toubro Ltd."],["AXISBANK","Axis Bank Ltd."],["TATAMOTORS","Tata Motors Ltd."],["MARUTI","Maruti Suzuki India Ltd."],["SUNPHARMA","Sun Pharmaceutical Industries"],["BAJFINANCE","Bajaj Finance Ltd."],["KOTAKBANK","Kotak Mahindra Bank Ltd."]];
-const state={symbol:"RELIANCE",tf:"1h",filter:"all",bars:[],liveConnected:false,liveQuote:null,marketData:null};
+const state={symbol:"RELIANCE",tf:"1m",filter:"all",bars:[],liveConnected:false,liveQuote:null,marketData:null};
 const $=id=>document.getElementById(id);
 function marketSessionLabel(){return window.NiftyScopePrivate?.isMarketOpen()?"MARKET OPEN":"MARKET CLOSED · LATEST AVAILABLE DATA";}
 async function loadNifty500Universe(){try{const data=await window.NiftyScopePrivate.getUniverse();STOCKS=data.stocks.map(x=>[x.symbol,x.name||x.symbol]);const s=$("universeStatus");if(s)s.textContent=data.count+" NSE constituents loaded · official list";suggestions($("symbolInput").value);}catch(e){const s=$("universeStatus");if(s)s.textContent="NSE constituent list unavailable: "+e.message;}}

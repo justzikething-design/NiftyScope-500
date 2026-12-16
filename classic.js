@@ -18,7 +18,7 @@ async function loadPrivateUpstox() {
     const data = await window.NiftyScopePrivate.getMarket($("symbol").value.trim().toUpperCase(), $("tf").value);
     if (!data) return;
     privateBars = data.candles.map(c => ({ open:c.open, high:c.high, low:c.low, close:c.close, volume:c.volume, time:c.time }));
-    const lp=$("livePrice"); if(lp && data.quote) lp.textContent="NSE LTP ₹"+data.quote.lastPrice.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+(data.quote.timestamp?" · "+data.quote.timestamp:"");
+    const lp=$("livePrice"); if(lp && data.quote){const q=data.quote,pct=Number.isFinite(q.previousClose)&&q.previousClose>0?(q.lastPrice/q.previousClose-1)*100:null;lp.textContent="NSE LTP ₹"+q.lastPrice.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+(pct==null?"":" · "+(pct>=0?"+":"")+pct.toFixed(2)+"% vs prev close")+(q.timestamp?" · "+q.timestamp:"");}
     render();
     const status = $("marketStatus");
     if (status) status.innerHTML = "<i></i> "+marketSessionLabel();
@@ -46,7 +46,7 @@ function startClassicLivePolling(){
     if(!window.NiftyScopePrivate.isMarketOpen()){clearInterval(classicQuoteTimer);clearInterval(classicCandleTimer);return;}
     try{
       const q=await window.NiftyScopePrivate.getQuote($("symbol").value.trim().toUpperCase());
-      const lp=$("livePrice"); if(lp) lp.textContent="NSE LTP ₹"+q.lastPrice.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+(q.timestamp?" · "+q.timestamp:"");
+      const lp=$("livePrice"); if(lp){const pct=Number.isFinite(q.previousClose)&&q.previousClose>0?(q.lastPrice/q.previousClose-1)*100:null;lp.textContent="NSE LTP ₹"+q.lastPrice.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+(pct==null?"":" · "+(pct>=0?"+":"")+pct.toFixed(2)+"% vs prev close")+(q.timestamp?" · "+q.timestamp:"");}
       const status=$("marketStatus");
       if(status) status.title="LTP ₹"+q.lastPrice.toFixed(2)+(q.timestamp?" · "+q.timestamp:"");
     }catch(e){const status=$("marketStatus");if(status)status.title=e.message;}

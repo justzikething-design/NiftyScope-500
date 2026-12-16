@@ -1,6 +1,6 @@
 /* Shared Upstox Market Data Feed V3 client. The one-time socket URL is issued server-side; the access token never enters browser code. */
 (()=>{
- let socket=null,activeSymbol="",manual=false,retryTimer=null,retryDelay=1000,pulseTimer=null,latest=null,lastDelivered=null,handlers={onTick:null,onStatus:null},instrumentKey="";
+ let socket=null,activeSymbol="",manual=false,retryTimer=null,retryDelay=1000,pulseTimer=null,sessionTimer=null,latest=null,lastDelivered=null,handlers={onTick:null,onStatus:null},instrumentKey="";
  const encoder=new TextEncoder();
  function status(s,detail=""){handlers.onStatus?.(s,detail);}
  function fields(bytes){
@@ -41,7 +41,7 @@
   try{
    const ins=await window.NiftyScopePrivate.getInstrument(activeSymbol);instrumentKey=ins.instrument_key;
    const r=await fetch("/api/upstox/authorize",{headers:{accept:"application/json"},cache:"no-store"});
-   const auth=await r.json();if(!r.ok)throw new Error(auth.error||"Feed authorization failed");
+   const auth=await r.json();if(auth.code==="MARKET_CLOSED"){status("closed",auth.error||"Market closed");return;}if(!r.ok)throw new Error(auth.error||"Feed authorization failed");
    await new Promise((resolve,reject)=>{
     socket=new WebSocket(auth.url);socket.binaryType="arraybuffer";
     const timeout=setTimeout(()=>reject(new Error("WebSocket connection timed out")),12000);
@@ -53,12 +53,12 @@
   }catch(e){status("reconnecting",e.message);schedule();}
  }
  function schedule(){if(manual||retryTimer)return;retryTimer=setTimeout(()=>{retryTimer=null;retryDelay=Math.min(30000,retryDelay*2);open();},retryDelay);}
- function stop(){manual=true;if(retryTimer)clearTimeout(retryTimer);retryTimer=null;if(pulseTimer)clearInterval(pulseTimer);pulseTimer=null;if(socket){const s=socket;socket=null;s.close();}latest=null;}
+ function stop(){manual=true;if(retryTimer)clearTimeout(retryTimer);retryTimer=null;if(pulseTimer)clearInterval(pulseTimer);pulseTimer=null;if(sessionTimer)clearInterval(sessionTimer);sessionTimer=null;if(socket){const s=socket;socket=null;s.close();}latest=null;lastDelivered=null;}
  function start(symbol,callbacks={}){
   const sym=String(symbol||"").trim().toUpperCase();if(!sym)return;
   if(activeSymbol===sym&&socket&&socket.readyState<=1){handlers=callbacks;return;}
   stop();manual=false;activeSymbol=sym;handlers=callbacks;retryDelay=1000;open();
   pulseTimer=setInterval(()=>{if(latest&&latest!==lastDelivered){lastDelivered=latest;handlers.onTick?.(latest);}},1000);
  }
- window.NiftyScopeLive={start,stop,getStatus:()=>({symbol:activeSymbol,connected:!!socket&&socket.readyState===1,lastTick:latest?.receivedAt||null})};
+ window.NiftyScopeLive={start,stop,updateBars,getStatus:()=>({symbol:activeSymbol,connected:!!socket&&socket.readyState===1,lastTick:latest?.receivedAt||null})};
 })();

@@ -139,8 +139,9 @@
     if(!tf) throw new Error("Unsupported timeframe: "+timeframe);
     if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(date||"")) || Number.isNaN(Date.parse(date+"T00:00:00Z"))) throw new Error("Choose a valid trading date.");
     const instrument=await getInstrument(normalized);
-    const [unit,interval,,duration]=tf;
-    const url="/api/upstox/candles?instrument_key="+encodeURIComponent(instrument.instrument_key)+"&unit="+encodeURIComponent(unit)+"&interval="+encodeURIComponent(interval)+"&to_date="+encodeURIComponent(date)+"&from_date="+encodeURIComponent(date);
+    const [unit,interval,days,duration]=tf;
+    const from=istDate(new Date(Date.parse(date+"T00:00:00+05:30")-days*86_400_000));
+    const url="/api/upstox/candles?instrument_key="+encodeURIComponent(instrument.instrument_key)+"&unit="+encodeURIComponent(unit)+"&interval="+encodeURIComponent(interval)+"&to_date="+encodeURIComponent(date)+"&from_date="+encodeURIComponent(from);
     const history=await requestJson(url);
     const source=history?.data?.candles||[];
     const candles=source.map(c=>({time:c[0],timestamp:Date.parse(c[0]),open:Number(c[1]),high:Number(c[2]),low:Number(c[3]),close:Number(c[4]),volume:c[5]==null?null:Number(c[5])}))

@@ -110,7 +110,7 @@ jobs:
             echo "HTTP 200 · $path"
           }
           fetch_page "/"
-          grep -qi 'NiftyScope Intelligence' "$TMP"
+          grep -qi 'Indian Market Technical Intelligence' "$TMP"
           fetch_page "/classic.html"
           grep -qi 'Classic Technical Ratings' "$TMP"
           fetch_page "/live.html"

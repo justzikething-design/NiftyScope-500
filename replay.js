@@ -83,6 +83,7 @@ function modelStartStream(){
 }
 async function modelLoadLatest(){
   if(modelReplayBusy)return;
+  window.NiftyScopeLive?.stop();
   modelReplayBusy=true;
   const button=model$("loadLatestBtn"),top=model$("refreshBtn");
   [button,top].filter(Boolean).forEach(b=>{b.disabled=true;b.textContent="Refreshing…";});

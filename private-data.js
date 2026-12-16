@@ -1,6 +1,7 @@
 (() => {
   const instrumentCache = new Map();
-  let universeCache = null;\n  let stockDirectoryCache = null;
+  let universeCache = null;
+  let stockDirectoryCache = null;
   let connected = false;
   const TIMEFRAMES = {
     "1m": ["minutes","1",30,60_000], "2m": ["minutes","2",30,120_000],

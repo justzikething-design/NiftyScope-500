@@ -158,4 +158,40 @@ jobs:
           console.log('Official NSE Nifty 500 universe verified · '+n+' constituents');
           NODE
           echo "All three interface pages and Model Lab historical replay assets passed."
-          echo "No Upstox API endpoints were called by CI; live API quota is preserved."
+          # A small real Upstox check is allowed only during the NSE session.
+          IST_WEEKDAY=$(TZ=Asia/Kolkata date +%u)
+          IST_HHMM=$(TZ=Asia/Kolkata date +%H%M)
+          if [ "$IST_WEEKDAY" -ge 1 ] && [ "$IST_WEEKDAY" -le 5 ] && [ "$IST_HHMM" -ge 0915 ] && [ "$IST_HHMM" -lt 1530 ]; then
+            QUOTE_CODE=$(curl -sS -o /tmp/upstox-quote.json -w "%{http_code}" "$BASE/api/upstox/quote?instrument_key=NSE_EQ%7CINE002A01018")
+            if [ "$QUOTE_CODE" = "403" ] && grep -q 'MARKET_CLOSED' /tmp/upstox-quote.json; then
+              echo "NSE holiday/session guard confirmed; no upstream quote request was made."
+            else
+              if [ "$QUOTE_CODE" != "200" ]; then echo "Upstox quote test failed: HTTP $QUOTE_CODE"; cat /tmp/upstox-quote.json; exit 1; fi
+              node - /tmp/upstox-quote.json <<'NODE'
+          const fs=require('fs');const j=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+          const q=j.data?.['NSE_EQ|INE002A01018']||Object.values(j.data||{})[0];
+          if(!q||!(Number(q.last_price)>0))throw new Error('Upstox quote response has no valid last_price: '+JSON.stringify(j));
+          console.log('Upstox live quote verified · LTP ₹'+q.last_price);
+          NODE
+              INSTR_CODE=$(curl -sS -o /tmp/upstox-instrument.json -w "%{http_code}" "$BASE/api/upstox/instruments?q=RELIANCE")
+              if [ "$INSTR_CODE" != "200" ]; then echo "Upstox instrument search failed: HTTP $INSTR_CODE"; cat /tmp/upstox-instrument.json; exit 1; fi
+              INSTRUMENT_KEY=$(node - /tmp/upstox-instrument.json <<'NODE'
+          const fs=require('fs');const j=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+          const x=(j.data||[]).find(v=>v.segment==='NSE_EQ'&&v.trading_symbol==='RELIANCE');
+          if(!x?.instrument_key)throw new Error('RELIANCE NSE instrument not found: '+JSON.stringify(j));
+          process.stdout.write(x.instrument_key);
+          NODE
+              )
+              TODAY_IST=$(TZ=Asia/Kolkata date +%F)
+              CANDLE_CODE=$(curl -sS -o /tmp/upstox-candles.json -w "%{http_code}" "$BASE/api/upstox/candles?instrument_key=$(printf '%s' "$INSTRUMENT_KEY" | jq -sRr @uri)&unit=minutes&interval=1&to_date=$TODAY_IST&from_date=$TODAY_IST")
+              if [ "$CANDLE_CODE" != "200" ]; then echo "Upstox 1m candle test failed: HTTP $CANDLE_CODE"; cat /tmp/upstox-candles.json; exit 1; fi
+              node - /tmp/upstox-candles.json <<'NODE'
+          const fs=require('fs');const j=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));const a=j.data?.candles||[];
+          if(!a.length||!Number.isFinite(Number(a.at(-1)?.[4])))throw new Error('No valid one-minute OHLC candles returned: '+JSON.stringify(j));
+          console.log('Upstox one-minute candles verified · '+a.length+' candles returned');
+          NODE
+              echo "Upstox instrument search, live quote and one-minute candle integration passed."
+            fi
+          else
+            echo "Outside NSE trading hours; Upstox upstream calls skipped to preserve API quota."
+          fi

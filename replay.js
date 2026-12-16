@@ -4,18 +4,38 @@ let modelReplayCandles=[];
 let modelReplayGroups={};
 let modelReplayBusy=false;
 let modelReplayTimer=null;
-let modelReplayAutoTimer=null;
+let modelReplayAutoTimer=null;\nlet modelLastSignal="";
 const modelDuration={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"2h":7200000,"4h":14400000,"1D":86400000,"1W":604800000};
 const model$=id=>document.getElementById(id);
 function modelIstDate(ts){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(ts));}
 function modelIstTime(ts){return new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(ts));}
 function modelSetStatus(message,isError=false){const el=model$("replayStatus");if(el){el.textContent=message;el.style.color=isError?"var(--red)":"";}const badge=model$("replayDataStatus");if(badge)badge.textContent=isError?"DATA UNAVAILABLE":"UPSTOX · "+(state.replayMode==="historical"?"HISTORICAL":"LIVE / CACHED");}
+function modelMoney(v){return Number.isFinite(Number(v))?"₹"+Number(v).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}):"—";}
+function modelUpdateInspector(c){
+ const put=(id,value)=>{const el=model$(id);if(el)el.textContent=value;};
+ put("inspectOpen",modelMoney(c.open));put("inspectHigh",modelMoney(c.high));put("inspectLow",modelMoney(c.low));put("inspectClose",modelMoney(c.close));
+ const range=c.high-c.low,body=c.close-c.open;put("inspectRange",modelMoney(range)+" · "+(c.open>0?(range/c.open*100).toFixed(2)+"%":"—"));put("inspectBody",(body>=0?"+":"")+modelMoney(Math.abs(body)));put("inspectVolume",c.volume==null?"Not supplied":Number(c.volume).toLocaleString("en-IN"));
+ const stamp=c.timestamp||Date.parse(c.time);put("inspectTimestamp",new Date(stamp).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"}));
+ put("inspectState",c.forming?"FORMING · LIVE":state.replayMode==="historical"?"HISTORICAL":"COMPLETED");
+}
+function modelRecordSignal(){
+ if(state.replayMode!=="live")return;
+ const signal=model$("overallSignal")?.textContent||"",score=model$("scoreValue")?.textContent||"—";
+ if(!signal||signal==="AWAITING DATA"||signal===modelLastSignal)return;
+ modelLastSignal=signal;const root=model$("signalHistory");if(!root)return;
+ const empty=root.querySelector(".method-note");if(empty)empty.remove();
+ const row=document.createElement("div");row.className="signal-event";
+ const label=document.createElement("b");label.textContent=new Date().toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata"})+" · "+signal;
+ const value=document.createElement("span");value.textContent="Score "+score+"/100";
+ row.append(label,value);root.prepend(row);while(root.children.length>10)root.lastElementChild.remove();
+}
 function modelSetIndex(i){
   if(!modelReplayCandles.length)return;
   i=Math.max(0,Math.min(modelReplayCandles.length-1,Number(i)||0));
   const c=modelReplayCandles[i];
   state.bars=modelReplayCandles.slice(0,i+1).map(x=>({...x}));
   render();
+  modelUpdateInspector(c);modelRecordSignal();
   if(state.replayMode==="live" && i===modelReplayCandles.length-1 && state.liveQuote?.lastPrice){const q=state.liveQuote;model$("lastPrice").textContent="₹"+Number(q.lastPrice).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});if(Number.isFinite(q.previousClose)&&q.previousClose>0){const pct=(q.lastPrice/q.previousClose-1)*100;const ch=model$("priceChange");ch.textContent=(pct>=0?"+":"")+pct.toFixed(2)+"% vs previous close · live quote";ch.className=pct>=0?"positive":"negative";}}
   const stamp=c.timestamp||Date.parse(c.time);
   model$("replaySlider").value=String(i);

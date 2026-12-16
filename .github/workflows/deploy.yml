@@ -116,7 +116,7 @@ jobs:
           fetch_page "/live.html"
           grep -qi 'Interface 03 Model Lab' "$TMP"
           fetch_page "/live.js"
-          grep -qi 'model lab' "$TMP"
+          grep -qi 'Interface 03' "$TMP"
           fetch_page "/replay.js"
           grep -qi 'getHistoricalMarket' "$TMP"
           fetch_page "/private-data.js"

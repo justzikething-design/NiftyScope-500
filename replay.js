@@ -1,11 +1,90 @@
-(() => {
-const $=id=>document.getElementById(id);let candles=[],playHandle=null;
-function key(){return "niftyscope-market-v1:"+state.symbol+":"+state.tf}
-function cached(){try{return JSON.parse(localStorage.getItem(key())||"null")}catch{return null}}
-function dateOf(c){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata"}).format(new Date(c.timestamp||Date.parse(c.time)))}
-function setIndex(i){if(!candles.length)return;i=Math.max(0,Math.min(candles.length-1,i));$("replaySlider").value=i;const c=candles[i];$("replayTime").textContent=new Date(c.timestamp||Date.parse(c.time)).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"});state.bars=candles.slice(0,i+1);render();$("replayStatus").textContent="Replay "+(i+1)+"/"+candles.length+" · only candles up to this point are used.";$("replayPrev").disabled=i===0;$("replayNext").disabled=i===candles.length-1}
-function load(){const data=cached(),sel=$("replayDate"),slider=$("replaySlider");if(!data?.candles?.length){sel.innerHTML='<option value="">No cached candles for this stock/timeframe</option>';slider.disabled=true;$("replayStatus").textContent="No local cache. Load this stock and timeframe in Interface 01 or 02 during NSE market hours first.";return}const groups={};data.candles.forEach(c=>(groups[dateOf(c)]??=[]).push(c));const dates=Object.keys(groups).sort();sel.innerHTML=dates.map(d=>'<option value="'+d+'">'+d+'</option>').join("");sel.onchange=()=>{candles=groups[sel.value];slider.max=candles.length-1;slider.disabled=false;$("replayPlay").disabled=false;setIndex(0)};sel.value=dates.at(-1);sel.onchange()}
-$("replaySlider").addEventListener("input",e=>setIndex(+e.target.value));$("replayPrev").onclick=()=>setIndex(+$("replaySlider").value-1);$("replayNext").onclick=()=>setIndex(+$("replaySlider").value+1);
-$("replayPlay").onclick=()=>{if(playHandle){clearInterval(playHandle);playHandle=null;$("replayPlay").textContent="Play";return}$("replayPlay").textContent="Pause";playHandle=setInterval(()=>{const n=+$("replaySlider").value+1;if(n>=candles.length){clearInterval(playHandle);playHandle=null;$("replayPlay").textContent="Play";return}setIndex(n)},500)};
-$("symbolInput").addEventListener("change",load);$("timeframes").addEventListener("click",()=>setTimeout(load,0));load();
-})();
+// Model Lab: live Upstox refresh plus explicit historical date/time replay.
+// This module owns its replay state; it does not modify Interface 01 or 02 calculations.
+let modelReplayCandles=[];
+let modelReplayGroups={};
+let modelReplayBusy=false;
+let modelReplayTimer=null;
+const modelDuration={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"2h":7200000,"4h":14400000,"1D":86400000,"1W":604800000};
+const model$=id=>document.getElementById(id);
+function modelIstDate(ts){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(ts));}
+function modelIstTime(ts){return new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(ts));}
+function modelSetStatus(message,isError=false){const el=model$("replayStatus");if(el){el.textContent=message;el.style.color=isError?"var(--red)":"";}const badge=model$("replayDataStatus");if(badge)badge.textContent=isError?"DATA UNAVAILABLE":"UPSTOX · "+(state.replayMode==="historical"?"HISTORICAL":"LIVE / CACHED");}
+function modelSetIndex(i){
+  if(!modelReplayCandles.length)return;
+  i=Math.max(0,Math.min(modelReplayCandles.length-1,Number(i)||0));
+  const c=modelReplayCandles[i];
+  state.bars=modelReplayCandles.slice(0,i+1).map(x=>({...x}));
+  render();
+  const stamp=c.timestamp||Date.parse(c.time);
+  model$("replaySlider").value=String(i);
+  model$("replayTime").textContent=new Date(stamp).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"medium"});
+  model$("calcStatus").textContent=state.replayMode==="historical"?"HISTORICAL AS-OF":"LIVE / LATEST COMPLETED";
+  model$("asOf").textContent=(state.replayMode==="historical"?"Requested historical snapshot · ":"Latest candle · ")+model$("replayTime").textContent+" IST";
+  model$("replayPrev").disabled=i===0;
+  model$("replayNext").disabled=i===modelReplayCandles.length-1;
+  model$("replayStatus").textContent="Candle "+(i+1)+" of "+modelReplayCandles.length+". Indicators use only candles at or before this point; no future candles are included.";
+}
+function modelShowCandles(candles,mode){
+  modelReplayCandles=(candles||[]).filter(c=>Number.isFinite(c.timestamp||Date.parse(c.time))).map(c=>({...c,timestamp:c.timestamp||Date.parse(c.time)})).sort((a,b)=>a.timestamp-b.timestamp);
+  if(!modelReplayCandles.length){state.bars=[];render();modelSetStatus("No verified candles were returned for this request.",true);return;}
+  state.replayMode=mode;
+  const dates=[...new Set(modelReplayCandles.map(c=>modelIstDate(c.timestamp)))];
+  modelReplayGroups={};for(const d of dates)modelReplayGroups[d]=modelReplayCandles.filter(c=>modelIstDate(c.timestamp)===d);
+  const dateSelect=model$("replayDate");
+  dateSelect.innerHTML=dates.map(d=>'<option value="'+d+'">'+d+'</option>').join("");
+  dateSelect.value=dates.at(-1);
+  const slider=model$("replaySlider");
+  slider.disabled=false;slider.min="0";slider.max=String(modelReplayCandles.length-1);
+  model$("replayPlay").disabled=false;
+  model$("replayPrev").disabled=false;model$("replayNext").disabled=false;
+  modelSetIndex(modelReplayCandles.length-1);
+  model$("replayDataStatus").textContent=mode==="historical"?"HISTORICAL UPSTOX DATA":"UPSTOX · LIVE / CACHED";
+}
+async function modelLoadLatest(){
+  if(modelReplayBusy)return;
+  modelReplayBusy=true;
+  const button=model$("loadLatestBtn"),top=model$("refreshBtn");
+  [button,top].filter(Boolean).forEach(b=>{b.disabled=true;b.textContent="Refreshing…";});
+  try{
+    const data=await window.NiftyScopePrivate.getMarket(state.symbol,state.tf);
+    modelShowCandles(data.candles,"live");
+    const source=data.cached?"Previously cached on this device":"Upstox";
+    modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · fetched "+new Date(data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST. Live requests occur only during NSE market hours; outside the session cached data is used.");
+    const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(data.cached?"CACHED DATA":"UPSTOX CONNECTED");
+  }catch(e){state.bars=[];render();modelSetStatus("Live data unavailable: "+e.message,true);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> UPSTOX UNAVAILABLE";}
+  finally{modelReplayBusy=false;[button,top].filter(Boolean).forEach(b=>{b.disabled=false;b.textContent=b.id==="refreshBtn"?"↻":"Refresh live data";});}
+}
+async function modelLoadHistorical(){
+  if(modelReplayBusy)return;
+  const date=model$("historyDate").value,time=model$("historyTime").value||"15:29";
+  if(!date){modelSetStatus("Choose a trading date first.",true);return;}
+  modelReplayBusy=true;const button=model$("loadHistoryBtn");button.disabled=true;button.textContent="Loading…";
+  try{
+    const data=await window.NiftyScopePrivate.getHistoricalMarket(state.symbol,state.tf,date);
+    const target=Date.parse(date+"T"+time+":00+05:30");
+    const duration=modelDuration[state.tf]||60000;
+    const eligible=data.candles.filter(c=>c.timestamp+duration<=target);
+    if(!eligible.length)throw new Error("No completed candles exist at or before "+time+" IST on "+date+".");
+    modelShowCandles(eligible,"historical");
+    modelSetStatus("Historical snapshot · "+data.symbol+" · "+date+" "+time+" IST · "+eligible.length+" completed candles available. Calculations exclude all later candles.");
+    const status=model$("marketStatus");if(status)status.innerHTML="<i></i> HISTORICAL REPLAY";
+  }catch(e){state.bars=[];render();modelSetStatus("Historical data unavailable: "+e.message,true);}
+  finally{modelReplayBusy=false;button.disabled=false;button.textContent="Load requested date";}
+}
+model$("replaySlider").addEventListener("input",e=>modelSetIndex(e.target.value));
+model$("replayPrev").addEventListener("click",()=>modelSetIndex(Number(model$("replaySlider").value)-1));
+model$("replayNext").addEventListener("click",()=>modelSetIndex(Number(model$("replaySlider").value)+1));
+model$("replayDate").addEventListener("change",e=>{const group=modelReplayGroups[e.target.value];if(group?.length)modelShowCandles(group,state.replayMode||"historical");});
+model$("loadHistoryBtn").addEventListener("click",modelLoadHistorical);
+model$("loadLatestBtn").addEventListener("click",modelLoadLatest);
+model$("refreshBtn").onclick=modelLoadLatest;
+model$("symbolInput").addEventListener("change",()=>{const sym=model$("symbolInput").value.trim().toUpperCase();if(sym){state.symbol=sym;modelLoadLatest();}});
+model$("symbolInput").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const sym=e.target.value.trim().toUpperCase();if(sym){state.symbol=sym;modelLoadLatest();}}});
+model$("timeframes").addEventListener("click",()=>setTimeout(modelLoadLatest,0));
+model$("historyDate").value=modelIstDate(Date.now());
+model$("replayPlay").onclick=()=>{
+  if(modelReplayTimer){clearInterval(modelReplayTimer);modelReplayTimer=null;model$("replayPlay").textContent="Play";return;}
+  model$("replayPlay").textContent="Pause";
+  modelReplayTimer=setInterval(()=>{const n=Number(model$("replaySlider").value)+1;if(n>=modelReplayCandles.length){clearInterval(modelReplayTimer);modelReplayTimer=null;model$("replayPlay").textContent="Play";return;}modelSetIndex(n);},500);
+};
+modelLoadLatest();

@@ -23,7 +23,7 @@ async function loadPrivateUpstox() {
     const status = $("marketStatus");
     if (status) status.innerHTML = "<i></i> "+marketSessionLabel();
     const banner = document.querySelector(".demo-banner");
-    if (banner) banner.innerHTML = "<span>ⓘ</span><div><b>"+(data.cached?"MARKET CLOSED · LOCAL CACHE":"UPSTOX DATA CONNECTED.")+"</b> Ratings use completed candles. "+(data.cached?"Showing previously saved data from this device. No Upstox API request was made.":"Quotes refresh every 15 seconds and candles every 60 seconds during NSE market hours only.")+" Latest candle: " + (data.latestCandleTime||"not timestamped") + ".</div>";
+    if (banner) banner.innerHTML = "<span>ⓘ</span><div><b>"+(data.cached?"MARKET CLOSED · LOCAL CACHE":"UPSTOX DATA CONNECTED.")+"</b> Ratings use completed candles. "+(data.cached?"Showing previously saved data from this device. No Upstox API request was made.":"The live WebSocket stream updates automatically and recalculates the current candle once per second when ticks arrive.")+" Latest candle: " + (data.latestCandleTime||"not timestamped") + ".</div>";
     if (button) button.textContent = "Refresh Upstox";
   } catch (error) {
     privateBars=null;render();const banner=document.querySelector(".demo-banner");

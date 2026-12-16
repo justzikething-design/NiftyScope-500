@@ -16,6 +16,7 @@ function modelSetIndex(i){
   const c=modelReplayCandles[i];
   state.bars=modelReplayCandles.slice(0,i+1).map(x=>({...x}));
   render();
+  if(state.replayMode==="live" && i===modelReplayCandles.length-1 && state.liveQuote?.lastPrice){const q=state.liveQuote;model$("lastPrice").textContent="₹"+Number(q.lastPrice).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});if(Number.isFinite(q.previousClose)&&q.previousClose>0){const pct=(q.lastPrice/q.previousClose-1)*100;const ch=model$("priceChange");ch.textContent=(pct>=0?"+":"")+pct.toFixed(2)+"% vs previous close · live quote";ch.className=pct>=0?"positive":"negative";}}
   const stamp=c.timestamp||Date.parse(c.time);
   model$("replaySlider").value=String(i);
   model$("replayTime").textContent=new Date(stamp).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"medium"});
@@ -48,6 +49,7 @@ async function modelLoadLatest(){
   [button,top].filter(Boolean).forEach(b=>{b.disabled=true;b.textContent="Refreshing…";});
   try{
     const data=await window.NiftyScopePrivate.getMarket(state.symbol,state.tf);
+    state.liveQuote=data.quote||null;
     modelShowCandles(data.candles,"live");
     const source=data.cached?"Previously cached on this device":"Upstox";
     modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · fetched "+new Date(data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST. Live requests occur only during NSE market hours; outside the session cached data is used.");

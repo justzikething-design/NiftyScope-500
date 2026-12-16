@@ -57,8 +57,23 @@
  function start(symbol,callbacks={}){
   const sym=String(symbol||"").trim().toUpperCase();if(!sym)return;
   if(activeSymbol===sym&&socket&&socket.readyState<=1){handlers=callbacks;return;}
-  stop();manual=false;activeSymbol=sym;handlers=callbacks;retryDelay=1000;open();
+  stop();manual=false;activeSymbol=sym;handlers=callbacks;retryDelay=1000;
+  if(window.NiftyScopePrivate.isMarketOpen())open();else status("closed","Waiting for the next NSE market session");
   pulseTimer=setInterval(()=>{if(latest&&latest!==lastDelivered){lastDelivered=latest;handlers.onTick?.(latest);}},1000);
+  sessionTimer=setInterval(()=>{if(manual)return;if(window.NiftyScopePrivate.isMarketOpen()){if(!socket||socket.readyState>1)open();}else if(socket){socket.close();status("closed","NSE market session ended");}},60000);
+ }
+ const durations={"1m":60000,"2m":120000,"3m":180000,"5m":300000,"10m":600000,"15m":900000,"30m":1800000,"1h":3600000,"2h":7200000,"4h":14400000};
+ function updateBars(bars,timeframe,tick){
+  const duration=durations[timeframe];if(!duration||!Array.isArray(bars)||!bars.length)return bars||[];
+  const ts=Number(tick.lastTradeTime)||Number(tick.receivedAt);if(!Number.isFinite(ts))return bars;
+  const day=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(ts));
+  const session=Date.parse(day+"T09:15:00+05:30");if(ts<session)return bars;
+  const bucket=session+Math.floor((ts-session)/duration)*duration;const out=bars.slice();const last=out[out.length-1];
+  const lastTs=Number(last.timestamp)||Date.parse(last.time);if(lastTs>bucket)return bars;
+  const px=Number(tick.lastPrice);if(!(px>0))return bars;const qty=Number(tick.lastTradeQty)||0;
+  if(lastTs===bucket){out[out.length-1]={...last,high:Math.max(last.high,px),low:Math.min(last.low,px),close:px,volume:last.volume==null?null:Number(last.volume)+qty,forming:true};}
+  else{out.push({time:new Date(bucket).toISOString(),timestamp:bucket,open:px,high:px,low:px,close:px,volume:qty||null,forming:true});}
+  return out.slice(-500);
  }
  window.NiftyScopeLive={start,stop,updateBars,getStatus:()=>({symbol:activeSymbol,connected:!!socket&&socket.readyState===1,lastTick:latest?.receivedAt||null})};
 })();

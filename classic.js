@@ -19,6 +19,7 @@ async function loadPrivateUpstox() {
   try {
     const data = await window.NiftyScopePrivate.getMarket($("symbol").value.trim().toUpperCase(), $("tf").value);
     if (!data) return;
+    if(data.symbol)$("symbol").value=data.symbol;
     privateBars = data.candles.map(c => ({ open:c.open, high:c.high, low:c.low, close:c.close, volume:c.volume, time:c.time, timestamp:c.timestamp }));
     const lp=$("livePrice"); if(lp && data.quote){const q=data.quote,pct=Number.isFinite(q.previousClose)&&q.previousClose>0?(q.lastPrice/q.previousClose-1)*100:null;lp.textContent="NSE LTP ₹"+q.lastPrice.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+(pct==null?"":" · "+(pct>=0?"+":"")+pct.toFixed(2)+"% vs prev close")+(q.timestamp?" · "+q.timestamp:"");}
     render();

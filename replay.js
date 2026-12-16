@@ -66,7 +66,7 @@ async function modelLoadHistorical(){
     const data=await window.NiftyScopePrivate.getHistoricalMarket(state.symbol,state.tf,date);
     const target=Date.parse(date+"T"+time+":00+05:30");
     const duration=modelDuration[state.tf]||60000;
-    const eligible=data.candles.filter(c=>c.timestamp+duration<=target);
+    const eligible=data.candles.filter(c=>c.timestamp+duration<=target).slice(-1000);
     if(!eligible.length)throw new Error("No completed candles exist at or before "+time+" IST on "+date+".");
     modelShowCandles(eligible,"historical");
     modelSetStatus("Historical snapshot · "+data.symbol+" · "+date+" "+time+" IST · "+eligible.length+" completed candles available. Calculations exclude all later candles.");

@@ -153,7 +153,7 @@
     }
     if(!candles.length) throw new Error("Upstox returned no candles for "+date+". Check the trading date, instrument and Upstox historical-data availability.");
     const result={status:"ok",source:"Upstox historical",exchange:"NSE",symbol:instrument.trading_symbol,instrumentKey:instrument.instrument_key,timeframe,date,fetchedAt:nowIso(),candles,candleMode:"historical_completed",cached:false};
-    writeMarketCache(normalized,timeframe,result);
+    // Historical requests must never overwrite the latest-session cache used by Interfaces 01 and 02.
     return result;
   }
   window.NiftyScopePrivate = {

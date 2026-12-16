@@ -133,8 +133,31 @@
     writeMarketCache(normalized,timeframe,result);
     return result;
   }
+  async function getHistoricalMarket(symbol,timeframe,date) {
+    const normalized=String(symbol||"").trim().toUpperCase();
+    const tf=TIMEFRAMES[timeframe];
+    if(!tf) throw new Error("Unsupported timeframe: "+timeframe);
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(date||"")) || Number.isNaN(Date.parse(date+"T00:00:00Z"))) throw new Error("Choose a valid trading date.");
+    const instrument=await getInstrument(normalized);
+    const [unit,interval,,duration]=tf;
+    const url="/api/upstox/candles?instrument_key="+encodeURIComponent(instrument.instrument_key)+"&unit="+encodeURIComponent(unit)+"&interval="+encodeURIComponent(interval)+"&to_date="+encodeURIComponent(date)+"&from_date="+encodeURIComponent(date);
+    const history=await requestJson(url);
+    const source=history?.data?.candles||[];
+    const candles=source.map(c=>({time:c[0],timestamp:Date.parse(c[0]),open:Number(c[1]),high:Number(c[2]),low:Number(c[3]),close:Number(c[4]),volume:c[5]==null?null:Number(c[5])}))
+      .filter(c=>Number.isFinite(c.timestamp)&&[c.open,c.high,c.low,c.close].every(Number.isFinite))
+      .sort((a,b)=>a.timestamp-b.timestamp);
+    for(let i=0;i<candles.length;i++){
+      const c=candles[i];
+      if(c.high<Math.max(c.open,c.close)||c.low>Math.min(c.open,c.close)||c.high<c.low) throw new Error("Invalid OHLC candle received from Upstox.");
+      if(i&&c.timestamp<=candles[i-1].timestamp) throw new Error("Duplicate or unordered historical candles received.");
+    }
+    if(!candles.length) throw new Error("Upstox returned no candles for "+date+". Check the trading date, instrument and Upstox historical-data availability.");
+    const result={status:"ok",source:"Upstox historical",exchange:"NSE",symbol:instrument.trading_symbol,instrumentKey:instrument.instrument_key,timeframe,date,fetchedAt:nowIso(),candles,candleMode:"historical_completed",cached:false};
+    writeMarketCache(normalized,timeframe,result);
+    return result;
+  }
   window.NiftyScopePrivate = {
-    getMarket, getQuote, getUniverse, getCachedMarket:(symbol,timeframe)=>readMarketCache(String(symbol||"").trim().toUpperCase(),timeframe), isMarketOpen:marketSession, hasKey:() => connected,
+    getMarket, getQuote, getUniverse, getHistoricalMarket, getCachedMarket:(symbol,timeframe)=>readMarketCache(String(symbol||"").trim().toUpperCase(),timeframe), isMarketOpen:marketSession, hasKey:() => connected,
     forget:() => { connected = false; instrumentCache.clear(); }
   };
 })();

@@ -1,6 +1,6 @@
 (() => {
   const instrumentCache = new Map();
-  let universeCache = null;
+  let universeCache = null;\n  let stockDirectoryCache = null;
   let connected = false;
   const TIMEFRAMES = {
     "1m": ["minutes","1",30,60_000], "2m": ["minutes","2",30,120_000],
@@ -48,10 +48,21 @@
     universeCache=body;
     return body;
   }
+  async function getStockDirectory(force=false) {
+    if(stockDirectoryCache && !force) return stockDirectoryCache;
+    const body=await requestJson("/api/stocks");
+    if(!Array.isArray(body.stocks) || body.stocks.length<1000) throw new Error("The full NSE equity directory did not return enough active instruments.");
+    stockDirectoryCache=body;
+    for(const x of body.stocks) if(x.symbol&&x.instrumentKey) instrumentCache.set(String(x.symbol).toUpperCase(),{segment:"NSE_EQ",instrument_type:"EQ",trading_symbol:x.symbol,name:x.name,instrument_key:x.instrumentKey,isin:x.isin});
+    return body;
+  }
   async function getInstrument(symbol) {
     const normalized = String(symbol || "").trim().toUpperCase();
     if (!normalized) throw new Error("Enter an NSE trading symbol.");
     if (instrumentCache.has(normalized)) return instrumentCache.get(normalized);
+    const directory=await getStockDirectory();
+    const local=directory.stocks.find(x=>x.symbol===normalized);
+    if(local){const match={segment:"NSE_EQ",instrument_type:"EQ",trading_symbol:local.symbol,name:local.name,instrument_key:local.instrumentKey,isin:local.isin};instrumentCache.set(normalized,match);return match;}
     const result = await requestJson("/api/upstox/instruments?q=" + encodeURIComponent(normalized));
     const rows = Array.isArray(result.data) ? result.data : [];
     const match = rows.find(x => x.segment === "NSE_EQ" && ["EQ","REIT","INVIT"].includes(x.instrument_type) && String(x.trading_symbol).toUpperCase() === normalized);
@@ -176,7 +187,7 @@
     return result;
   }
   window.NiftyScopePrivate = {
-    getMarket, getQuote, getUniverse, getHistoricalMarket, getCachedMarket:(symbol,timeframe)=>readMarketCache(String(symbol||"").trim().toUpperCase(),timeframe), isMarketOpen:marketSession, hasKey:() => connected,
+    getMarket, getQuote, getUniverse, getStockDirectory, getInstrument, getHistoricalMarket, getCachedMarket:(symbol,timeframe)=>readMarketCache(String(symbol||"").trim().toUpperCase(),timeframe), isMarketOpen:marketSession, hasKey:() => connected,
     forget:() => { connected = false; instrumentCache.clear(); }
   };
 })();

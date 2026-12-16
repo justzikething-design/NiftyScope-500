@@ -32,3 +32,11 @@ input,select{color:#172337!important}.suggestions{background:#fff!important;bord
 .filter{color:#64748b!important;border-color:#dce3ed!important}.filter.active{color:#087e9a!important;background:#eaf5f8!important;border-color:#9bcbd4!important}
 td,th{border-color:#e5eaf1!important}th{color:#64748b!important}td{color:#26364d!important}td:last-child{color:#64748b!important}.back-link{color:#087e9a!important;border-color:#a9cbd4!important}
 .replay-controls label,.replay-slider-label small{color:#64748b!important}
+
+/* Model Lab historical query controls */
+.replay-request{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin-top:14px;padding-top:13px;border-top:1px solid var(--line)}
+.replay-request label{display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:10px;letter-spacing:.8px}
+.replay-request input{min-height:36px;max-width:180px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--surface2);color:var(--text)}
+.replay-request button{min-height:36px;padding:8px 12px;border:1px solid var(--line);border-radius:7px;background:var(--surface2);color:var(--text);cursor:pointer}
+.replay-request button:disabled{opacity:.55;cursor:wait}
+@media(max-width:700px){.replay-request{display:grid;grid-template-columns:1fr 1fr}.replay-request input{max-width:none;width:100%}.replay-request button{width:100%}}

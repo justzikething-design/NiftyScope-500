@@ -31,7 +31,7 @@ async function loadPrivateUpstox() {
     if (button) button.textContent = "Retry during market hours";
   } finally { if (button) button.disabled = false; }
 }
-$("connectDataBtn")?.addEventListener("click", loadPrivateUpstox);
+$("connectDataBtn")?.addEventListener("click", () => loadPrivateUpstox());
 $("symbol")?.addEventListener("change", () => { if (window.NiftyScopePrivate.hasKey()) loadPrivateUpstox(); });
 $("tf")?.addEventListener("change", () => { if (window.NiftyScopePrivate.hasKey()) loadPrivateUpstox(); });
 

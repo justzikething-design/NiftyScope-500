@@ -42,6 +42,13 @@ function modelShowCandles(candles,mode){
   modelSetIndex(modelReplayCandles.length-1);
   model$("replayDataStatus").textContent=mode==="historical"?"HISTORICAL UPSTOX DATA":"UPSTOX · LIVE / CACHED";
 }
+function modelStartStream(){
+ if(state.replayMode!=="live"||!window.NiftyScopeLive)return;
+ window.NiftyScopeLive.start(state.symbol,{
+  onStatus:(status,detail)=>{const el=model$("liveStreamState");if(el)el.textContent=status.toUpperCase();const note=model$("liveStreamDetail");if(note)note.textContent=detail||"Waiting for exchange updates";const badge=model$("marketStatus");if(badge)badge.innerHTML="<i></i> "+(status==="connected"?"LIVE STREAM":status==="closed"?"MARKET CLOSED":"STREAM "+status.toUpperCase());},
+  onTick:tick=>{state.liveQuote={lastPrice:tick.lastPrice,previousClose:tick.previousClose,fetchedAt:new Date(tick.receivedAt).toISOString(),timestamp:tick.lastTradeTime};modelReplayCandles=window.NiftyScopeLive.updateBars(modelReplayCandles,state.tf,tick);modelSetIndex(modelReplayCandles.length-1);const count=model$("liveTickCount");if(count){const n=(Number(count.dataset.count)||0)+1;count.dataset.count=String(n);count.textContent=String(n);}const qty=model$("lastTradeQty");if(qty)qty.textContent=String(tick.lastTradeQty||"—");const time=model$("lastTradeTime");if(time)time.textContent=tick.lastTradeTime?new Date(Number(tick.lastTradeTime)).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata"}):"—";const age=model$("tickAge");if(age)age.textContent="Updated just now";}
+ });
+}
 async function modelLoadLatest(){
   if(modelReplayBusy)return;
   modelReplayBusy=true;
@@ -51,6 +58,7 @@ async function modelLoadLatest(){
     const data=await window.NiftyScopePrivate.getMarket(state.symbol,state.tf);
     state.liveQuote=data.quote||null;
     modelShowCandles(data.candles,"live");
+    modelStartStream();
     const source=data.cached?"Previously cached on this device":"Upstox";
     modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · fetched "+new Date(data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST. Live requests occur only during NSE market hours; outside the session cached data is used.");
     const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(data.cached?"CACHED DATA":"UPSTOX CONNECTED");
@@ -61,7 +69,7 @@ async function modelLoadHistorical(){
   if(modelReplayBusy)return;
   const date=model$("historyDate").value,time=model$("historyTime").value||"15:29";
   if(!date){modelSetStatus("Choose a trading date first.",true);return;}
-  modelReplayBusy=true;const button=model$("loadHistoryBtn");button.disabled=true;button.textContent="Loading…";
+  modelReplayBusy=true;window.NiftyScopeLive?.stop();const button=model$("loadHistoryBtn");button.disabled=true;button.textContent="Loading…";
   try{
     const data=await window.NiftyScopePrivate.getHistoricalMarket(state.symbol,state.tf,date);
     const target=Date.parse(date+"T"+time+":00+05:30");
@@ -93,4 +101,3 @@ model$("replayPlay").onclick=()=>{
   modelReplayTimer=setInterval(()=>{const n=Number(model$("replaySlider").value)+1;if(n>=modelReplayCandles.length){clearInterval(modelReplayTimer);modelReplayTimer=null;model$("replayPlay").textContent="Play";return;}modelSetIndex(n);},500);
 };
 modelLoadLatest();
-if(window.NiftyScopePrivate.isMarketOpen()) modelReplayAutoTimer=setInterval(()=>{if(window.NiftyScopePrivate.isMarketOpen()){if(state.replayMode!=="historical")modelLoadLatest();}else{clearInterval(modelReplayAutoTimer);modelReplayAutoTimer=null;}},60000);

@@ -63,6 +63,7 @@ async function loadPrivateUpstox() {
   try {
     const data = await window.NiftyScopePrivate.getMarket(state.symbol, state.tf);
     if (!data) return;
+    if(data.symbol)state.symbol=data.symbol;
     state.bars = data.candles.map(c => ({ open:c.open, high:c.high, low:c.low, close:c.close, volume:c.volume, time:c.time, timestamp:c.timestamp }));if(state.bars.length<50)throw new Error("Upstox returned fewer than 50 completed candles; technical score withheld.");
     state.liveQuote = data.quote;
     state.marketData = data;

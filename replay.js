@@ -19,6 +19,17 @@ function modelUpdateInspector(c){
  const stamp=c.timestamp||Date.parse(c.time);put("inspectTimestamp",new Date(stamp).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"}));
  put("inspectState",c.forming?"FORMING · LIVE":state.replayMode==="historical"?"HISTORICAL":"COMPLETED");
 }
+function modelUpdateSessionStats(){
+ const bars=state.bars||[];if(!bars.length)return;const last=bars.at(-1),day=modelIstDate(last.timestamp||Date.parse(last.time));
+ const today=bars.filter(x=>modelIstDate(x.timestamp||Date.parse(x.time))===day);if(!today.length)return;
+ const high=Math.max(...today.map(x=>x.high)),low=Math.min(...today.map(x=>x.low));
+ const volumes=today.map(x=>x.volume);const complete=volumes.every(v=>v!=null&&Number.isFinite(Number(v)));
+ const volume=complete?volumes.reduce((a,v)=>a+Number(v),0):null;
+ const weighted=complete?today.reduce((a,x)=>a+((x.high+x.low+x.close)/3)*Number(x.volume),0):null;
+ const vwap=complete&&volume>0?weighted/volume:null;
+ const put=(id,value)=>{const el=model$(id);if(el)el.textContent=value;};
+ put("sessionHigh",modelMoney(high));put("sessionLow",modelMoney(low));put("sessionVolume",volume==null?"Incomplete":volume.toLocaleString("en-IN"));put("sessionVwap",vwap==null?"Unavailable":modelMoney(vwap));
+}
 function modelRecordSignal(){
  if(state.replayMode!=="live")return;
  const signal=model$("overallSignal")?.textContent||"",score=model$("scoreValue")?.textContent||"—";
@@ -36,7 +47,7 @@ function modelSetIndex(i){
   const c=modelReplayCandles[i];
   state.bars=modelReplayCandles.slice(0,i+1).map(x=>({...x}));
   render();
-  modelUpdateInspector(c);modelRecordSignal();
+  modelUpdateInspector(c);modelUpdateSessionStats();modelRecordSignal();
   if(state.replayMode==="live" && i===modelReplayCandles.length-1 && state.liveQuote?.lastPrice){const q=state.liveQuote;model$("lastPrice").textContent="₹"+Number(q.lastPrice).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});if(Number.isFinite(q.previousClose)&&q.previousClose>0){const pct=(q.lastPrice/q.previousClose-1)*100;const ch=model$("priceChange");ch.textContent=(pct>=0?"+":"")+pct.toFixed(2)+"% vs previous close · live quote";ch.className=pct>=0?"positive":"negative";}}
   const stamp=c.timestamp||Date.parse(c.time);
   model$("replaySlider").value=String(i);

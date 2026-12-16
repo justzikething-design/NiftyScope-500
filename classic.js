@@ -37,21 +37,14 @@ $("tf")?.addEventListener("change", () => { if (window.NiftyScopePrivate.hasKey(
 
 
 // Keep the Classic Ratings interface synchronized with the live Upstox feed.
-let classicQuoteTimer=null, classicCandleTimer=null;
+let classicExecutionTimer=null;
 function startClassicLivePolling(){
-  if(classicQuoteTimer) clearInterval(classicQuoteTimer);
-  if(classicCandleTimer) clearInterval(classicCandleTimer);
+  if(classicExecutionTimer) clearInterval(classicExecutionTimer);
   if(!window.NiftyScopePrivate.isMarketOpen()) return;
-  classicQuoteTimer=setInterval(async()=>{
-    if(!window.NiftyScopePrivate.isMarketOpen()){clearInterval(classicQuoteTimer);clearInterval(classicCandleTimer);return;}
-    try{
-      const q=await window.NiftyScopePrivate.getQuote($("symbol").value.trim().toUpperCase());
-      const lp=$("livePrice"); if(lp){const pct=Number.isFinite(q.previousClose)&&q.previousClose>0?(q.lastPrice/q.previousClose-1)*100:null;lp.textContent="NSE LTP ₹"+q.lastPrice.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+(pct==null?"":" · "+(pct>=0?"+":"")+pct.toFixed(2)+"% vs prev close")+(q.timestamp?" · "+q.timestamp:"");}
-      const status=$("marketStatus");
-      if(status) status.title="LTP ₹"+q.lastPrice.toFixed(2)+(q.timestamp?" · "+q.timestamp:"");
-    }catch(e){const status=$("marketStatus");if(status)status.title=e.message;}
-  },15000);
-  classicCandleTimer=setInterval(()=>{if(window.NiftyScopePrivate.isMarketOpen())loadPrivateUpstox();else{clearInterval(classicQuoteTimer);clearInterval(classicCandleTimer);}},60000);
+  classicExecutionTimer=setInterval(()=>{
+    if(window.NiftyScopePrivate.isMarketOpen()) loadPrivateUpstox();
+    else {clearInterval(classicExecutionTimer);classicExecutionTimer=null;}
+  },60000);
 }
 const classicInitialLoader=loadPrivateUpstox;
 loadPrivateUpstox=async function(){await classicInitialLoader();if(window.NiftyScopePrivate.hasKey())startClassicLivePolling();};

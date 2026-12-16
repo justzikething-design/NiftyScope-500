@@ -1,0 +1,64 @@
+/* Shared Upstox Market Data Feed V3 client. The one-time socket URL is issued server-side; the access token never enters browser code. */
+(()=>{
+ let socket=null,activeSymbol="",manual=false,retryTimer=null,retryDelay=1000,pulseTimer=null,latest=null,lastDelivered=null,handlers={onTick:null,onStatus:null},instrumentKey="";
+ const encoder=new TextEncoder();
+ function status(s,detail=""){handlers.onStatus?.(s,detail);}
+ function fields(bytes){
+  const out=[];let i=0;
+  const varint=()=>{let n=0n,shift=0n,b;do{if(i>=bytes.length)throw new Error("Truncated protobuf varint");b=bytes[i++];n|=BigInt(b&127)<<shift;shift+=7n;}while(b&128);return Number(n);};
+  while(i<bytes.length){const tag=varint(),field=tag>>>3,wire=tag&7;if(!field)break;
+   if(wire===0)out.push({field,wire,value:varint()});
+   else if(wire===1){if(i+8>bytes.length)break;out.push({field,wire,value:new DataView(bytes.buffer,bytes.byteOffset+i,8).getFloat64(0,true)});i+=8;}
+   else if(wire===2){const len=varint(),end=Math.min(bytes.length,i+len);out.push({field,wire,bytes:bytes.subarray(i,end)});i=end;}
+   else if(wire===5){if(i+4>bytes.length)break;out.push({field,wire,value:new DataView(bytes.buffer,bytes.byteOffset+i,4).getFloat32(0,true)});i+=4;}
+   else throw new Error("Unsupported protobuf wire type "+wire);
+  }return out;
+ }
+ function decodeLtpc(bytes){
+  const o={};for(const f of fields(bytes)){
+   if(f.field===1&&f.wire===1)o.lastPrice=f.value;
+   if(f.field===2&&f.wire===0)o.lastTradeTime=f.value;
+   if(f.field===3&&f.wire===0)o.lastTradeQty=f.value;
+   if(f.field===4&&f.wire===1)o.previousClose=f.value;
+  }return o;
+ }
+ function decodeFeed(bytes){
+  let result=null;
+  for(const f of fields(bytes))if(f.field===1&&f.wire===2){result=decodeLtpc(f.bytes);break;}
+  return result;
+ }
+ function decodeResponse(bytes){
+  const out=[];for(const f of fields(bytes)){
+   if(f.field!==2||f.wire!==2)continue;
+   const entry=fields(f.bytes);let key="",feed=null;
+   for(const e of entry){if(e.field===1&&e.wire===2)key=new TextDecoder().decode(e.bytes);if(e.field===2&&e.wire===2)feed=decodeFeed(e.bytes);}
+   if(key&&feed?.lastPrice>0)out.push({instrumentKey:key,...feed});
+  }return out;
+ }
+ async function open(){
+  if(manual||!activeSymbol)return;
+  status("authorizing","Requesting a secure Upstox stream URL");
+  try{
+   const ins=await window.NiftyScopePrivate.getInstrument(activeSymbol);instrumentKey=ins.instrument_key;
+   const r=await fetch("/api/upstox/authorize",{headers:{accept:"application/json"},cache:"no-store"});
+   const auth=await r.json();if(!r.ok)throw new Error(auth.error||"Feed authorization failed");
+   await new Promise((resolve,reject)=>{
+    socket=new WebSocket(auth.url);socket.binaryType="arraybuffer";
+    const timeout=setTimeout(()=>reject(new Error("WebSocket connection timed out")),12000);
+    socket.onopen=()=>{clearTimeout(timeout);retryDelay=1000;socket.send(encoder.encode(JSON.stringify({guid:"niftyscope-"+Date.now(),method:"sub",data:{mode:"ltpc",instrumentKeys:[instrumentKey]}})));status("connected","Live exchange ticks received over WebSocket");resolve();};
+    socket.onmessage=async ev=>{try{const buffer=ev.data instanceof Blob?await ev.data.arrayBuffer():ev.data;for(const q of decodeResponse(new Uint8Array(buffer))){if(q.instrumentKey!==instrumentKey)continue;latest={...q,symbol:activeSymbol,receivedAt:Date.now(),source:"Upstox WebSocket"};}}catch(e){status("decode-error",e.message);}};
+    socket.onerror=()=>{clearTimeout(timeout);status("error","WebSocket transport error");};
+    socket.onclose=()=>{clearTimeout(timeout);socket=null;if(!manual){status("reconnecting","Stream disconnected; retrying automatically");schedule();}};
+   });
+  }catch(e){status("reconnecting",e.message);schedule();}
+ }
+ function schedule(){if(manual||retryTimer)return;retryTimer=setTimeout(()=>{retryTimer=null;retryDelay=Math.min(30000,retryDelay*2);open();},retryDelay);}
+ function stop(){manual=true;if(retryTimer)clearTimeout(retryTimer);retryTimer=null;if(pulseTimer)clearInterval(pulseTimer);pulseTimer=null;if(socket){const s=socket;socket=null;s.close();}latest=null;}
+ function start(symbol,callbacks={}){
+  const sym=String(symbol||"").trim().toUpperCase();if(!sym)return;
+  if(activeSymbol===sym&&socket&&socket.readyState<=1){handlers=callbacks;return;}
+  stop();manual=false;activeSymbol=sym;handlers=callbacks;retryDelay=1000;open();
+  pulseTimer=setInterval(()=>{if(latest&&latest!==lastDelivered){lastDelivered=latest;handlers.onTick?.(latest);}},1000);
+ }
+ window.NiftyScopeLive={start,stop,getStatus:()=>({symbol:activeSymbol,connected:!!socket&&socket.readyState===1,lastTick:latest?.receivedAt||null})};
+})();

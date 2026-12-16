@@ -89,4 +89,4 @@ model$("replayPlay").onclick=()=>{
   modelReplayTimer=setInterval(()=>{const n=Number(model$("replaySlider").value)+1;if(n>=modelReplayCandles.length){clearInterval(modelReplayTimer);modelReplayTimer=null;model$("replayPlay").textContent="Play";return;}modelSetIndex(n);},500);
 };
 modelLoadLatest();
-if(window.NiftyScopePrivate.isMarketOpen()) modelReplayAutoTimer=setInterval(()=>{if(window.NiftyScopePrivate.isMarketOpen())modelLoadLatest();else{clearInterval(modelReplayAutoTimer);modelReplayAutoTimer=null;}},60000);
+if(window.NiftyScopePrivate.isMarketOpen()) modelReplayAutoTimer=setInterval(()=>{if(window.NiftyScopePrivate.isMarketOpen()){if(state.replayMode!=="historical")modelLoadLatest();}else{clearInterval(modelReplayAutoTimer);modelReplayAutoTimer=null;}},60000);

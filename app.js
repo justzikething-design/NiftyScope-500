@@ -94,7 +94,8 @@ function startLiveStream(){
  if(!state.liveConnected||!window.NiftyScopeLive)return;
  window.NiftyScopeLive.start(state.symbol,{
   onStatus:(status,detail)=>{const el=$("marketStatus");if(el)el.innerHTML="<i></i> "+(status==="connected"?"LIVE STREAM":status==="closed"?"MARKET CLOSED":"STREAM "+status.toUpperCase());if(status==="connected"){const banner=document.querySelector(".demo-banner");if(banner)banner.innerHTML="<span>●</span><div><b>LIVE STREAM CONNECTED.</b> Upstox ticks are processed automatically once per second. Candles and technical readings update without manual refresh.</div>";}if(status==="error"||status==="decode-error"){const banner=document.querySelector(".demo-banner");if(banner)banner.innerHTML="<span>ⓘ</span><div><b>LIVE STREAM RECOVERING.</b> "+detail+"</div>";}},
-  onTick:tick=>{state.liveQuote={lastPrice:tick.lastPrice,previousClose:tick.previousClose,fetchedAt:new Date(tick.receivedAt).toISOString(),timestamp:tick.lastTradeTime};state.bars=window.NiftyScopeLive.updateBars(state.bars,state.tf,tick);render();updateLiveQuote(state.liveQuote);},\n  onPulse:(tick,meta)=>{if(!meta.newTick){render();updateLiveQuote(state.liveQuote);}}
+  onTick:tick=>{state.liveQuote={lastPrice:tick.lastPrice,previousClose:tick.previousClose,fetchedAt:new Date(tick.receivedAt).toISOString(),timestamp:tick.lastTradeTime};state.bars=window.NiftyScopeLive.updateBars(state.bars,state.tf,tick);render();updateLiveQuote(state.liveQuote);},
+  onPulse:(tick,meta)=>{if(!meta.newTick){render();updateLiveQuote(state.liveQuote);}}
  });
 }
 const originalLiveLoader=loadPrivateUpstox;

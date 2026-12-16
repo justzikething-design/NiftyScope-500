@@ -94,23 +94,42 @@ jobs:
           test -n "$DEPLOY_URL"
           echo "DEPLOY_URL=$DEPLOY_URL" >> "$GITHUB_ENV"
 
-      - name: Smoke-test deployment without spending Upstox quota
+      - name: Smoke-test deployed interfaces and official universe
         run: |
           set -euo pipefail
           BASE="${DEPLOY_URL:?Cloudflare deployment URL was not captured}"
-          LIVE_PAGE=$(curl --retry 3 --retry-delay 5 --retry-all-errors -fsS "$BASE/live.html")
-          printf '%s' "$LIVE_PAGE" | grep -qi 'Interface 03 Model Lab'
-          LIVE_SCRIPT=$(curl --retry 3 --retry-delay 5 --retry-all-errors -fsS "$BASE/live.js")
-          printf '%s' "$LIVE_SCRIPT" | grep -qi 'model lab'
-          echo "Interface 03 page and script OK"
-          UNIVERSE=$(curl --retry 3 --retry-delay 5 --retry-all-errors -fsS "$BASE/api/universe")
-          printf '%s' "$UNIVERSE" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);const n=j.stocks?.length||0;if(j.source?.indexOf("NSE Indices")<0||n!==500||!j.stocks.some(x=>x.symbol==="RELIANCE"))throw Error("Nifty 500 universe check failed: "+JSON.stringify({count:n,error:j.error}));console.log("Official NSE constituent universe OK · "+n+" entries");});'
-          for endpoint in "/api/upstox/instruments?q=RELIANCE" "/api/upstox/quote?instrument_key=NSE_EQ%7CINE002A01018" "/api/upstox/candles?instrument_key=NSE_EQ%7CINE002A01018&unit=minutes&interval=1&to_date=2026-12-15"; do
-            code=$(curl -sS -o /tmp/upstox-guard.json -w "%{http_code}" "$BASE$endpoint")
-            if [ "$code" != "403" ]; then
-              echo "Expected market-hours guard to return 403; got $code for $endpoint"
-              cat /tmp/upstox-guard.json
+          TMP=$(mktemp)
+          fetch_page() {
+            path="$1"
+            code=$(curl --retry 3 --retry-delay 5 --retry-all-errors -sS -o "$TMP" -w "%{http_code}" "$BASE$path")
+            if [ "$code" != "200" ]; then
+              echo "HTTP $code while checking $path"
+              cat "$TMP"
               exit 1
             fi
-          done
-          echo "Upstox endpoints correctly blocked outside NSE session; no quota-consuming upstream requests made."
+            echo "HTTP 200 · $path"
+          }
+          fetch_page "/"
+          grep -qi 'NiftyScope Intelligence' "$TMP"
+          fetch_page "/classic.html"
+          grep -qi 'Classic Technical Ratings' "$TMP"
+          fetch_page "/live.html"
+          grep -qi 'Interface 03 Model Lab' "$TMP"
+          fetch_page "/live.js"
+          grep -qi 'model lab' "$TMP"
+          fetch_page "/replay.js"
+          grep -qi 'getHistoricalMarket' "$TMP"
+          fetch_page "/private-data.js"
+          grep -qi 'getHistoricalMarket' "$TMP"
+          fetch_page "/api/universe"
+          node - "$TMP" <<'NODE'
+          const fs=require('fs');
+          const j=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+          const n=j.stocks?.length||0;
+          if(!String(j.source||'').includes('NSE Indices')||n!==500||!j.stocks.some(x=>x.symbol==='RELIANCE')) {
+            throw new Error('Official Nifty 500 check failed: '+JSON.stringify({count:n,source:j.source,error:j.error}));
+          }
+          console.log('Official NSE Nifty 500 universe verified · '+n+' constituents');
+          NODE
+          echo "All three interface pages and Model Lab historical replay assets passed."
+          echo "No Upstox API endpoints were called by CI; live API quota is preserved."

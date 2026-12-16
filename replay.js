@@ -127,7 +127,7 @@ function modelPauseLiveForReplay(){
 model$("replaySlider").addEventListener("input",e=>{if(Number(e.target.value)<modelReplayCandles.length-1)modelPauseLiveForReplay();modelSetIndex(e.target.value);});
 model$("replayPrev").addEventListener("click",()=>{modelPauseLiveForReplay();modelSetIndex(Number(model$("replaySlider").value)-1);});
 model$("replayNext").addEventListener("click",()=>{modelPauseLiveForReplay();modelSetIndex(Number(model$("replaySlider").value)+1);});
-model$("replayDate").addEventListener("change",e=>{const group=modelReplayGroups[e.target.value];if(group?.length)modelShowCandles(group,state.replayMode||"historical");});
+model$("replayDate").addEventListener("change",e=>{modelPauseLiveForReplay();const group=modelReplayGroups[e.target.value];if(group?.length)modelShowCandles(group,"replay");});
 model$("loadHistoryBtn").addEventListener("click",modelLoadHistorical);
 const historyToggle=model$("historyToggleBtn"),historyFields=model$("replayHistoryFields");
 historyToggle?.addEventListener("click",()=>{const open=historyToggle.getAttribute("aria-expanded")!=="true";historyToggle.setAttribute("aria-expanded",String(open));historyToggle.textContent=open?"⌃ Hide date & time options":"⌄ Choose a specific date & time";historyFields?.classList.toggle("hidden",!open);historyFields?.setAttribute("aria-hidden",String(!open));historyFields?.querySelectorAll("input,button").forEach(el=>{if(el.id!=="loadLatestBtn")el.disabled=!open;});if(open&&!model$("historyDate").value)model$("historyDate").value=modelIstDate(Date.now());});

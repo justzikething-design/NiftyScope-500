@@ -40,3 +40,17 @@ td,th{border-color:#e5eaf1!important}th{color:#64748b!important}td{color:#26364d
 .replay-request button{min-height:36px;padding:8px 12px;border:1px solid var(--line);border-radius:7px;background:var(--surface2);color:var(--text);cursor:pointer}
 .replay-request button:disabled{opacity:.55;cursor:wait}
 @media(max-width:700px){.replay-request{display:grid;grid-template-columns:1fr 1fr}.replay-request input{max-width:none;width:100%}.replay-request button{width:100%}}
+
+/* Keep text refresh actions sized to their labels instead of the 34px icon-button default. */
+.top-actions #connectDataBtn{width:auto;min-width:112px;height:36px;padding:0 13px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;line-height:1.2;font-size:11px;font-weight:600;}
+@media(max-width:700px){.top-actions #connectDataBtn{min-width:112px;height:36px;padding:0 12px;font-size:11px;}}
+/* Historical date/time lookup is an optional advanced control; candle slider stays primary. */
+.replay-history-toggle{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0 4px;}
+.replay-history-toggle button{border:1px solid #d6e0ec;background:#f8fbff;color:#24557a;border-radius:8px;padding:9px 12px;font:600 11px 'DM Sans',sans-serif;cursor:pointer;}
+.replay-history-toggle span{color:var(--muted);font-size:10px;}
+.replay-request.hidden{display:none!important;}
+.replay-request{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;padding:12px;margin-top:10px;background:#f7f9fc;border:1px solid #e1e7ef;border-radius:10px;}
+.replay-request label{display:flex;flex-direction:column;gap:6px;color:#62738a;font:500 9px 'DM Mono';letter-spacing:.7px;}
+.replay-request input{min-height:36px;padding:7px 9px;border:1px solid #d5deea;border-radius:7px;background:white;color:#172337;font:12px 'DM Sans',sans-serif;text-transform:none;}
+.replay-request button{min-height:36px;padding:0 12px;border:1px solid #d5deea;border-radius:7px;background:white;color:#24557a;font-size:11px;cursor:pointer;}
+.replay-request button:disabled{opacity:.5;cursor:not-allowed;}

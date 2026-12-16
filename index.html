@@ -20,29 +20,29 @@
     <div class="control-divider"></div>
     <div class="time-controls"><label>TIMEFRAME</label><div class="timeframes" id="timeframes"><button data-tf="1m" class="selected">1m</button><button data-tf="5m">5m</button><button data-tf="15m">15m</button><button data-tf="30m">30m</button><button data-tf="1h">1H</button><button data-tf="2h">2H</button><button data-tf="4h">4H</button><button data-tf="1D">1D</button><button data-tf="1W">1W</button></div><small>All timestamps use Asia/Kolkata</small></div>
     <div class="control-divider"></div>
-    <div class="asof"><label>CALCULATION STATUS</label><b id="calcStatus">DEMO SNAPSHOT</b><small id="asOf">Illustrative data · not live</small></div>
+    <div class="asof"><label>CALCULATION STATUS</label><b id="calcStatus">NO VERIFIED DATA</b><small id="asOf">Waiting for authenticated Upstox candles</small></div>
   </section>
   <div class="demo-banner"><span>ⓘ</span><div><b>Connecting to Upstox.</b> The dashboard will use the latest completed NSE candles and the latest available quote. Outside market hours it will show the most recent completed session, not blank or fabricated current prices.</div></div>
   <section class="headline-grid">
     <article class="panel score-panel">
       <div class="panel-heading"><div><span class="eyebrow">NIFTYSCOPE COMPOSITE</span><h2>Technical outlook</h2></div><span class="tag">MODEL 2</span></div>
-      <div class="score-main"><div class="score-ring" id="scoreRing"><div><strong id="scoreValue">68</strong><small>/ 100</small></div></div><div class="score-copy"><span class="signal-pill buy" id="overallSignal">BUY BIAS</span><h3 id="outlookTitle">Constructive trend</h3><p id="outlookText">Trend and momentum are aligned in this illustrative snapshot.</p></div></div>
+      <div class="score-main"><div class="score-ring" id="scoreRing"><div><strong id="scoreValue">—</strong><small>/ 100</small></div></div><div class="score-copy"><span class="signal-pill buy" id="overallSignal">AWAITING UPSTOX</span><h3 id="outlookTitle">Waiting for verified data</h3><p id="outlookText">No technical score is calculated until real Upstox candles are loaded.</p></div></div>
       <div class="score-scale"><span>BEARISH</span><div><i></i></div><span>BULLISH</span></div>
-      <div class="score-breakdown"><div><span>Trend</span><b id="trendScore">74</b><div class="mini-track"><i id="trendBar"></i></div></div><div><span>Momentum</span><b id="momentumScore">66</b><div class="mini-track"><i id="momentumBar"></i></div></div><div><span>Participation</span><b id="participationScore">58</b><div class="mini-track"><i id="participationBar"></i></div></div><div><span>Structure</span><b id="structureScore">71</b><div class="mini-track"><i id="structureBar"></i></div></div></div>
+      <div class="score-breakdown"><div><span>Trend</span><b id="trendScore">—</b><div class="mini-track"><i id="trendBar"></i></div></div><div><span>Momentum</span><b id="momentumScore">—</b><div class="mini-track"><i id="momentumBar"></i></div></div><div><span>Participation</span><b id="participationScore">—</b><div class="mini-track"><i id="participationBar"></i></div></div><div><span>Structure</span><b id="structureScore">—</b><div class="mini-track"><i id="structureBar"></i></div></div></div>
     </article>
     <article class="panel price-panel">
-      <div class="panel-heading"><div><span class="eyebrow">PRICE & TREND CONTEXT</span><h2 id="priceTitle">RELIANCE · 1H</h2></div><span class="tag muted">SYNTHETIC</span></div>
-      <div class="price-line"><strong id="lastPrice">₹1,284.60</strong><span class="positive" id="priceChange">+0.84% <small>illustrative</small></span></div>
+      <div class="panel-heading"><div><span class="eyebrow">PRICE & TREND CONTEXT</span><h2 id="priceTitle">RELIANCE · 1H</h2></div><span class="tag muted">NO VERIFIED DATA</span></div>
+      <div class="price-line"><strong id="lastPrice">—</strong><span class="positive" id="priceChange">No verified data</span></div>
       <div class="chart-legend"><span><i class="legend-price"></i> Price</span><span><i class="legend-ema"></i> EMA 20</span><span><i class="legend-ema50"></i> EMA 50</span></div>
       <canvas id="priceChart" height="190" aria-label="Illustrative price and moving average chart"></canvas>
       <div class="chart-footer"><span>Previous candles</span><span>Latest candle →</span></div>
     </article>
   </section>
   <section class="metrics-grid">
-    <article class="metric-card"><span>VOLATILITY REGIME</span><b id="volRegime">NORMAL</b><small id="atrValue">ATR(14) · —</small></article>
-    <article class="metric-card"><span>RELATIVE VOLUME</span><b id="relVolume">1.24×</b><small>Compared with 20-bar average</small></article>
-    <article class="metric-card"><span>RSI (14)</span><b id="rsiValue">57.8</b><small id="rsiState">Momentum: positive</small></article>
-    <article class="metric-card"><span>ADX (14)</span><b id="adxValue">24.6</b><small id="adxState">Trend strength: developing</small></article>
+    <article class="metric-card"><span>VOLATILITY REGIME</span><b id="volRegime">Unavailable</b><small id="atrValue">ATR(14) · —</small></article>
+    <article class="metric-card"><span>RELATIVE VOLUME</span><b id="relVolume">—</b><small>Compared with 20-bar average</small></article>
+    <article class="metric-card"><span>RSI (14)</span><b id="rsiValue">—</b><small id="rsiState">Unavailable</small></article>
+    <article class="metric-card"><span>ADX (14)</span><b id="adxValue">—</b><small id="adxState">Unavailable</small></article>
   </section>
   <section class="content-grid">
     <article class="panel">

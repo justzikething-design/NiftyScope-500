@@ -78,7 +78,7 @@ model$("replaySlider").addEventListener("input",e=>modelSetIndex(e.target.value)
 model$("replayPrev").addEventListener("click",()=>modelSetIndex(Number(model$("replaySlider").value)-1));
 model$("replayNext").addEventListener("click",()=>modelSetIndex(Number(model$("replaySlider").value)+1));
 model$("replayDate").addEventListener("change",e=>{const group=modelReplayGroups[e.target.value];if(group?.length)modelShowCandles(group,state.replayMode||"historical");});
-model$("loadHistoryBtn").addEventListener("click",modelLoadHistorical);
+model$("loadHistoryBtn").addEventListener("click",modelLoadHistorical);\nconst historyToggle=model$("historyToggleBtn"),historyFields=model$("replayHistoryFields");\nhistoryToggle?.addEventListener("click",()=>{const open=historyToggle.getAttribute("aria-expanded")!=="true";historyToggle.setAttribute("aria-expanded",String(open));historyToggle.textContent=open?"⌃ Hide date & time options":"⌄ Choose a specific date & time";historyFields?.classList.toggle("hidden",!open);historyFields?.setAttribute("aria-hidden",String(!open));historyFields?.querySelectorAll("input,button").forEach(el=>{if(el.id!=="loadLatestBtn")el.disabled=!open;});if(open&&!model$("historyDate").value)model$("historyDate").value=modelIstDate(Date.now());});
 model$("loadLatestBtn").addEventListener("click",modelLoadLatest);
 model$("refreshBtn").onclick=modelLoadLatest;
 model$("symbolInput").addEventListener("change",()=>{const sym=model$("symbolInput").value.trim().toUpperCase();if(sym){state.symbol=sym;modelLoadLatest();}});

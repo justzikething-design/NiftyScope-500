@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);const names={RELIANCE:"Reliance Industries Ltd.",HDFCBANK:"HDFC Bank Ltd.",ICICIBANK:"ICICI Bank Ltd.",INFY:"Infosys Ltd.",TCS:"Tata Consultancy Services",SBIN:"State Bank of India",BHARTIARTL:"Bharti Airtel Ltd.",ITC:"ITC Ltd.",LT:"Larsen & Toubro Ltd.",AXISBANK:"Axis Bank Ltd."};
 function marketSessionLabel(){return window.NiftyScopePrivate?.isMarketOpen()?"MARKET SESSION":"MARKET CLOSED · LATEST AVAILABLE DATA";}
-async function loadNifty500Universe(){try{const data=await window.NiftyScopePrivate.getUniverse();const dl=$("stocks");dl.innerHTML=data.stocks.map(x=>`<option value="${x.symbol}" label="${x.name}"></option>`).join("");data.stocks.forEach(x=>names[x.symbol]=x.name||x.symbol);const s=$("universeStatus");if(s)s.textContent=data.count+" NSE constituents loaded · official list";}catch(e){const s=$("universeStatus");if(s)s.textContent="NSE universe unavailable · "+e.message;}}
+async function loadNifty500Universe(){try{const [directory,index]=await Promise.all([window.NiftyScopePrivate.getStockDirectory(),window.NiftyScopePrivate.getUniverse()]);const members=new Set(index.stocks.map(x=>x.symbol));const dl=$("stocks");dl.innerHTML=directory.stocks.map(x=>'<option value="'+x.symbol+'" label="'+String(x.name||x.symbol).replace(/"/g,"&quot;")+' · '+(members.has(x.symbol)?"NIFTY 500":"NSE LISTED")+'"></option>').join("");directory.stocks.forEach(x=>names[x.symbol]=x.name||x.symbol);const s=$("universeStatus");if(s)s.textContent=directory.count+" NSE equity listings · "+members.size+" Nifty 500 members";}catch(e){const s=$("universeStatus");if(s)s.textContent="NSE stock directory unavailable · "+e.message;}}
 let privateBars=null;
 function bars(){return privateBars||[];}
 function calculateAdx(b,n=14){if(b.length<2*n+2)return null;let tr=[],pd=[],md=[];for(let i=1;i<b.length;i++){const up=b[i].high-b[i-1].high,down=b[i-1].low-b[i].low;tr.push(Math.max(b[i].high-b[i].low,Math.abs(b[i].high-b[i-1].close),Math.abs(b[i].low-b[i-1].close)));pd.push(up>down&&up>0?up:0);md.push(down>up&&down>0?down:0);}let ts=tr.slice(0,n).reduce((a,v)=>a+v,0),ps=pd.slice(0,n).reduce((a,v)=>a+v,0),ms=md.slice(0,n).reduce((a,v)=>a+v,0),dx=[];for(let i=n;i<tr.length;i++){const p=100*ps/(ts||1),m=100*ms/(ts||1);dx.push(100*Math.abs(p-m)/(p+m||1));ts=ts-ts/n+tr[i];ps=ps-ps/n+pd[i];ms=ms-ms/n+md[i];}return dx.length>=n?dx.slice(-n).reduce((a,v)=>a+v,0)/n:null;}
@@ -17,7 +17,7 @@ async function loadPrivateUpstox() {
   try {
     const data = await window.NiftyScopePrivate.getMarket($("symbol").value.trim().toUpperCase(), $("tf").value);
     if (!data) return;
-    privateBars = data.candles.map(c => ({ open:c.open, high:c.high, low:c.low, close:c.close, volume:c.volume, time:c.time }));
+    privateBars = data.candles.map(c => ({ open:c.open, high:c.high, low:c.low, close:c.close, volume:c.volume, time:c.time, timestamp:c.timestamp }));
     const lp=$("livePrice"); if(lp && data.quote){const q=data.quote,pct=Number.isFinite(q.previousClose)&&q.previousClose>0?(q.lastPrice/q.previousClose-1)*100:null;lp.textContent="NSE LTP ₹"+q.lastPrice.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+(pct==null?"":" · "+(pct>=0?"+":"")+pct.toFixed(2)+"% vs prev close")+(q.timestamp?" · "+q.timestamp:"");}
     render();
     const status = $("marketStatus");
@@ -36,20 +36,16 @@ $("symbol")?.addEventListener("change", () => { if (window.NiftyScopePrivate.has
 $("tf")?.addEventListener("change", () => { if (window.NiftyScopePrivate.hasKey()) loadPrivateUpstox(); });
 
 
-// Keep the Classic Ratings interface synchronized with the live Upstox feed.
-let classicExecutionTimer=null;
-function startClassicLivePolling(){
-  if(classicExecutionTimer) clearInterval(classicExecutionTimer);
-  if(!window.NiftyScopePrivate.isMarketOpen()) return;
-  classicExecutionTimer=setInterval(()=>{
-    if(window.NiftyScopePrivate.isMarketOpen()) loadPrivateUpstox();
-    else {clearInterval(classicExecutionTimer);classicExecutionTimer=null;}
-  },60000);
+// Full NSE equity directory and automatic live WebSocket updates.
+function startClassicLiveStream(){
+ if(!privateBars?.length||!window.NiftyScopeLive)return;
+ window.NiftyScopeLive.start($("symbol").value.trim().toUpperCase(),{
+  onStatus:(status,detail)=>{const el=$("marketStatus");if(el)el.innerHTML="<i></i> "+(status==="connected"?"LIVE STREAM":status==="closed"?"MARKET CLOSED":"STREAM "+status.toUpperCase());const banner=document.querySelector(".demo-banner");if(status==="connected"&&banner)banner.innerHTML="<span>●</span><div><b>LIVE STREAM CONNECTED.</b> Upstox price updates and candle calculations are processed automatically once per second.</div>";if((status==="error"||status==="decode-error")&&banner)banner.innerHTML="<span>ⓘ</span><div><b>LIVE STREAM RECOVERING.</b> "+detail+"</div>";},
+  onTick:tick=>{privateBars=window.NiftyScopeLive.updateBars(privateBars,$("tf").value,tick);render();const lp=$("livePrice");if(lp){const pct=tick.previousClose>0?(tick.lastPrice/tick.previousClose-1)*100:null;lp.textContent="NSE LTP ₹"+tick.lastPrice.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+(pct==null?"":" · "+(pct>=0?"+":"")+pct.toFixed(2)+"% vs prev close")+" · LIVE";}}
+ });
 }
 const classicInitialLoader=loadPrivateUpstox;
-loadPrivateUpstox=async function(){await classicInitialLoader();if(window.NiftyScopePrivate.hasKey())startClassicLivePolling();};
-
-// Load the official full constituent universe and latest exchange data on opening.
+loadPrivateUpstox=async function(){await classicInitialLoader();if(privateBars?.length)startClassicLiveStream();};
 loadNifty500Universe();
 $("symbol").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const s=e.target.value.trim().toUpperCase();if(s){e.target.value=s;privateBars=null;render();loadPrivateUpstox();}}});
-if($("connectDataBtn")) setTimeout(()=>loadPrivateUpstox(),250);
+if($("connectDataBtn"))setTimeout(()=>loadPrivateUpstox(),250);

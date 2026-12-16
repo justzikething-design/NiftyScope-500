@@ -2,6 +2,7 @@
   const instrumentCache = new Map();
   let universeCache = null;
   let stockDirectoryCache = null;
+  let stockDirectoryPromise = null;
   let connected = false;
   const TIMEFRAMES = {
     "1m": ["minutes","1",30,60_000], "2m": ["minutes","2",30,120_000],
@@ -51,11 +52,15 @@
   }
   async function getStockDirectory(force=false) {
     if(stockDirectoryCache && !force) return stockDirectoryCache;
-    const body=await requestJson("/api/stocks");
-    if(!Array.isArray(body.stocks) || body.stocks.length<1000) throw new Error("The full NSE equity directory did not return enough active instruments.");
-    stockDirectoryCache=body;
-    for(const x of body.stocks) if(x.symbol&&x.instrumentKey) instrumentCache.set(String(x.symbol).toUpperCase(),{segment:"NSE_EQ",instrument_type:"EQ",trading_symbol:x.symbol,name:x.name,instrument_key:x.instrumentKey,isin:x.isin});
-    return body;
+    if(stockDirectoryPromise && !force) return stockDirectoryPromise;
+    stockDirectoryPromise=(async()=>{
+      const body=await requestJson("/api/stocks");
+      if(!Array.isArray(body.stocks) || body.stocks.length<1000) throw new Error("The full NSE equity directory did not return enough active instruments.");
+      stockDirectoryCache=body;
+      for(const x of body.stocks) if(x.symbol&&x.instrumentKey) instrumentCache.set(String(x.symbol).toUpperCase(),{segment:"NSE_EQ",instrument_type:"EQ",trading_symbol:x.symbol,name:x.name,instrument_key:x.instrumentKey,isin:x.isin});
+      return body;
+    })();
+    try{return await stockDirectoryPromise;}finally{stockDirectoryPromise=null;}
   }
   async function getInstrument(symbol) {
     const normalized = String(symbol || "").trim().toUpperCase();

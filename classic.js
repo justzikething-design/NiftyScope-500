@@ -50,5 +50,6 @@ function startClassicLiveStream(){
 const classicInitialLoader=loadPrivateUpstox;
 loadPrivateUpstox=async function(){await classicInitialLoader();if(privateBars?.length)startClassicLiveStream();};
 loadNifty500Universe();
-$("symbol").addEventListener("input",e=>searchClassicStocks(e.target.value));\n$("symbol").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const s=e.target.value.trim().toUpperCase();if(s){e.target.value=s;privateBars=null;render();loadPrivateUpstox();}}});
+$("symbol").addEventListener("input",e=>searchClassicStocks(e.target.value));
+$("symbol").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const s=e.target.value.trim().toUpperCase();if(s){e.target.value=s;privateBars=null;render();loadPrivateUpstox();}}});
 if($("connectDataBtn"))setTimeout(()=>loadPrivateUpstox(),250);

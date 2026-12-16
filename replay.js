@@ -4,6 +4,7 @@ let modelReplayCandles=[];
 let modelReplayGroups={};
 let modelReplayBusy=false;
 let modelReplayTimer=null;
+let modelReplayAutoTimer=null;
 const modelDuration={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"2h":7200000,"4h":14400000,"1D":86400000,"1W":604800000};
 const model$=id=>document.getElementById(id);
 function modelIstDate(ts){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(ts));}
@@ -88,3 +89,4 @@ model$("replayPlay").onclick=()=>{
   modelReplayTimer=setInterval(()=>{const n=Number(model$("replaySlider").value)+1;if(n>=modelReplayCandles.length){clearInterval(modelReplayTimer);modelReplayTimer=null;model$("replayPlay").textContent="Play";return;}modelSetIndex(n);},500);
 };
 modelLoadLatest();
+if(window.NiftyScopePrivate.isMarketOpen()) modelReplayAutoTimer=setInterval(()=>{if(window.NiftyScopePrivate.isMarketOpen())modelLoadLatest();else{clearInterval(modelReplayAutoTimer);modelReplayAutoTimer=null;}},60000);

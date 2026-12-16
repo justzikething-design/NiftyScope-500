@@ -67,7 +67,7 @@ async function loadPrivateUpstox() {
     if (button) button.textContent = "Retry Upstox";
   } finally { if (button) button.disabled = false; }
 }
-$("connectDataBtn")?.addEventListener("click", loadPrivateUpstox);
+$("connectDataBtn")?.addEventListener("click", () => loadPrivateUpstox());
 $("timeframes")?.addEventListener("click", () => { if (window.NiftyScopePrivate.hasKey()) setTimeout(loadPrivateUpstox, 0); });
 
 

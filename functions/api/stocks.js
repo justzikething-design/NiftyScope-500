@@ -7,8 +7,9 @@ export async function onRequestGet({request}){
     if(cache){const hit=await cache.match(cacheKey);if(hit)return hit;}
     const upstream=await fetch("https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz",{headers:{accept:"application/json"}});
     if(!upstream.ok)return reply({error:"Upstox NSE instrument master unavailable",status:upstream.status},502);
-    const stream=upstream.body.pipeThrough(new DecompressionStream("gzip"));
-    const rows=JSON.parse(await new Response(stream).text());
+    const raw=await upstream.arrayBuffer();const bytes=new Uint8Array(raw);
+    const text=bytes[0]===0x1f&&bytes[1]===0x8b?await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"))).text():new TextDecoder().decode(raw);
+    const rows=JSON.parse(text);
     const unique=new Map();
     for(const x of rows){
       if(x.segment!=="NSE_EQ"||x.instrument_type!=="EQ"||!x.trading_symbol||!x.instrument_key)continue;

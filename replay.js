@@ -89,6 +89,7 @@ async function modelLoadLatest(){
   [button,top].filter(Boolean).forEach(b=>{b.disabled=true;b.textContent="Refreshing…";});
   try{
     const data=await window.NiftyScopePrivate.getMarket(state.symbol,state.tf);
+    if(data.symbol)state.symbol=data.symbol;
     state.liveQuote=data.quote||null;
     modelShowCandles(data.candles,"live");
     modelStartStream();

@@ -52,7 +52,7 @@ function modelSetIndex(i){
   const stamp=c.timestamp||Date.parse(c.time);
   model$("replaySlider").value=String(i);
   model$("replayTime").textContent=new Date(stamp).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"medium"});
-  model$("calcStatus").textContent=state.replayMode==="historical"?"HISTORICAL AS-OF":"LIVE / LATEST COMPLETED";
+  model$("calcStatus").textContent=state.replayMode==="historical"?"HISTORICAL AS-OF":state.replayMode==="replay"?"REPLAY · NO LOOKAHEAD":"LIVE / LATEST COMPLETED";
   model$("asOf").textContent=(state.replayMode==="historical"?"Requested historical snapshot · ":"Latest candle · ")+model$("replayTime").textContent+" IST";
   model$("replayPrev").disabled=i===0;
   model$("replayNext").disabled=i===modelReplayCandles.length-1;
@@ -114,14 +114,21 @@ async function modelLoadHistorical(){
   }catch(e){state.bars=[];render();modelSetStatus("Historical data unavailable: "+e.message,true);}
   finally{modelReplayBusy=false;button.disabled=false;button.textContent="Load requested date";}
 }
-model$("replaySlider").addEventListener("input",e=>modelSetIndex(e.target.value));
-model$("replayPrev").addEventListener("click",()=>modelSetIndex(Number(model$("replaySlider").value)-1));
-model$("replayNext").addEventListener("click",()=>modelSetIndex(Number(model$("replaySlider").value)+1));
+function modelPauseLiveForReplay(){
+ if(state.replayMode!=="live")return;
+ window.NiftyScopeLive?.stop();state.replayMode="replay";
+ modelSetStatus("Live stream paused for candle replay. Move through prior candles without the slider jumping forward; choose Return to live when ready.");
+ const badge=model$("replayDataStatus");if(badge)badge.textContent="REPLAY · LIVE STREAM PAUSED";
+ const stream=model$("liveStreamState");if(stream)stream.textContent="PAUSED FOR REPLAY";
+}
+model$("replaySlider").addEventListener("input",e=>{if(Number(e.target.value)<modelReplayCandles.length-1)modelPauseLiveForReplay();modelSetIndex(e.target.value);});
+model$("replayPrev").addEventListener("click",()=>{modelPauseLiveForReplay();modelSetIndex(Number(model$("replaySlider").value)-1);});
+model$("replayNext").addEventListener("click",()=>{modelPauseLiveForReplay();modelSetIndex(Number(model$("replaySlider").value)+1);});
 model$("replayDate").addEventListener("change",e=>{const group=modelReplayGroups[e.target.value];if(group?.length)modelShowCandles(group,state.replayMode||"historical");});
 model$("loadHistoryBtn").addEventListener("click",modelLoadHistorical);
 const historyToggle=model$("historyToggleBtn"),historyFields=model$("replayHistoryFields");
 historyToggle?.addEventListener("click",()=>{const open=historyToggle.getAttribute("aria-expanded")!=="true";historyToggle.setAttribute("aria-expanded",String(open));historyToggle.textContent=open?"⌃ Hide date & time options":"⌄ Choose a specific date & time";historyFields?.classList.toggle("hidden",!open);historyFields?.setAttribute("aria-hidden",String(!open));historyFields?.querySelectorAll("input,button").forEach(el=>{if(el.id!=="loadLatestBtn")el.disabled=!open;});if(open&&!model$("historyDate").value)model$("historyDate").value=modelIstDate(Date.now());});
-model$("loadLatestBtn").addEventListener("click",modelLoadLatest);
+model$("loadLatestBtn").addEventListener("click",modelLoadLatest);\nmodel$("resumeLiveBtn")?.addEventListener("click",modelLoadLatest);
 model$("refreshBtn").onclick=modelLoadLatest;
 model$("symbolInput").addEventListener("change",()=>{const sym=model$("symbolInput").value.trim().toUpperCase();if(sym){state.symbol=sym;modelLoadLatest();}});
 model$("symbolInput").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const sym=e.target.value.trim().toUpperCase();if(sym){state.symbol=sym;modelLoadLatest();}}});

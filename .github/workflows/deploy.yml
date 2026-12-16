@@ -160,11 +160,13 @@ jobs:
           grep -qi 'getHistoricalMarket' "$TMP"
           fetch_page "/live-stream.js"
           grep -qi 'WebSocket' "$TMP"
-          fetch_page "/api/stocks"
+          fetch_page "/api/stocks?q=SWIGGY"
           node - "$TMP" <<'NODE'
           const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[2],"utf8"));
-          if(!String(j.source||"").includes("Upstox")||!(j.count>=1000)||!j.stocks?.some(x=>x.symbol==="SWIGGY"))throw new Error("Full NSE directory check failed: "+JSON.stringify({count:j.count,hasSwiggy:j.stocks?.some(x=>x.symbol==="SWIGGY"),error:j.error}));
-          console.log("Full NSE equity directory verified · "+j.count+" listings · SWIGGY searchable");
+          const rows=j.data||[];
+          const x=rows.find(v=>v.segment==="NSE_EQ"&&v.trading_symbol==="SWIGGY"&&v.instrument_type==="EQ");
+          if(j.status!=="success"||!x?.instrument_key)throw new Error("Upstox NSE company search failed to resolve SWIGGY: "+JSON.stringify({status:j.status,error:j.errors,results:rows.length}));
+          console.log("Upstox company-name search verified · SWIGGY · "+x.instrument_key);
           NODE
           fetch_page "/api/universe"
           node - "$TMP" <<'NODE'

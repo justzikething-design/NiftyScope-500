@@ -52,29 +52,33 @@
   }
   async function getStockDirectory(force=false) {
     if(stockDirectoryCache && !force) return stockDirectoryCache;
-    if(stockDirectoryPromise && !force) return stockDirectoryPromise;
-    stockDirectoryPromise=(async()=>{
-      const body=await requestJson("/api/stocks");
-      if(!Array.isArray(body.stocks) || body.stocks.length<1000) throw new Error("The full NSE equity directory did not return enough active instruments.");
-      stockDirectoryCache=body;
-      for(const x of body.stocks) if(x.symbol&&x.instrumentKey) instrumentCache.set(String(x.symbol).toUpperCase(),{segment:"NSE_EQ",instrument_type:"EQ",trading_symbol:x.symbol,name:x.name,instrument_key:x.instrumentKey,isin:x.isin});
-      return body;
-    })();
-    try{return await stockDirectoryPromise;}finally{stockDirectoryPromise=null;}
+    const index=await getUniverse(force);
+    const stocks=index.stocks.map(x=>({symbol:x.symbol,name:x.name||x.symbol,instrumentKey:x.instrument_key||"",isin:x.isin||""}));
+    stockDirectoryCache={source:"Official NSE Nifty 500 constituents; other NSE stocks are searched live through Upstox",count:stocks.length,stocks};
+    return stockDirectoryCache;
+  }
+  async function searchStocks(query) {
+    const q=String(query||"").trim();
+    if(q.length<2)return [];
+    const body=await requestJson("/api/stocks?q="+encodeURIComponent(q));
+    const rows=Array.isArray(body.data)?body.data:[];
+    return rows.filter(x=>x.segment==="NSE_EQ"&&x.instrument_key&&["EQ","REIT","INVIT"].includes(x.instrument_type))
+      .map(x=>({symbol:String(x.trading_symbol||"").toUpperCase(),name:x.name||x.short_name||x.trading_symbol,instrumentKey:x.instrument_key,isin:x.isin||"",instrument_type:x.instrument_type}))
+      .filter(x=>x.symbol);
   }
   async function getInstrument(symbol) {
-    const normalized = String(symbol || "").trim().toUpperCase();
-    if (!normalized) throw new Error("Enter an NSE trading symbol.");
-    if (instrumentCache.has(normalized)) return instrumentCache.get(normalized);
+    const normalized=String(symbol||"").trim().toUpperCase();
+    if(!normalized)throw new Error("Enter an NSE trading symbol or company name.");
+    if(instrumentCache.has(normalized))return instrumentCache.get(normalized);
     const directory=await getStockDirectory();
     const local=directory.stocks.find(x=>x.symbol===normalized);
-    if(local){const match={segment:"NSE_EQ",instrument_type:"EQ",trading_symbol:local.symbol,name:local.name,instrument_key:local.instrumentKey,isin:local.isin};instrumentCache.set(normalized,match);return match;}
-    const result = await requestJson("/api/upstox/instruments?q=" + encodeURIComponent(normalized));
-    const rows = Array.isArray(result.data) ? result.data : [];
-    const match = rows.find(x => x.segment === "NSE_EQ" && ["EQ","REIT","INVIT"].includes(x.instrument_type) && String(x.trading_symbol).toUpperCase() === normalized);
-    if (!match) throw new Error("No matching NSE equity instrument found for " + normalized + ".");
-    instrumentCache.set(normalized, match);
-    return match;
+    if(local?.instrumentKey){const match={segment:"NSE_EQ",instrument_type:"EQ",trading_symbol:local.symbol,name:local.name,instrument_key:local.instrumentKey,isin:local.isin};instrumentCache.set(normalized,match);return match;}
+    const rows=await searchStocks(normalized);
+    const match=rows.find(x=>x.symbol===normalized)||rows.find(x=>x.name.toUpperCase()===normalized)||rows.find(x=>x.name.toUpperCase().includes(normalized));
+    if(!match)throw new Error("No matching NSE-listed equity found for "+normalized+". Try its trading symbol or company name.");
+    const result={segment:"NSE_EQ",instrument_type:match.instrument_type||"EQ",trading_symbol:match.symbol,name:match.name,instrument_key:match.instrumentKey,isin:match.isin};
+    instrumentCache.set(normalized,result);instrumentCache.set(match.symbol,result);
+    return result;
   }
   function normalizeQuote(body, instrumentKey) {
     const rows = body?.data || {};
@@ -193,7 +197,7 @@
     return result;
   }
   window.NiftyScopePrivate = {
-    getMarket, getQuote, getUniverse, getStockDirectory, getInstrument, getHistoricalMarket, getCachedMarket:(symbol,timeframe)=>readMarketCache(String(symbol||"").trim().toUpperCase(),timeframe), isMarketOpen:marketSession, hasKey:() => connected,
+    getMarket, getQuote, getUniverse, getStockDirectory, searchStocks, getInstrument, getHistoricalMarket, getCachedMarket:(symbol,timeframe)=>readMarketCache(String(symbol||"").trim().toUpperCase(),timeframe), isMarketOpen:marketSession, hasKey:() => connected,
     forget:() => { connected = false; instrumentCache.clear(); }
   };
 })();

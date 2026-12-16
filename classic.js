@@ -44,7 +44,8 @@ function startClassicLiveStream(){
  if(!privateBars?.length||!window.NiftyScopeLive)return;
  window.NiftyScopeLive.start($("symbol").value.trim().toUpperCase(),{
   onStatus:(status,detail)=>{const el=$("marketStatus");if(el)el.innerHTML="<i></i> "+(status==="connected"?"LIVE STREAM":status==="closed"?"MARKET CLOSED":"STREAM "+status.toUpperCase());const banner=document.querySelector(".demo-banner");if(status==="connected"&&banner)banner.innerHTML="<span>●</span><div><b>LIVE STREAM CONNECTED.</b> Upstox price updates and candle calculations are processed automatically once per second.</div>";if((status==="error"||status==="decode-error")&&banner)banner.innerHTML="<span>ⓘ</span><div><b>LIVE STREAM RECOVERING.</b> "+detail+"</div>";},
-  onTick:tick=>{privateBars=window.NiftyScopeLive.updateBars(privateBars,$("tf").value,tick);render();const lp=$("livePrice");if(lp){const pct=tick.previousClose>0?(tick.lastPrice/tick.previousClose-1)*100:null;lp.textContent="NSE LTP ₹"+tick.lastPrice.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+(pct==null?"":" · "+(pct>=0?"+":"")+pct.toFixed(2)+"% vs prev close")+" · LIVE";}},\n  onPulse:()=>{render();}
+  onTick:tick=>{privateBars=window.NiftyScopeLive.updateBars(privateBars,$("tf").value,tick);render();const lp=$("livePrice");if(lp){const pct=tick.previousClose>0?(tick.lastPrice/tick.previousClose-1)*100:null;lp.textContent="NSE LTP ₹"+tick.lastPrice.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+(pct==null?"":" · "+(pct>=0?"+":"")+pct.toFixed(2)+"% vs prev close")+" · LIVE";}},
+  onPulse:()=>{render();}
  });
 }
 const classicInitialLoader=loadPrivateUpstox;

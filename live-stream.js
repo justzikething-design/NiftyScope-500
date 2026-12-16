@@ -59,7 +59,7 @@
   if(activeSymbol===sym&&socket&&socket.readyState<=1){handlers=callbacks;return;}
   stop();manual=false;activeSymbol=sym;handlers=callbacks;retryDelay=1000;
   if(window.NiftyScopePrivate.isMarketOpen())open();else status("closed","Waiting for the next NSE market session");
-  pulseTimer=setInterval(()=>{if(latest&&latest!==lastDelivered){lastDelivered=latest;handlers.onTick?.(latest);}},1000);
+  pulseTimer=setInterval(()=>{if(!latest)return;const newTick=latest!==lastDelivered;if(newTick){lastDelivered=latest;handlers.onTick?.(latest);}handlers.onPulse?.(latest,{newTick,at:Date.now()});},1000);
   sessionTimer=setInterval(()=>{if(manual)return;if(window.NiftyScopePrivate.isMarketOpen()){if(!socket||socket.readyState>1)open();}else if(socket){socket.close();status("closed","NSE market session ended");}},60000);
  }
  const durations={"1m":60000,"2m":120000,"3m":180000,"5m":300000,"10m":600000,"15m":900000,"30m":1800000,"1h":3600000,"2h":7200000,"4h":14400000};

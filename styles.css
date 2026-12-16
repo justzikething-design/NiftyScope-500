@@ -62,3 +62,5 @@ td,th{border-color:#e5eaf1!important}th{color:#64748b!important}td{color:#26364d
 /* Model Lab analysis additions */
 .candle-inspector{margin:14px 0}.candle-inspector-grid{grid-template-columns:repeat(4,minmax(0,1fr));margin:14px 0 2px}.candle-inspector-grid .metric-card b{font-size:14px;overflow-wrap:anywhere}.signal-log-panel{margin:14px 0}.signal-history{display:grid;gap:7px;margin-top:14px}.signal-event{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border:1px solid #e1e7ef;background:#f8fbff;border-radius:8px;font-size:11px}.signal-event b{color:#24496f}.signal-event span{color:#64748b;font:11px 'DM Mono';white-space:nowrap}
 @media(max-width:700px){.candle-inspector-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.signal-event{align-items:flex-start;flex-direction:column;gap:4px}}
+
+.live-tape-actions{align-items:center;gap:9px}.replay-live-button{border:1px solid #c8d8e9;background:#edf5ff;color:#24557a;border-radius:8px;padding:8px 12px;font:600 10px 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap}.replay-live-button:hover{background:#e3effd}

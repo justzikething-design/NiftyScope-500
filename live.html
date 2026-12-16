@@ -39,6 +39,7 @@
       <div class="chart-footer"><span>Previous candles</span><span>Latest candle →</span></div>
     </article>
   </section>
+  <section class="panel candle-inspector"><div class="panel-heading"><div><span class="eyebrow">CANDLE INSPECTOR</span><h2>Selected candle anatomy</h2><p class="subheading">Updates as you move through the replay slider or as the live candle forms.</p></div><span class="tag muted" id="inspectState">NO CANDLE SELECTED</span></div><div class="metrics-grid candle-inspector-grid"><article class="metric-card"><span>OPEN</span><b id="inspectOpen">—</b></article><article class="metric-card"><span>HIGH</span><b id="inspectHigh">—</b></article><article class="metric-card"><span>LOW</span><b id="inspectLow">—</b></article><article class="metric-card"><span>CLOSE</span><b id="inspectClose">—</b></article><article class="metric-card"><span>RANGE</span><b id="inspectRange">—</b><small>High to low</small></article><article class="metric-card"><span>BODY</span><b id="inspectBody">—</b><small>Open to close</small></article><article class="metric-card"><span>VOLUME</span><b id="inspectVolume">—</b></article><article class="metric-card"><span>CANDLE TIME</span><b id="inspectTimestamp">—</b></article></div></section>
   <section class="metrics-grid">
     <article class="metric-card"><span>VOLATILITY REGIME</span><b id="volRegime">—</b><small id="atrValue">ATR(14) · —</small></article>
     <article class="metric-card"><span>RELATIVE VOLUME</span><b id="relVolume">—</b><small>Compared with 20-bar average</small></article>
@@ -77,6 +78,7 @@
       <p class="method-note">Agreement is calculated independently for each timeframe. A disagreement can indicate a pullback inside a larger trend.</p>
     </article>
   </section>
+  <section class="panel signal-log-panel"><div class="panel-heading"><div><span class="eyebrow">MODEL EVENT LOG</span><h2>Live signal transitions</h2><p class="subheading">Records changes in the composite rating while live data is flowing. Historical replay does not create live events.</p></div><span class="tag muted">LAST 10 CHANGES</span></div><div id="signalHistory" class="signal-history"><p class="method-note">No live signal transitions recorded yet.</p></div></section>
   <footer><div class="brand small-brand"><span class="brand-mark">N</span><b>NIFTYSCOPE 500</b></div><span>Independent technical calculations · Not investment advice</span><span id="footerBuild">Interface 03 · Live Upstox build</span></footer>
 </main>
 </div>

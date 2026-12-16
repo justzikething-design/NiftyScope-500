@@ -64,6 +64,11 @@ jobs:
           grep -q 'id="connectDataBtn"' index.html
           grep -q 'replaySlider' live/index.html
           grep -q 'universeStatus' index.html
+          grep -q 'live-stream.js' index.html
+          grep -q 'live-stream.js' classic.html
+          grep -q 'live-stream.js' live.html
+          grep -q 'id="liveStreamState"' live.html
+          grep -q 'id="inspectOpen"' live.html
 
       - name: Install Wrangler
         run: npm install --global wrangler

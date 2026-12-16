@@ -103,13 +103,31 @@
     const url = "/api/upstox/candles?instrument_key=" + encodeURIComponent(instrument.instrument_key) +
       "&unit=" + encodeURIComponent(unit) + "&interval=" + encodeURIComponent(interval) +
       "&to_date=" + encodeURIComponent(to) + "&from_date=" + encodeURIComponent(from);
-    const [history, quote] = await Promise.all([requestJson(url), getQuoteByKey(instrument.instrument_key)]);
-    const source = history?.data?.candles || [];
-    const candles = source.map(c => ({
-      time:c[0], timestamp:Date.parse(c[0]), open:Number(c[1]), high:Number(c[2]),
-      low:Number(c[3]), close:Number(c[4]), volume:c[5] == null ? null : Number(c[5])
-    })).filter(c => Number.isFinite(c.timestamp) && [c.open,c.high,c.low,c.close].every(Number.isFinite))
-      .sort((a,b) => a.timestamp-b.timestamp);
+    const cachedMarket=readMarketCache(normalized,timeframe);
+    let quote,candles;
+    if(cachedMarket?.candles?.length && ["minutes","hours","days"].includes(unit)) {
+      // One-minute execution: refresh only the current session's candles and quote.
+      // Retain prior completed sessions locally instead of downloading the full history every minute.
+      const [live,latestQuote]=await Promise.all([requestJson(url+"&intraday=true"),getQuoteByKey(instrument.instrument_key)]);
+      quote=latestQuote;
+      const prior=cachedMarket.candles.filter(c=>istDate(new Date(c.timestamp))!==to);
+      const currentCached=cachedMarket.candles.filter(c=>istDate(new Date(c.timestamp))===to);
+      const fresh=(live?.data?.candles||[]).map(c=>({
+        time:c[0],timestamp:Date.parse(c[0]),open:Number(c[1]),high:Number(c[2]),low:Number(c[3]),close:Number(c[4]),volume:c[5]==null?null:Number(c[5])
+      })).filter(c=>Number.isFinite(c.timestamp)&&[c.open,c.high,c.low,c.close].every(Number.isFinite));
+      candles=[...prior,...(fresh.length?fresh:currentCached)].sort((a,b)=>a.timestamp-b.timestamp);
+    } else if(cachedMarket?.candles?.length) {
+      quote=await getQuoteByKey(instrument.instrument_key);
+      candles=cachedMarket.candles;
+    } else {
+      const [history,latestQuote]=await Promise.all([requestJson(url),getQuoteByKey(instrument.instrument_key)]);
+      quote=latestQuote;
+      const source=history?.data?.candles||[];
+      candles=source.map(c=>({
+        time:c[0],timestamp:Date.parse(c[0]),open:Number(c[1]),high:Number(c[2]),low:Number(c[3]),close:Number(c[4]),volume:c[5]==null?null:Number(c[5])
+      })).filter(c=>Number.isFinite(c.timestamp)&&[c.open,c.high,c.low,c.close].every(Number.isFinite))
+        .sort((a,b)=>a.timestamp-b.timestamp);
+    }
     const istParts = new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(now);
     const ist = Object.fromEntries(istParts.map(x=>[x.type,x.value]));
     const minuteOfDay = Number(ist.hour)*60+Number(ist.minute);

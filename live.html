@@ -6,7 +6,7 @@
 <title>NiftyScope 500 | Interface 03 Model Lab</title>
 <link rel="stylesheet" href="./styles.css">
 </head>
-<body>
+<body class="model-lab-page">
 <div class="app-shell">
 <header class="topbar sticky-market-bar">
   <div class="sticky-refresh"><button class="icon-btn" id="refreshBtn" title="Refresh market data" aria-label="Refresh market data">↻</button></div>
@@ -35,7 +35,7 @@
       <div class="score-breakdown"><div><span>Trend</span><b id="trendScore">74</b><div class="mini-track"><i id="trendBar"></i></div></div><div><span>Momentum</span><b id="momentumScore">66</b><div class="mini-track"><i id="momentumBar"></i></div></div><div><span>Participation</span><b id="participationScore">58</b><div class="mini-track"><i id="participationBar"></i></div></div><div><span>Structure</span><b id="structureScore">71</b><div class="mini-track"><i id="structureBar"></i></div></div></div>
     </article>
     <article class="panel price-panel">
-      <div class="panel-heading"><div><span class="eyebrow">PRICE & TREND CONTEXT</span><h2 id="priceTitle">RELIANCE · 1H</h2></div><span class="tag muted">CONNECTING</span></div>
+      <div class="panel-heading"><div><span class="eyebrow">PRICE & TREND CONTEXT</span><h2 id="priceTitle">RELIANCE · 1H</h2></div><span class="tag muted" id="priceDataStatus">LOADING DATA</span></div>
       <div class="price-line"><strong id="lastPrice">—</strong><span class="positive" id="priceChange">Select cached candles</span></div>
       <div class="chart-legend"><span><i class="legend-price"></i> Price</span><span><i class="legend-ema"></i> EMA 20</span><span><i class="legend-ema50"></i> EMA 50</span></div>
       <canvas id="priceChart" height="190" aria-label="Price and moving average chart"></canvas>

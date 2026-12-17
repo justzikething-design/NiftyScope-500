@@ -3,6 +3,7 @@
 let modelReplayCandles=[];
 let modelReplayGroups={};
 let modelReplayBusy=false;
+let modelLoadRequestId=0;
 let modelReplayTimer=null;
 let modelReplayAutoTimer=null;
 let modelLastSignal="";
@@ -83,13 +84,15 @@ function modelStartStream(){
  });
 }
 async function modelLoadLatest(){
-  if(modelReplayBusy)return;
+  const requestId=++modelLoadRequestId;
   window.NiftyScopeLive?.stop();
   modelReplayBusy=true;
   const button=model$("loadLatestBtn"),top=model$("refreshBtn");
   [button,top].filter(Boolean).forEach(b=>{b.disabled=true;b.textContent="Refreshing…";});
   try{
-    const data=await window.NiftyScopePrivate.getMarket(state.symbol,state.tf);
+    const requestedSymbol=state.symbol, requestedTf=state.tf;
+    const data=await window.NiftyScopePrivate.getMarket(requestedSymbol,requestedTf);
+    if(requestId!==modelLoadRequestId)return;
     if(data.symbol)state.symbol=data.symbol;
     state.liveQuote=data.quote||null;
     modelShowCandles(data.candles,"live");
@@ -97,8 +100,8 @@ async function modelLoadLatest(){
     const source=data.cached?"Previously cached on this device":"Upstox";
     modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · fetched "+new Date(data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST. Live requests occur only during NSE market hours; outside the session cached data is used.");
     const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(data.cached?"CACHED DATA":"UPSTOX CONNECTED");
-  }catch(e){state.bars=[];render();modelSetStatus("Live data unavailable: "+e.message,true);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> UPSTOX UNAVAILABLE";}
-  finally{modelReplayBusy=false;[button,top].filter(Boolean).forEach(b=>{b.disabled=false;b.textContent=b.id==="refreshBtn"?"↻":"Refresh live data";});}
+  }catch(e){if(requestId===modelLoadRequestId){state.bars=[];render();modelSetStatus("Live data unavailable: "+e.message,true);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> UPSTOX UNAVAILABLE";}}
+  finally{if(requestId===modelLoadRequestId){modelReplayBusy=false;[button,top].filter(Boolean).forEach(b=>{b.disabled=false;b.textContent=b.id==="refreshBtn"?"↻":"Refresh live data";});}}
 }
 async function modelLoadHistorical(){
   if(modelReplayBusy)return;

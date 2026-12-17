@@ -1,4 +1,5 @@
 let STOCKS=[["RELIANCE","Reliance Industries Ltd."],["HDFCBANK","HDFC Bank Ltd."],["ICICIBANK","ICICI Bank Ltd."],["INFY","Infosys Ltd."],["TCS","Tata Consultancy Services"],["SBIN","State Bank of India"],["BHARTIARTL","Bharti Airtel Ltd."],["ITC","ITC Ltd."],["LT","Larsen & Toubro Ltd."],["AXISBANK","Axis Bank Ltd."],["TATAMOTORS","Tata Motors Ltd."],["MARUTI","Maruti Suzuki India Ltd."],["SUNPHARMA","Sun Pharmaceutical Industries"],["BAJFINANCE","Bajaj Finance Ltd."],["KOTAKBANK","Kotak Mahindra Bank Ltd."]];
+const SCANNER_SYMBOLS=["RELIANCE","HDFCBANK","ICICIBANK","INFY","TCS","SBIN","BHARTIARTL","ITC","LT","AXISBANK","TATAMOTORS","MARUTI","SUNPHARMA","BAJFINANCE","KOTAKBANK","HINDUNILVR","HCLTECH","WIPRO","ASIANPAINT","NTPC","POWERGRID","ONGC","TATASTEEL","JSWSTEEL","COALINDIA","ADANIENT","ADANIPORTS","ULTRACEMCO","TITAN","TRENT"];
 const state={symbol:"RELIANCE",tf:"1m",filter:"all",bars:[],liveConnected:false,liveQuote:null};
 const $=id=>document.getElementById(id);
 function sma(a,n){return a.length<n?null:a.slice(-n).reduce((s,x)=>s+x,0)/n}
@@ -38,3 +39,41 @@ $("symbolInput").addEventListener("input",e=>suggestions(e.target.value));$("sym
 async function loadModelStockDirectory(){try{const index=await window.NiftyScopePrivate.getUniverse();STOCKS=index.stocks.map(x=>[x.symbol,x.name||x.symbol,true]);const el=$("universeStatus");if(el)el.textContent=index.stocks.length+" official Nifty 500 constituents · type any other NSE stock to search Upstox";}catch(e){const el=$("universeStatus");if(el)el.textContent="Nifty 500 list unavailable: "+e.message;}}
 loadModelStockDirectory();
 // Interface 03 uses isolated Upstox live and historical data via replay.js; calculations are kept within Model Lab.
+
+
+// Model Lab opportunity scanner: manual, quota-conscious scan of a liquid NSE watchlist.
+function scannerEma(values,n){if(!values.length)return 0;const k=2/(n+1);let v=values[0];for(let i=1;i<values.length;i++)v=values[i]*k+v*(1-k);return v;}
+function scannerRsi(values,n=14){if(values.length<=n)return 50;let up=0,down=0;for(let i=values.length-n;i<values.length;i++){const d=values[i]-values[i-1];if(d>0)up+=d;else down-=d;}return down===0?100:100-100/(1+up/down);}
+function scannerEvaluate(symbol,data){
+ const bars=(data.candles||[]).filter(x=>Number.isFinite(x.close)&&Number.isFinite(x.volume)).slice(-100);
+ if(bars.length<25)throw new Error("Insufficient candles");
+ const closes=bars.map(x=>x.close),last=bars.at(-1),e20=scannerEma(closes,20),e50=scannerEma(closes,50),rsiValue=scannerRsi(closes);
+ const vols=bars.slice(-21,-1).map(x=>x.volume).filter(Number.isFinite),avg=vols.length?vols.reduce((a,b)=>a+b,0)/vols.length:0,rv=avg>0?last.volume/avg:0;
+ const bullish=last.close>e20&&e20>e50,bearish=last.close<e20&&e20<e50;
+ const trend=bullish?92:bearish?8:50;
+ const momentum=Math.max(0,Math.min(100,rsiValue));
+ const participation=rv>=2?(last.close>=last.open?92:8):rv>=1.3?(last.close>=last.open?75:25):50;
+ const overall=Math.round(trend*.45+momentum*.30+participation*.25);
+ const direction=overall>=68&&bullish&&rsiValue>=50?"BUY":overall<=32&&bearish&&rsiValue<=50?"SELL":"WATCH";
+ const why=[bullish?"EMA20 above EMA50":bearish?"EMA20 below EMA50":"moving averages mixed", "RSI "+rsiValue.toFixed(0), "relative volume "+rv.toFixed(2)+"×"];
+ return {symbol,price:last.close,signal:direction,score:overall,rv,why:why.join(" · "),bars:bars.length};
+}
+async function scanModelOpportunities(){
+ const btn=$("scanOpportunitiesBtn"),status=$("scannerStatus"),count=$("scannerCount"),rows=$("opportunityRows");
+ if(!window.NiftyScopePrivate){status.textContent="Market data module unavailable.";return;}
+ btn.disabled=true;btn.textContent="Scanning…";rows.innerHTML='<tr><td colspan="6">Fetching market data for the liquid watchlist…</td></tr>';
+ const results=[],failures=[];let done=0;
+ const worker=async(symbol)=>{try{const data=await window.NiftyScopePrivate.getMarket(symbol,"15m");results.push(scannerEvaluate(symbol,data));}catch(e){failures.push(symbol+": "+e.message);}finally{done++;status.textContent="Scanning liquid watchlist · "+done+"/"+SCANNER_SYMBOLS.length;}};
+ try{
+  for(let i=0;i<SCANNER_SYMBOLS.length;i+=3)await Promise.all(SCANNER_SYMBOLS.slice(i,i+3).map(worker));
+  results.sort((a,b)=>b.score-a.score);
+  rows.innerHTML=results.length?results.map(x=>'<tr><td><button class="scanner-symbol" data-symbol="'+x.symbol+'">'+x.symbol+'</button></td><td>₹'+Number(x.price).toLocaleString("en-IN",{maximumFractionDigits:2})+'</td><td class="'+(x.signal==="BUY"?"scanner-buy":x.signal==="SELL"?"scanner-sell":"scanner-watch")+'">'+x.signal+'</td><td class="scanner-score">'+x.score+'/100</td><td>'+x.rv.toFixed(2)+'×</td><td>'+x.why+'</td></tr>').join(""):'<tr><td colspan="6">No stocks could be scored. Check market hours, Upstox token and data status.</td></tr>';
+  count.textContent=results.length+" scored · "+failures.length+" unavailable";
+  status.textContent=failures.length?"Partial scan. "+failures.slice(0,3).join(" | "):"Scan complete · 15-minute completed candles";
+  if(!results.length&&failures.length)status.textContent="Scan failed: "+failures.slice(0,2).join(" | ");
+ }finally{btn.disabled=false;btn.textContent="↻ Scan stocks";}
+}
+const scanButton=$("scanOpportunitiesBtn");
+if(scanButton)scanButton.addEventListener("click",scanModelOpportunities);
+const opportunityRows=$("opportunityRows");
+if(opportunityRows)opportunityRows.addEventListener("click",e=>{const b=e.target.closest("[data-symbol]");if(b)choose(b.dataset.symbol);});

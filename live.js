@@ -27,6 +27,7 @@ function score(x){let groups={trend:0,momentum:0,participation:0,structure:0};le
 function clamp(n){return Math.max(0,Math.min(100,Math.round(n)))}
 function updateTradePlan(x,s){
  const el=$("tradePlan");if(!el)return;
+ if(!x||!s){el.innerHTML='<div class="trade-plan-empty"><b>AWAITING CANDLES</b><span>Stop-loss and target projections will appear when valid candle data is loaded.</span></div>';return;}
  const close=x.last.close,atrValue=x.a;
  const bullish=close>x.e20.at(-1)&&x.e20.at(-1)>x.e50.at(-1)&&s.overall>=60;
  const bearish=close<x.e20.at(-1)&&x.e20.at(-1)<x.e50.at(-1)&&s.overall<=40;

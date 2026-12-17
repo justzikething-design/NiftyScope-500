@@ -1,0 +1,218 @@
+(() => {
+  const instrumentCache = new Map();
+  let universeCache = null;
+  let stockDirectoryCache = null;
+  let stockDirectoryPromise = null;
+  let connected = false;
+  const TIMEFRAMES = {
+    "1m": ["minutes","1",30,60_000], "2m": ["minutes","2",30,120_000],
+    "3m": ["minutes","3",30,180_000], "5m": ["minutes","5",30,300_000],
+    "10m": ["minutes","10",30,600_000], "15m": ["minutes","15",30,900_000],
+    "30m": ["minutes","30",90,1_800_000], "1h": ["hours","1",90,3_600_000],
+    "2h": ["hours","2",90,7_200_000], "4h": ["hours","4",90,14_400_000],
+    "1D": ["days","1",365,86_400_000], "1W": ["weeks","1",365,604_800_000]
+  };
+  const nowIso = () => new Date().toISOString();
+  function marketSession() {
+    const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
+    const v=Object.fromEntries(parts.map(x=>[x.type,x.value]));
+    const minute=Number(v.hour)*60+Number(v.minute);
+    const date=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+    const holidays2026=["2026-01-15","2026-01-26","2026-03-03","2026-03-26","2026-03-31","2026-04-03","2026-04-14","2026-05-01","2026-05-28","2026-06-26","2026-09-14","2026-10-02","2026-10-20","2026-11-10","2026-11-24","2026-12-25"];
+    return ["Mon","Tue","Wed","Thu","Fri"].includes(v.weekday) && !holidays2026.includes(date) && minute>=555 && minute<930;
+  }
+  function cacheKey(symbol,timeframe){return "niftyscope-market-v1:"+symbol+":"+timeframe;}
+  function readMarketCache(symbol,timeframe){
+    try { const raw=localStorage.getItem(cacheKey(symbol,timeframe)); return raw?JSON.parse(raw):null; } catch { return null; }
+  }
+  function writeMarketCache(symbol,timeframe,data){
+    try { localStorage.setItem(cacheKey(symbol,timeframe),JSON.stringify(data)); } catch {}
+  }
+  function istDate(date) {
+    return new Intl.DateTimeFormat("en-CA", { timeZone:"Asia/Kolkata", year:"numeric", month:"2-digit", day:"2-digit" }).format(date);
+  }
+  async function requestJson(url) {
+    const response = await fetch(url, { headers:{ Accept:"application/json" }, cache:"no-store" });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const message = body.error || body.message || ("Upstox API returned HTTP " + response.status);
+      if (response.status === 401) throw new Error("Upstox access token is missing, expired or unauthorized. Refresh the token in GitHub secret UPSTOX_ACCESS_TOKEN and redeploy.");
+      if (response.status === 429) throw new Error("Upstox rate limit reached. Wait before retrying.");
+      throw new Error(message);
+    }
+    if (body.status && body.status !== "success") throw new Error(body.errors?.[0]?.message || "Upstox returned an unsuccessful response.");
+    return body;
+  }
+  async function getUniverse(force=false) {
+    if(universeCache && !force) return universeCache;
+    const body=await requestJson("/api/universe");
+    if(!Array.isArray(body.stocks) || body.stocks.length<450) throw new Error("Official NSE constituent list did not return the expected Nifty 500 universe.");
+    universeCache=body;
+    return body;
+  }
+  async function getStockDirectory(force=false) {
+    if(stockDirectoryCache && !force) return stockDirectoryCache;
+    const index=await getUniverse(force);
+    const stocks=index.stocks.map(x=>({symbol:x.symbol,name:x.name||x.symbol,instrumentKey:x.instrument_key||"",isin:x.isin||""}));
+    stockDirectoryCache={source:"Official NSE Nifty 500 constituents; other NSE stocks are searched live through Upstox",count:stocks.length,stocks};
+    return stockDirectoryCache;
+  }
+  async function searchStocks(query) {
+    const q=String(query||"").trim();
+    if(q.length<2)return [];
+    const body=await requestJson("/api/stocks?q="+encodeURIComponent(q));
+    const rows=Array.isArray(body.data)?body.data:[];
+    return rows.filter(x=>x.segment==="NSE_EQ"&&x.instrument_key&&["EQ","REIT","INVIT"].includes(x.instrument_type))
+      .map(x=>({symbol:String(x.trading_symbol||"").toUpperCase(),name:x.name||x.short_name||x.trading_symbol,instrumentKey:x.instrument_key,isin:x.isin||"",instrument_type:x.instrument_type}))
+      .filter(x=>x.symbol);
+  }
+  async function getInstrument(symbol) {
+    const normalized=String(symbol||"").trim().toUpperCase();
+    if(!normalized)throw new Error("Enter an NSE trading symbol or company name.");
+    if(instrumentCache.has(normalized))return instrumentCache.get(normalized);
+    const directory=await getStockDirectory();
+    const local=directory.stocks.find(x=>x.symbol===normalized);
+    if(local?.instrumentKey){const match={segment:"NSE_EQ",instrument_type:"EQ",trading_symbol:local.symbol,name:local.name,instrument_key:local.instrumentKey,isin:local.isin};instrumentCache.set(normalized,match);return match;}
+    const rows=await searchStocks(normalized);
+    const match=rows.find(x=>x.symbol===normalized)||rows.find(x=>x.name.toUpperCase()===normalized)||rows.find(x=>x.name.toUpperCase().includes(normalized));
+    if(!match)throw new Error("No matching NSE-listed equity found for "+normalized+". Try its trading symbol or company name.");
+    const result={segment:"NSE_EQ",instrument_type:match.instrument_type||"EQ",trading_symbol:match.symbol,name:match.name,instrument_key:match.instrumentKey,isin:match.isin};
+    instrumentCache.set(normalized,result);instrumentCache.set(match.symbol,result);
+    return result;
+  }
+  function normalizeQuote(body, instrumentKey) {
+    const rows = body?.data || {};
+    const quote = rows[instrumentKey] || Object.values(rows)[0] || null;
+    if (!quote || !Number.isFinite(Number(quote.last_price))) throw new Error("Upstox quote response did not contain a valid last traded price.");
+    return {
+      lastPrice:Number(quote.last_price),
+      previousClose:Number(quote.prev_close_price ?? quote.ohlc?.close ?? NaN),
+      open:Number(quote.ohlc?.open ?? NaN),
+      high:Number(quote.ohlc?.high ?? NaN),
+      low:Number(quote.ohlc?.low ?? NaN),
+      volume:Number(quote.volume ?? NaN),
+      timestamp:quote.timestamp || quote.last_trade_time || null,
+      fetchedAt:nowIso()
+    };
+  }
+  async function getQuoteByKey(instrumentKey) {
+    const body = await requestJson("/api/upstox/quote?instrument_key=" + encodeURIComponent(instrumentKey));
+    return normalizeQuote(body, instrumentKey);
+  }
+  async function getQuote(symbol) {
+    const normalized=String(symbol||"").trim().toUpperCase();
+    if(!marketSession()){
+      const cached=readMarketCache(normalized,"1m") || readMarketCache(normalized,"1h") || readMarketCache(normalized,"1D");
+      if(cached?.quote) return {...cached.quote,symbol:normalized,source:"Local cache",cached:true};
+      throw new Error("Market is closed. No Upstox request was made, and no previously cached quote exists on this device.");
+    }
+    const instrument = await getInstrument(normalized);
+    return { ...await getQuoteByKey(instrument.instrument_key), instrumentKey:instrument.instrument_key, symbol:instrument.trading_symbol, source:"Upstox" };
+  }
+  async function getMarket(symbol, timeframe) {
+    const normalized=String(symbol||"").trim().toUpperCase();
+    const tf = TIMEFRAMES[timeframe];
+    if (!tf) throw new Error("Unsupported timeframe: " + timeframe);
+    if(!marketSession()){
+      const cached=readMarketCache(normalized,timeframe);
+      if(cached) return {...cached,marketSession:"closed",cached:true,cacheMessage:"Market closed. Displaying the latest data previously saved on this device; no Upstox API request was made."};
+      throw new Error("Market is closed. No Upstox request was made. Open this interface during NSE market hours once to save candles for offline review.");
+    }
+    const instrument = await getInstrument(normalized);
+    const [unit, interval, days, duration] = tf;
+    const now = new Date(), to = istDate(now), from = istDate(new Date(now.getTime() - days * 86_400_000));
+    const url = "/api/upstox/candles?instrument_key=" + encodeURIComponent(instrument.instrument_key) +
+      "&unit=" + encodeURIComponent(unit) + "&interval=" + encodeURIComponent(interval) +
+      "&to_date=" + encodeURIComponent(to) + "&from_date=" + encodeURIComponent(from);
+    const cachedMarket=readMarketCache(normalized,timeframe);
+    let quote,candles;
+    let dataQuality="LIVE";
+    const mapCandles=rows=>(rows||[]).map(c=>({
+      time:c[0],timestamp:Date.parse(c[0]),open:Number(c[1]),high:Number(c[2]),low:Number(c[3]),close:Number(c[4]),volume:c[5]==null?null:Number(c[5])
+    })).filter(c=>Number.isFinite(c.timestamp)&&[c.open,c.high,c.low,c.close].every(Number.isFinite))
+      .sort((a,b)=>a.timestamp-b.timestamp);
+    if(cachedMarket?.candles?.length && ["minutes","hours","days"].includes(unit)) {
+      // Refresh from Upstox, but keep the last verified local data if either endpoint is rate-limited.
+      const [liveResult,quoteResult]=await Promise.allSettled([
+        requestJson(url+"&intraday=true"),getQuoteByKey(instrument.instrument_key)
+      ]);
+      const live=liveResult.status==="fulfilled"?liveResult.value:null;
+      const latestQuote=quoteResult.status==="fulfilled"?quoteResult.value:null;
+      const prior=cachedMarket.candles.filter(c=>istDate(new Date(c.timestamp))!==to);
+      const currentCached=cachedMarket.candles.filter(c=>istDate(new Date(c.timestamp))===to);
+      const fresh=mapCandles(live?.data?.candles);
+      candles=[...prior,...(fresh.length?fresh:currentCached)].sort((a,b)=>a.timestamp-b.timestamp);
+      quote=latestQuote||cachedMarket.quote||null;
+      if(!live||!latestQuote||!fresh.length){dataQuality="CACHED FALLBACK";} 
+    } else if(cachedMarket?.candles?.length) {
+      const quoteResult=await Promise.allSettled([getQuoteByKey(instrument.instrument_key)]);
+      quote=quoteResult[0].status==="fulfilled"?quoteResult[0].value:cachedMarket.quote||null;
+      candles=cachedMarket.candles;
+      if(quoteResult[0].status!=="fulfilled")dataQuality="CACHED FALLBACK";
+    } else {
+      const [historyResult,quoteResult]=await Promise.allSettled([
+        requestJson(url),getQuoteByKey(instrument.instrument_key)
+      ]);
+      if(historyResult.status!=="fulfilled")throw historyResult.reason;
+      candles=mapCandles(historyResult.value?.data?.candles);
+      quote=quoteResult.status==="fulfilled"?quoteResult.value:null;
+      if(!quote&&candles.length){
+        const last=candles.at(-1);
+        quote={lastPrice:last.close,previousClose:null,open:last.open,high:last.high,low:last.low,volume:last.volume,timestamp:last.time,fetchedAt:nowIso()};
+        dataQuality="CANDLE-ONLY FALLBACK";
+      }
+    }
+    const istParts = new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(now);
+    const ist = Object.fromEntries(istParts.map(x=>[x.type,x.value]));
+    const minuteOfDay = Number(ist.hour)*60+Number(ist.minute);
+    const sessionClosed = !["Mon","Tue","Wed","Thu","Fri"].includes(ist.weekday) || minuteOfDay >= 930 || minuteOfDay < 555;
+    if(!quote&&candles.length){const last=candles.at(-1);quote={lastPrice:last.close,previousClose:null,open:last.open,high:last.high,low:last.low,volume:last.volume,timestamp:last.time,fetchedAt:nowIso()};dataQuality="CANDLE-ONLY FALLBACK";}
+    const completed = candles.filter(c => c.timestamp + duration <= now.getTime() || (timeframe === "1D" && sessionClosed && istDate(new Date(c.timestamp)) === to)).slice(-500);
+    if (completed.length < 2) throw new Error("Upstox returned fewer than two completed candles. Try refreshing after more market data is available.");
+    if (completed.length < 50 && dataQuality === "LIVE") dataQuality="LIVE · INDICATORS WARMING UP";
+    for (let i=1;i<completed.length;i++) {
+      if (completed[i].timestamp <= completed[i-1].timestamp) throw new Error("Duplicate or unordered candle timestamps detected.");
+      if (completed[i].high < Math.max(completed[i].open,completed[i].close) ||
+          completed[i].low > Math.min(completed[i].open,completed[i].close) ||
+          completed[i].high < completed[i].low) throw new Error("Invalid OHLC candle received from Upstox.");
+    }
+    connected = true;
+    const result={
+      status:"ok", source:dataQuality==="LIVE"?"Upstox":dataQuality, exchange:"NSE", symbol:instrument.trading_symbol,
+      instrumentKey:instrument.instrument_key, timeframe, fetchedAt:nowIso(),
+      quote, lastPrice:quote.lastPrice, quoteTimestamp:quote.timestamp,
+      candles:completed, candleMode:"completed_only",
+      latestCandleTime:completed.at(-1)?.time || null,marketSession:"open",cached:dataQuality.includes("CACHED"),dataQuality
+    };
+    writeMarketCache(normalized,timeframe,result);
+    return result;
+  }
+  async function getHistoricalMarket(symbol,timeframe,date) {
+    const normalized=String(symbol||"").trim().toUpperCase();
+    const tf=TIMEFRAMES[timeframe];
+    if(!tf) throw new Error("Unsupported timeframe: "+timeframe);
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(date||"")) || Number.isNaN(Date.parse(date+"T00:00:00Z"))) throw new Error("Choose a valid trading date.");
+    const instrument=await getInstrument(normalized);
+    const [unit,interval,days,duration]=tf;
+    const from=istDate(new Date(Date.parse(date+"T00:00:00+05:30")-days*86_400_000));
+    const url="/api/upstox/candles?instrument_key="+encodeURIComponent(instrument.instrument_key)+"&unit="+encodeURIComponent(unit)+"&interval="+encodeURIComponent(interval)+"&to_date="+encodeURIComponent(date)+"&from_date="+encodeURIComponent(from);
+    const history=await requestJson(url);
+    const source=history?.data?.candles||[];
+    const candles=source.map(c=>({time:c[0],timestamp:Date.parse(c[0]),open:Number(c[1]),high:Number(c[2]),low:Number(c[3]),close:Number(c[4]),volume:c[5]==null?null:Number(c[5])}))
+      .filter(c=>Number.isFinite(c.timestamp)&&[c.open,c.high,c.low,c.close].every(Number.isFinite))
+      .sort((a,b)=>a.timestamp-b.timestamp);
+    for(let i=0;i<candles.length;i++){
+      const c=candles[i];
+      if(c.high<Math.max(c.open,c.close)||c.low>Math.min(c.open,c.close)||c.high<c.low) throw new Error("Invalid OHLC candle received from Upstox.");
+      if(i&&c.timestamp<=candles[i-1].timestamp) throw new Error("Duplicate or unordered historical candles received.");
+    }
+    if(!candles.length) throw new Error("Upstox returned no candles for "+date+". Check the trading date, instrument and Upstox historical-data availability.");
+    const result={status:"ok",source:"Upstox historical",exchange:"NSE",symbol:instrument.trading_symbol,instrumentKey:instrument.instrument_key,timeframe,date,fetchedAt:nowIso(),candles,candleMode:"historical_completed",cached:false};
+    // Historical requests must never overwrite the latest-session cache used by Interfaces 01 and 02.
+    return result;
+  }
+  window.NiftyScopePrivate = {
+    getMarket, getQuote, getUniverse, getStockDirectory, searchStocks, getInstrument, getHistoricalMarket, getCachedMarket:(symbol,timeframe)=>readMarketCache(String(symbol||"").trim().toUpperCase(),timeframe), isMarketOpen:marketSession, hasKey:() => connected,
+    forget:() => { connected = false; instrumentCache.clear(); }
+  };
+})();

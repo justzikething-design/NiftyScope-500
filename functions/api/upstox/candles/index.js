@@ -20,7 +20,7 @@ export async function onRequestGet({ request, env }) {
   const to=q.get("to_date")||istDate();
   const from=q.get("from_date")||"";
   const intradayOnly=q.get("intraday")==="true";
-  if(!/^NSE_(EQ|INDEX)\\|[A-Za-z0-9 ._-]{1,80}$/.test(key)||!allowed.has(unit+":"+interval)||!validDate(to)||(from&&!validDate(from))) {
+  if(!/^NSE_(EQ|INDEX)\|[A-Za-z0-9 ._-]{1,80}$/.test(key)||!allowed.has(unit+":"+interval)||!validDate(to)||(from&&!validDate(from))) {
     return reply({error:"Invalid instrument key, interval, or date. Supported units/intervals are documented in this endpoint."},400);
   }
   if(from&&from>to)return reply({error:"from_date must not be later than to_date."},400);

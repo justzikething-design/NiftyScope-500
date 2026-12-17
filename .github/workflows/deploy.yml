@@ -153,6 +153,14 @@ jobs:
             cat "$TMP"
             exit 1
           }
+          fetch_page "/"
+          grep -qi "NiftyScope 500" "$TMP"
+          fetch_page "/interface2.js"
+          grep -qi "modelLoadLatest" "$TMP"
+          fetch_page "/interface2-replay.js"
+          grep -qi "modelLoadHistorical" "$TMP"
+          fetch_page "/interface2.css"
+          grep -qi "sticky-market-bar" "$TMP"
           fetch_page "/classic.html"
           grep -qi 'Classic Technical Ratings' "$TMP"
           fetch_page "/live.html"
@@ -217,13 +225,18 @@ jobs:
               )
               TODAY_IST=$(TZ=Asia/Kolkata date +%F)
               CANDLE_CODE=$(curl -sS -o /tmp/upstox-candles.json -w "%{http_code}" "$BASE/api/upstox/candles?instrument_key=$(printf '%s' "$INSTRUMENT_KEY" | jq -sRr @uri)&unit=minutes&interval=1&to_date=$TODAY_IST&from_date=$TODAY_IST")
-              if [ "$CANDLE_CODE" != "200" ]; then echo "Upstox 1m candle test failed: HTTP $CANDLE_CODE"; cat /tmp/upstox-candles.json; exit 1; fi
-              node - /tmp/upstox-candles.json <<'NODE'
+              if [ "$CANDLE_CODE" = "429" ]; then
+                echo "Upstox one-minute candle endpoint rate-limited (HTTP 429); candle verification deferred without failing deployment."
+              elif [ "$CANDLE_CODE" != "200" ]; then
+                echo "Upstox 1m candle test failed: HTTP $CANDLE_CODE"; cat /tmp/upstox-candles.json; exit 1
+              else
+                node - /tmp/upstox-candles.json <<'NODE'
           const fs=require('fs');const j=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));const a=j.data?.candles||[];
           if(!a.length||!Number.isFinite(Number(a.at(-1)?.[4])))throw new Error('No valid one-minute OHLC candles returned: '+JSON.stringify(j));
           console.log('Upstox one-minute candles verified · '+a.length+' candles returned');
           NODE
-              echo "Upstox instrument search, live quote and one-minute candle integration passed."
+              fi
+              echo "Upstox instrument search and live quote checks passed; candle verification is reported separately."
             fi
           else
             echo "Outside NSE trading hours; Upstox upstream calls skipped to preserve API quota."

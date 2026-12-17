@@ -88,7 +88,10 @@ async function modelLoadLatest(){
   window.NiftyScopeLive?.stop();
   modelReplayBusy=true;
   const button=model$("loadLatestBtn"),top=model$("refreshBtn");
-  [button,top].filter(Boolean).forEach(b=>{b.disabled=true;b.textContent="Refreshing…";});
+  if(top){top.disabled=true;top.textContent="↻";top.classList.add("is-refreshing");}
+  if(button){button.disabled=true;button.textContent="Loading data…";}
+  modelSetStatus("Loading the latest available "+state.symbol+" · "+state.tf+" candles…");
+  const connection=model$("connectionText");if(connection)connection.textContent="Loading latest market candles";
   try{
     const requestedSymbol=state.symbol, requestedTf=state.tf;
     const data=await window.NiftyScopePrivate.getMarket(requestedSymbol,requestedTf);
@@ -97,11 +100,12 @@ async function modelLoadLatest(){
     state.liveQuote=data.quote||null;
     modelShowCandles(data.candles,"live");
     modelStartStream();
-    const source=data.cached?"Previously cached on this device":"Upstox";
-    modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · fetched "+new Date(data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST. Live requests occur only during NSE market hours; outside the session cached data is used.");
+    const source=data.dataQuality|| (data.cached?"CACHED DATA":"UPSTOX DATA");
+    modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · latest candle "+new Date(data.latestCandleTime||data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST.");
+    const connection=model$("connectionText");if(connection)connection.textContent=source+" · "+data.candles.length+" candles loaded";
     const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(data.cached?"CACHED DATA":"UPSTOX CONNECTED");
   }catch(e){if(requestId===modelLoadRequestId){state.bars=[];render();modelSetStatus("Live data unavailable: "+e.message,true);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> UPSTOX UNAVAILABLE";}}
-  finally{if(requestId===modelLoadRequestId){modelReplayBusy=false;[button,top].filter(Boolean).forEach(b=>{b.disabled=false;b.textContent=b.id==="refreshBtn"?"↻":"Refresh live data";});}}
+  finally{if(requestId===modelLoadRequestId){modelReplayBusy=false;if(button){button.disabled=false;button.textContent="Refresh live data";}if(top){top.disabled=false;top.textContent="↻";top.classList.remove("is-refreshing");}}}
 }
 async function modelLoadHistorical(){
   if(modelReplayBusy)return;

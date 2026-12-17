@@ -191,7 +191,7 @@
     const normalized=String(symbol||"").trim().toUpperCase();
     const tf=TIMEFRAMES[timeframe];
     if(!tf) throw new Error("Unsupported timeframe: "+timeframe);
-    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(date||"")) || Number.isNaN(Date.parse(date+"T00:00:00Z"))) throw new Error("Choose a valid trading date.");
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date||"")) || Number.isNaN(Date.parse(date+"T00:00:00Z"))) throw new Error("Choose a valid trading date.");
     const instrument=await getInstrument(normalized);
     const [unit,interval,days,duration]=tf;
     const from=istDate(new Date(Date.parse(date+"T00:00:00+05:30")-days*86_400_000));

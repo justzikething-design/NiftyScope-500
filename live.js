@@ -96,6 +96,7 @@ async function scanModelOpportunities(){
  }finally{btn.disabled=false;btn.textContent="↻ Scan stocks";}
 }
 const scanButton=$("scanOpportunitiesBtn");
-restoreOpportunitySnapshot();\nif(scanButton)scanButton.addEventListener("click",scanModelOpportunities);
+restoreOpportunitySnapshot();
+if(scanButton)scanButton.addEventListener("click",scanModelOpportunities);
 const opportunityRows=$("opportunityRows");
 if(opportunityRows)opportunityRows.addEventListener("click",e=>{const b=e.target.closest("[data-symbol]");if(b)choose(b.dataset.symbol);});

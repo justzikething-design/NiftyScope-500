@@ -66,43 +66,72 @@ td,th{border-color:#e5eaf1!important}th{color:#64748b!important}td{color:#26364d
 .live-tape-actions{align-items:center;gap:9px}.replay-live-button{border:1px solid #c8d8e9;background:#edf5ff;color:#24557a;border-radius:8px;padding:8px 12px;font:600 10px 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap}.replay-live-button:hover{background:#e3effd}
 
 
-/* Compact pinned market toolbar shared by Interfaces 02 and 03 */
-.sticky-market-bar{height:auto;min-height:68px;padding:8px 4.2%;gap:14px;justify-content:flex-start;z-index:30}
-.sticky-refresh{flex:0 0 36px;display:flex;align-items:center;justify-content:flex-start}
-.sticky-refresh .icon-btn{width:34px;height:34px;font-size:21px}
-.sticky-market-controls{display:flex;align-items:flex-end;justify-content:flex-end;gap:14px;margin-left:auto;min-width:0}
-.sticky-market-controls .stock-picker{width:190px;flex:0 1 190px}
+/* Compact two-row market toolbar shared by Interfaces 02 and 03 */
+.sticky-market-bar{height:auto;min-height:108px;padding:9px 4.2%;display:grid;grid-template-columns:38px minmax(0,1fr) 24%;grid-template-rows:auto auto;align-items:center;column-gap:14px;row-gap:7px;justify-content:stretch;z-index:30}
+.sticky-refresh{grid-column:1;grid-row:1 / span 2;display:flex;align-items:center;justify-content:flex-start}
+.sticky-refresh .icon-btn{width:34px;height:34px;font-size:21px;display:grid;place-items:center}
+.refresh-symbol{display:inline-block;line-height:1}
+.refresh-symbol.is-refreshing{animation:modelLabRefreshSpin .8s linear infinite}
+.sticky-market-controls{grid-column:2;grid-row:1 / span 2;display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:7px;margin:0;min-width:0;width:100%}
+.sticky-market-controls .stock-picker{width:min(260px,100%);flex:0 1 auto}
 .sticky-market-controls .stock-picker label,.sticky-market-controls .time-controls label{font-size:8px;margin-bottom:4px}
 .sticky-market-controls .search-wrap{height:32px;padding:0 7px;gap:5px}
 .sticky-market-controls input{font-size:12px;min-width:0}
-.sticky-market-controls .time-controls{flex:0 1 auto;min-width:0}
-.sticky-market-controls .timeframes{display:flex;flex-wrap:nowrap;gap:2px}
-.sticky-market-controls .timeframes button{font-size:9px;padding:6px 6px;white-space:nowrap}
+.sticky-market-controls .time-controls{width:100%;flex:0 0 auto;min-width:0}
+.sticky-market-controls .timeframes{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-start;gap:4px;width:100%;overflow-x:auto;scrollbar-width:none}
+.sticky-market-controls .timeframes::-webkit-scrollbar{display:none}
+.sticky-market-controls .timeframes button{flex:0 0 auto;font-size:9px;padding:6px 9px;white-space:nowrap}
 .sticky-hidden-status{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 .sticky-market-controls .suggestions{top:58px;max-height:55vh}
 @media(max-width:760px){
- .sticky-market-bar{min-height:72px;padding:7px 10px;gap:8px;align-items:center}
- .sticky-refresh{flex-basis:30px}
+ .sticky-market-bar{min-height:104px;padding:7px 10px;grid-template-columns:30px minmax(0,1fr) 10%;column-gap:8px;row-gap:6px;align-items:center}
+ .sticky-refresh{grid-column:1;grid-row:1 / span 2;flex-basis:30px}
  .sticky-refresh .icon-btn{width:30px;height:30px}
- .sticky-market-controls{gap:8px;align-items:center}
- .sticky-market-controls .stock-picker{width:108px;flex:0 0 108px}
+ .sticky-market-controls{grid-column:2;grid-row:1 / span 2;gap:6px;align-items:stretch;min-width:0}
+ .sticky-market-controls .stock-picker{width:min(210px,100%);flex:0 1 auto}
  .sticky-market-controls .search-wrap{height:30px}
  .sticky-market-controls .search-wrap>span{display:none}
- .sticky-market-controls input{font-size:10px}
- .sticky-market-controls .time-controls{width:154px;flex:0 0 154px}
- .sticky-market-controls .timeframes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
- .sticky-market-controls .timeframes button{padding:3px 2px;font-size:8px;line-height:1.1}
+ .sticky-market-controls input{font-size:11px}
+ .sticky-market-controls .time-controls{width:100%;flex:0 0 auto}
+ .sticky-market-controls .timeframes{display:flex;flex-wrap:nowrap;gap:3px;overflow-x:auto}
+ .sticky-market-controls .timeframes button{flex:0 0 auto;padding:5px 7px;font-size:9px;line-height:1.1}
  .sticky-market-controls .time-controls label,.sticky-market-controls .stock-picker label{font-size:7px;letter-spacing:.8px}
  .sticky-market-controls .suggestions{top:55px;left:auto;width:min(260px,80vw)}
 }
 @media(max-width:380px){
- .sticky-market-bar{padding-left:7px;padding-right:7px;gap:6px}
- .sticky-market-controls{gap:6px}
- .sticky-market-controls .stock-picker{width:98px;flex-basis:98px}
- .sticky-market-controls .time-controls{width:142px;flex-basis:142px}
+ .sticky-market-bar{padding-left:7px;padding-right:7px;column-gap:6px;grid-template-columns:28px minmax(0,1fr) 7%}
+ .sticky-market-controls{gap:5px}
+ .sticky-market-controls .timeframes{gap:2px}
+ .sticky-market-controls .timeframes button{padding:5px 5px;font-size:8px}
 }
 
+/* Model 3 toolbar typography and refresh-symbol-only animation */
+.model-lab-page .sticky-market-controls .stock-picker label,
+.model-lab-page .sticky-market-controls .time-controls label{display:block;font:800 9px 'DM Sans',sans-serif;letter-spacing:1px;color:#d5e1f1;margin-bottom:3px}
+.model-lab-page .sticky-market-controls .stock-picker{width:min(250px,100%);flex:0 1 auto}
+.model-lab-page .sticky-market-controls input{font-size:13px;font-weight:800;letter-spacing:.35px}
+.model-lab-page .sticky-market-controls .timeframes button{font:800 10px 'DM Sans',sans-serif;padding:6px 9px;color:#aab9cd}
+.model-lab-page .sticky-market-controls .timeframes button.selected{color:#75ddf1;background:#153044;border-color:#34748e}
+.model-lab-page .sticky-refresh .icon-btn{font-size:22px;line-height:1}
+@keyframes modelLabRefreshSpin{to{transform:rotate(360deg)}}
+@media(max-width:760px){
+ .model-lab-page .sticky-market-bar{min-height:102px;padding:7px 10px;column-gap:8px}
+ .model-lab-page .sticky-market-controls{flex:initial;min-width:0;gap:6px;align-items:stretch}
+ .model-lab-page .sticky-market-controls .stock-picker{width:min(190px,100%);flex:0 1 auto}
+ .model-lab-page .sticky-market-controls .time-controls{width:100%;flex:0 0 auto}
+ .model-lab-page .sticky-market-controls .timeframes{display:flex;flex-wrap:nowrap;gap:3px}
+ .model-lab-page .sticky-market-controls .timeframes button{font-size:9px;padding:5px 6px}
+ .model-lab-page .sticky-market-controls input{font-size:11px}
+ .model-lab-page .sticky-market-controls .stock-picker label,.model-lab-page .sticky-market-controls .time-controls label{font-size:8px}
+}
+@media(max-width:380px){
+ .model-lab-page .sticky-market-bar{padding-left:7px;padding-right:7px;column-gap:6px}
+ .model-lab-page .sticky-market-controls{gap:5px}
+ .model-lab-page .sticky-market-controls .timeframes{gap:2px}
+ .model-lab-page .sticky-market-controls .timeframes button{padding:5px 5px;font-size:8px}
+}
 
+/* Search suggestions are viewport-anchored so the complete list stays on-screen. */
 /* Model Lab opportunity scanner */
 .opportunity-scanner{margin:18px 0}
 .scanner-summary{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 0;color:var(--muted);font-size:12px}

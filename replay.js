@@ -139,7 +139,7 @@ model$("resumeLiveBtn")?.addEventListener("click",modelLoadLatest);
 model$("refreshBtn").onclick=modelLoadLatest;
 model$("symbolInput").addEventListener("change",()=>{const sym=model$("symbolInput").value.trim().toUpperCase();if(sym){state.symbol=sym;modelLoadLatest();}});
 model$("symbolInput").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const sym=e.target.value.trim().toUpperCase();if(sym){state.symbol=sym;modelLoadLatest();}}});
-model$("timeframes").addEventListener("click",()=>setTimeout(modelLoadLatest,0));
+// Timeframe changes are loaded by the single handler in live.js.
 model$("historyDate").value=modelIstDate(Date.now());
 model$("replayPlay").onclick=()=>{
   if(modelReplayTimer){clearInterval(modelReplayTimer);modelReplayTimer=null;model$("replayPlay").textContent="Play";return;}

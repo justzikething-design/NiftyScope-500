@@ -1,0 +1,146 @@
+// Model Lab: live Upstox refresh plus explicit historical date/time replay.
+// This module owns its replay state; it does not modify Interface 01 or 02 calculations.
+let modelReplayCandles=[];
+let modelReplayGroups={};
+let modelReplayBusy=false;
+let modelReplayTimer=null;
+let modelReplayAutoTimer=null;
+let modelLastSignal="";
+const modelDuration={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"2h":7200000,"4h":14400000,"1D":86400000,"1W":604800000};
+const model$=id=>document.getElementById(id);
+function modelIstDate(ts){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(ts));}
+function modelIstTime(ts){return new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(ts));}
+function modelSetStatus(message,isError=false){const el=model$("replayStatus");if(el){el.textContent=message;el.style.color=isError?"var(--red)":"";}const badge=model$("replayDataStatus");if(badge)badge.textContent=isError?"DATA UNAVAILABLE":"UPSTOX · "+(state.replayMode==="historical"?"HISTORICAL":"LIVE / CACHED");}
+function modelMoney(v){return Number.isFinite(Number(v))?"₹"+Number(v).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}):"—";}
+function modelUpdateInspector(c){
+ const put=(id,value)=>{const el=model$(id);if(el)el.textContent=value;};
+ put("inspectOpen",modelMoney(c.open));put("inspectHigh",modelMoney(c.high));put("inspectLow",modelMoney(c.low));put("inspectClose",modelMoney(c.close));
+ const range=c.high-c.low,body=c.close-c.open;put("inspectRange",modelMoney(range)+" · "+(c.open>0?(range/c.open*100).toFixed(2)+"%":"—"));put("inspectBody",(body>=0?"+":"")+modelMoney(Math.abs(body)));put("inspectVolume",c.volume==null?"Not supplied":Number(c.volume).toLocaleString("en-IN"));
+ const stamp=c.timestamp||Date.parse(c.time);put("inspectTimestamp",new Date(stamp).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"}));
+ put("inspectState",c.forming?"FORMING · LIVE":state.replayMode==="historical"?"HISTORICAL":"COMPLETED");
+}
+function modelUpdateSessionStats(){
+ const bars=state.bars||[];if(!bars.length)return;const last=bars.at(-1),day=modelIstDate(last.timestamp||Date.parse(last.time));
+ const today=bars.filter(x=>modelIstDate(x.timestamp||Date.parse(x.time))===day);if(!today.length)return;
+ const high=Math.max(...today.map(x=>x.high)),low=Math.min(...today.map(x=>x.low));
+ const volumes=today.map(x=>x.volume);const complete=volumes.every(v=>v!=null&&Number.isFinite(Number(v)));
+ const volume=complete?volumes.reduce((a,v)=>a+Number(v),0):null;
+ const weighted=complete?today.reduce((a,x)=>a+((x.high+x.low+x.close)/3)*Number(x.volume),0):null;
+ const vwap=complete&&volume>0?weighted/volume:null;
+ const put=(id,value)=>{const el=model$(id);if(el)el.textContent=value;};
+ put("sessionHigh",modelMoney(high));put("sessionLow",modelMoney(low));put("sessionVolume",volume==null?"Incomplete":volume.toLocaleString("en-IN"));put("sessionVwap",vwap==null?"Unavailable":modelMoney(vwap));
+}
+function modelRecordSignal(){
+ if(state.replayMode!=="live")return;
+ const signal=model$("overallSignal")?.textContent||"",score=model$("scoreValue")?.textContent||"—";
+ if(!signal||signal==="AWAITING DATA"||signal===modelLastSignal)return;
+ modelLastSignal=signal;const root=model$("signalHistory");if(!root)return;
+ const empty=root.querySelector(".method-note");if(empty)empty.remove();
+ const row=document.createElement("div");row.className="signal-event";
+ const label=document.createElement("b");label.textContent=new Date().toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata"})+" · "+signal;
+ const value=document.createElement("span");value.textContent="Score "+score+"/100";
+ row.append(label,value);root.prepend(row);while(root.children.length>10)root.lastElementChild.remove();
+}
+function modelSetIndex(i){
+  if(!modelReplayCandles.length)return;
+  i=Math.max(0,Math.min(modelReplayCandles.length-1,Number(i)||0));
+  const c=modelReplayCandles[i];
+  state.bars=modelReplayCandles.slice(0,i+1).map(x=>({...x}));
+  render();
+  modelUpdateInspector(c);modelUpdateSessionStats();modelRecordSignal();
+  if(state.replayMode==="live" && i===modelReplayCandles.length-1 && state.liveQuote?.lastPrice){const q=state.liveQuote;model$("lastPrice").textContent="₹"+Number(q.lastPrice).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});if(Number.isFinite(q.previousClose)&&q.previousClose>0){const pct=(q.lastPrice/q.previousClose-1)*100;const ch=model$("priceChange");ch.textContent=(pct>=0?"+":"")+pct.toFixed(2)+"% vs previous close · live quote";ch.className=pct>=0?"positive":"negative";}}
+  const stamp=c.timestamp||Date.parse(c.time);
+  model$("replaySlider").value=String(i);
+  model$("replayTime").textContent=new Date(stamp).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"medium"});
+  model$("calcStatus").textContent=state.replayMode==="historical"?"HISTORICAL AS-OF":state.replayMode==="replay"?"REPLAY · NO LOOKAHEAD":"LIVE / LATEST COMPLETED";
+  model$("asOf").textContent=(state.replayMode==="historical"?"Requested historical snapshot · ":"Latest candle · ")+model$("replayTime").textContent+" IST";
+  model$("replayPrev").disabled=i===0;
+  model$("replayNext").disabled=i===modelReplayCandles.length-1;
+  model$("replayStatus").textContent="Candle "+(i+1)+" of "+modelReplayCandles.length+". Indicators use only candles at or before this point; no future candles are included.";
+}
+function modelShowCandles(candles,mode){
+  modelReplayCandles=(candles||[]).filter(c=>Number.isFinite(c.timestamp||Date.parse(c.time))).map(c=>({...c,timestamp:c.timestamp||Date.parse(c.time)})).sort((a,b)=>a.timestamp-b.timestamp);
+  if(!modelReplayCandles.length){state.bars=[];render();modelSetStatus("No verified candles were returned for this request.",true);return;}
+  state.replayMode=mode;
+  const dates=[...new Set(modelReplayCandles.map(c=>modelIstDate(c.timestamp)))];
+  modelReplayGroups={};for(const d of dates)modelReplayGroups[d]=modelReplayCandles.filter(c=>modelIstDate(c.timestamp)===d);
+  const dateSelect=model$("replayDate");
+  dateSelect.innerHTML=dates.map(d=>'<option value="'+d+'">'+d+'</option>').join("");
+  dateSelect.value=dates.at(-1);
+  const slider=model$("replaySlider");
+  slider.disabled=false;slider.min="0";slider.max=String(modelReplayCandles.length-1);
+  model$("replayPlay").disabled=false;
+  model$("replayPrev").disabled=false;model$("replayNext").disabled=false;
+  modelSetIndex(modelReplayCandles.length-1);
+  model$("replayDataStatus").textContent=mode==="historical"?"HISTORICAL UPSTOX DATA":"UPSTOX · LIVE / CACHED";
+}
+function modelStartStream(){
+ if(state.replayMode!=="live"||!window.NiftyScopeLive)return;
+ window.NiftyScopeLive.start(state.symbol,{
+  onStatus:(status,detail)=>{const el=model$("liveStreamState");if(el)el.textContent=status.toUpperCase();const note=model$("liveStreamDetail");if(note)note.textContent=detail||"Waiting for exchange updates";const badge=model$("marketStatus");if(badge)badge.innerHTML="<i></i> "+(status==="connected"?"LIVE STREAM":status==="closed"?"MARKET CLOSED":"STREAM "+status.toUpperCase());},
+  onTick:tick=>{state.liveQuote={lastPrice:tick.lastPrice,previousClose:tick.previousClose,fetchedAt:new Date(tick.receivedAt).toISOString(),timestamp:tick.lastTradeTime};modelReplayCandles=window.NiftyScopeLive.updateBars(modelReplayCandles,state.tf,tick);modelSetIndex(modelReplayCandles.length-1);const count=model$("liveTickCount");if(count){const n=(Number(count.dataset.count)||0)+1;count.dataset.count=String(n);count.textContent=String(n);}const qty=model$("lastTradeQty");if(qty)qty.textContent=String(tick.lastTradeQty||"—");const time=model$("lastTradeTime");if(time)time.textContent=tick.lastTradeTime?new Date(Number(tick.lastTradeTime)).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata"}):"—";const age=model$("tickAge");if(age)age.textContent="Updated just now";},
+  onPulse:(tick,meta)=>{if(!meta.newTick&&state.replayMode==="live"&&modelReplayCandles.length)modelSetIndex(modelReplayCandles.length-1);const age=model$("tickAge");if(age)age.textContent="Last exchange tick "+Math.max(0,Math.floor((Date.now()-tick.receivedAt)/1000))+"s ago · 1s processing";}
+ });
+}
+async function modelLoadLatest(){
+  if(modelReplayBusy)return;
+  window.NiftyScopeLive?.stop();
+  modelReplayBusy=true;
+  const button=model$("loadLatestBtn"),top=model$("refreshBtn");
+  [button,top].filter(Boolean).forEach(b=>{b.disabled=true;b.textContent="Refreshing…";});
+  try{
+    const data=await window.NiftyScopePrivate.getMarket(state.symbol,state.tf);
+    if(data.symbol)state.symbol=data.symbol;
+    state.liveQuote=data.quote||null;
+    modelShowCandles(data.candles,"live");
+    modelStartStream();
+    const source=data.cached?"Previously cached on this device":"Upstox";
+    modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · fetched "+new Date(data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST. Live requests occur only during NSE market hours; outside the session cached data is used.");
+    const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(data.cached?"CACHED DATA":"UPSTOX CONNECTED");
+  }catch(e){state.bars=[];render();modelSetStatus("Live data unavailable: "+e.message,true);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> UPSTOX UNAVAILABLE";}
+  finally{modelReplayBusy=false;[button,top].filter(Boolean).forEach(b=>{b.disabled=false;b.textContent=b.id==="refreshBtn"?"↻":"Refresh live data";});}
+}
+async function modelLoadHistorical(){
+  if(modelReplayBusy)return;
+  const date=model$("historyDate").value,time=model$("historyTime").value||"15:29";
+  if(!date){modelSetStatus("Choose a trading date first.",true);return;}
+  modelReplayBusy=true;window.NiftyScopeLive?.stop();const button=model$("loadHistoryBtn");button.disabled=true;button.textContent="Loading…";
+  try{
+    const data=await window.NiftyScopePrivate.getHistoricalMarket(state.symbol,state.tf,date);
+    const target=Date.parse(date+"T"+time+":00+05:30");
+    const duration=modelDuration[state.tf]||60000;
+    const eligible=data.candles.filter(c=>c.timestamp+duration<=target).slice(-1000);
+    if(!eligible.length)throw new Error("No completed candles exist at or before "+time+" IST on "+date+".");
+    modelShowCandles(eligible,"historical");
+    modelSetStatus("Historical snapshot · "+data.symbol+" · "+date+" "+time+" IST · "+eligible.length+" completed candles available. Calculations exclude all later candles.");
+    const status=model$("marketStatus");if(status)status.innerHTML="<i></i> HISTORICAL REPLAY";
+  }catch(e){state.bars=[];render();modelSetStatus("Historical data unavailable: "+e.message,true);}
+  finally{modelReplayBusy=false;button.disabled=false;button.textContent="Load requested date";}
+}
+function modelPauseLiveForReplay(){
+ if(state.replayMode!=="live")return;
+ window.NiftyScopeLive?.stop();state.replayMode="replay";
+ modelSetStatus("Live stream paused for candle replay. Move through prior candles without the slider jumping forward; choose Return to live when ready.");
+ const badge=model$("replayDataStatus");if(badge)badge.textContent="REPLAY · LIVE STREAM PAUSED";
+ const stream=model$("liveStreamState");if(stream)stream.textContent="PAUSED FOR REPLAY";
+}
+model$("replaySlider").addEventListener("input",e=>{if(Number(e.target.value)<modelReplayCandles.length-1)modelPauseLiveForReplay();modelSetIndex(e.target.value);});
+model$("replayPrev").addEventListener("click",()=>{modelPauseLiveForReplay();modelSetIndex(Number(model$("replaySlider").value)-1);});
+model$("replayNext").addEventListener("click",()=>{modelPauseLiveForReplay();modelSetIndex(Number(model$("replaySlider").value)+1);});
+model$("replayDate").addEventListener("change",e=>{modelPauseLiveForReplay();const group=modelReplayGroups[e.target.value];if(group?.length)modelShowCandles(group,"replay");});
+model$("loadHistoryBtn").addEventListener("click",modelLoadHistorical);
+const historyToggle=model$("historyToggleBtn"),historyFields=model$("replayHistoryFields");
+historyToggle?.addEventListener("click",()=>{const open=historyToggle.getAttribute("aria-expanded")!=="true";historyToggle.setAttribute("aria-expanded",String(open));historyToggle.textContent=open?"⌃ Hide date & time options":"⌄ Choose a specific date & time";historyFields?.classList.toggle("hidden",!open);historyFields?.setAttribute("aria-hidden",String(!open));historyFields?.querySelectorAll("input,button").forEach(el=>{if(el.id!=="loadLatestBtn")el.disabled=!open;});if(open&&!model$("historyDate").value)model$("historyDate").value=modelIstDate(Date.now());});
+model$("loadLatestBtn").addEventListener("click",modelLoadLatest);
+model$("resumeLiveBtn")?.addEventListener("click",modelLoadLatest);
+model$("refreshBtn").onclick=modelLoadLatest;
+model$("symbolInput").addEventListener("change",()=>{const sym=model$("symbolInput").value.trim().toUpperCase();if(sym){state.symbol=sym;modelLoadLatest();}});
+model$("symbolInput").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const sym=e.target.value.trim().toUpperCase();if(sym){state.symbol=sym;modelLoadLatest();}}});
+model$("timeframes").addEventListener("click",()=>setTimeout(modelLoadLatest,0));
+model$("historyDate").value=modelIstDate(Date.now());
+model$("replayPlay").onclick=()=>{
+  if(modelReplayTimer){clearInterval(modelReplayTimer);modelReplayTimer=null;model$("replayPlay").textContent="Play";return;}
+  model$("replayPlay").textContent="Pause";
+  modelReplayTimer=setInterval(()=>{const n=Number(model$("replaySlider").value)+1;if(n>=modelReplayCandles.length){clearInterval(modelReplayTimer);modelReplayTimer=null;model$("replayPlay").textContent="Play";return;}modelSetIndex(n);},500);
+};
+modelLoadLatest();

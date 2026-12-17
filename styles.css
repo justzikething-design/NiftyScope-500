@@ -115,3 +115,6 @@ td,th{border-color:#e5eaf1!important}th{color:#64748b!important}td{color:#26364d
 .opportunity-table .scanner-watch{color:var(--amber);font-weight:700}
 .opportunity-table .scanner-score{font-weight:800;font-variant-numeric:tabular-nums}
 @media(max-width:700px){.opportunity-scanner .panel-heading{align-items:flex-start;flex-direction:column}.opportunity-scanner .panel-heading>button{width:100%}}
+
+.opportunity-table .scanner-symbol{border:0;background:transparent;color:var(--text);font:inherit;font-weight:800;padding:0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.opportunity-table .scanner-symbol:hover{color:var(--accent)}

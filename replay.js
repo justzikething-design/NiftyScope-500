@@ -103,8 +103,9 @@ async function modelLoadLatest(){
     const source=data.dataQuality|| (data.cached?"CACHED DATA":"UPSTOX DATA");
     modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · latest candle "+new Date(data.latestCandleTime||data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST.");
     const connection=model$("connectionText");if(connection)connection.textContent=source+" · "+data.candles.length+" candles loaded";
+    const priceStatus=model$("priceDataStatus");if(priceStatus)priceStatus.textContent=source;
     const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(data.cached?"CACHED DATA":"UPSTOX CONNECTED");
-  }catch(e){if(requestId===modelLoadRequestId){state.bars=[];render();modelSetStatus("Live data unavailable: "+e.message,true);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> UPSTOX UNAVAILABLE";}}
+  }catch(e){if(requestId===modelLoadRequestId){state.bars=[];render();modelSetStatus("Live data unavailable: "+e.message,true);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> UPSTOX UNAVAILABLE";const priceStatus=model$("priceDataStatus");if(priceStatus)priceStatus.textContent="DATA UNAVAILABLE";const connection=model$("connectionText");if(connection)connection.textContent=e.message;}}
   finally{if(requestId===modelLoadRequestId){modelReplayBusy=false;if(button){button.disabled=false;button.textContent="Refresh live data";}if(top){top.disabled=false;top.textContent="↻";top.classList.remove("is-refreshing");}}}
 }
 async function modelLoadHistorical(){

@@ -3,6 +3,7 @@
 let modelReplayCandles=[];
 let modelReplayGroups={};
 let modelReplayBusy=false;
+let modelLoadRequestId=0;
 let modelReplayTimer=null;
 let modelReplayAutoTimer=null;
 let modelLastSignal="";
@@ -83,22 +84,29 @@ function modelStartStream(){
  });
 }
 async function modelLoadLatest(){
-  if(modelReplayBusy)return;
+  const requestId=++modelLoadRequestId;
   window.NiftyScopeLive?.stop();
   modelReplayBusy=true;
   const button=model$("loadLatestBtn"),top=model$("refreshBtn");
-  [button,top].filter(Boolean).forEach(b=>{b.disabled=true;b.textContent="Refreshing…";});
+  if(top){top.disabled=true;top.textContent="↻";top.classList.add("is-refreshing");}
+  if(button){button.disabled=true;button.textContent="Loading data…";}
+  modelSetStatus("Loading the latest available "+state.symbol+" · "+state.tf+" candles…");
+  const connection=model$("connectionText");if(connection)connection.textContent="Loading latest market candles";
   try{
-    const data=await window.NiftyScopePrivate.getMarket(state.symbol,state.tf);
+    const requestedSymbol=state.symbol, requestedTf=state.tf;
+    const data=await window.NiftyScopePrivate.getMarket(requestedSymbol,requestedTf);
+    if(requestId!==modelLoadRequestId)return;
     if(data.symbol)state.symbol=data.symbol;
     state.liveQuote=data.quote||null;
     modelShowCandles(data.candles,"live");
     modelStartStream();
-    const source=data.cached?"Previously cached on this device":"Upstox";
-    modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · fetched "+new Date(data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST. Live requests occur only during NSE market hours; outside the session cached data is used.");
+    const source=data.dataQuality|| (data.cached?"CACHED DATA":"UPSTOX DATA");
+    modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · latest candle "+new Date(data.latestCandleTime||data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST.");
+    const connection=model$("connectionText");if(connection)connection.textContent=source+" · "+data.candles.length+" candles loaded";
+    const priceStatus=model$("priceDataStatus");if(priceStatus)priceStatus.textContent=source;
     const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(data.cached?"CACHED DATA":"UPSTOX CONNECTED");
-  }catch(e){state.bars=[];render();modelSetStatus("Live data unavailable: "+e.message,true);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> UPSTOX UNAVAILABLE";}
-  finally{modelReplayBusy=false;[button,top].filter(Boolean).forEach(b=>{b.disabled=false;b.textContent=b.id==="refreshBtn"?"↻":"Refresh live data";});}
+  }catch(e){if(requestId===modelLoadRequestId){state.bars=[];render();modelSetStatus("Live data unavailable: "+e.message,true);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> UPSTOX UNAVAILABLE";const priceStatus=model$("priceDataStatus");if(priceStatus)priceStatus.textContent="DATA UNAVAILABLE";const connection=model$("connectionText");if(connection)connection.textContent=e.message;}}
+  finally{if(requestId===modelLoadRequestId){modelReplayBusy=false;if(button){button.disabled=false;button.textContent="Refresh live data";}if(top){top.disabled=false;top.textContent="↻";top.classList.remove("is-refreshing");}}}
 }
 async function modelLoadHistorical(){
   if(modelReplayBusy)return;
@@ -136,7 +144,7 @@ model$("resumeLiveBtn")?.addEventListener("click",modelLoadLatest);
 model$("refreshBtn").onclick=modelLoadLatest;
 model$("symbolInput").addEventListener("change",()=>{const sym=model$("symbolInput").value.trim().toUpperCase();if(sym){state.symbol=sym;modelLoadLatest();}});
 model$("symbolInput").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const sym=e.target.value.trim().toUpperCase();if(sym){state.symbol=sym;modelLoadLatest();}}});
-model$("timeframes").addEventListener("click",()=>setTimeout(modelLoadLatest,0));
+// Timeframe changes are loaded by the single handler in live.js.
 model$("historyDate").value=modelIstDate(Date.now());
 model$("replayPlay").onclick=()=>{
   if(modelReplayTimer){clearInterval(modelReplayTimer);modelReplayTimer=null;model$("replayPlay").textContent="Play";return;}

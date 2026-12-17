@@ -88,7 +88,7 @@ async function modelLoadLatest(){
   window.NiftyScopeLive?.stop();
   modelReplayBusy=true;
   const button=model$("loadLatestBtn"),top=model$("refreshBtn");
-  if(top){top.disabled=true;top.textContent="↻";top.classList.add("is-refreshing");}
+  if(top){top.disabled=true;top.querySelector(".refresh-symbol")?.classList.add("is-refreshing");}
   if(button){button.disabled=true;button.textContent="Loading data…";}
   modelSetStatus("Loading the latest available "+state.symbol+" · "+state.tf+" candles…");
   const connection=model$("connectionText");if(connection)connection.textContent="Loading latest market candles";
@@ -106,7 +106,7 @@ async function modelLoadLatest(){
     const priceStatus=model$("priceDataStatus");if(priceStatus)priceStatus.textContent=source;
     const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(data.cached?"CACHED DATA":"UPSTOX CONNECTED");
   }catch(e){if(requestId===modelLoadRequestId){state.bars=[];render();modelSetStatus("Live data unavailable: "+e.message,true);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> UPSTOX UNAVAILABLE";const priceStatus=model$("priceDataStatus");if(priceStatus)priceStatus.textContent="DATA UNAVAILABLE";const connection=model$("connectionText");if(connection)connection.textContent=e.message;}}
-  finally{if(requestId===modelLoadRequestId){modelReplayBusy=false;if(button){button.disabled=false;button.textContent="Refresh live data";}if(top){top.disabled=false;top.textContent="↻";top.classList.remove("is-refreshing");}}}
+  finally{if(requestId===modelLoadRequestId){modelReplayBusy=false;if(button){button.disabled=false;button.textContent="Refresh live data";}if(top){top.disabled=false;top.querySelector(".refresh-symbol")?.classList.remove("is-refreshing");}}}
 }
 async function modelLoadHistorical(){
   if(modelReplayBusy)return;

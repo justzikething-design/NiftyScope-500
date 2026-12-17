@@ -32,6 +32,8 @@ jobs:
           node --check live.js
           node --check interface2.js
           node --check interface2-replay.js
+          node --check interface2-private-data.js
+          node --check interface2-live-stream.js
           node --check classic.js
           node --check private-data.js
           node --check live-stream.js
@@ -54,6 +56,8 @@ jobs:
           test -s interface2.js
           test -s interface2-replay.js
           test -s interface2.css
+          test -s interface2-private-data.js
+          test -s interface2-live-stream.js
           test -s classic.html
           test -s classic.js
           test -s private-data.js
@@ -66,7 +70,8 @@ jobs:
           test -s functions/api/upstox/candles/index.js
           test -s functions/api/upstox/instruments.js
           test -s functions/api/universe.js
-          grep -q 'id="connectDataBtn"' index.html
+          grep -q 'interface2-private-data.js' index.html
+          grep -q 'interface2-live-stream.js' index.html
           grep -q 'replaySlider' live/index.html
           grep -q 'universeStatus' index.html
           grep -q 'live-stream.js' index.html
@@ -161,6 +166,10 @@ jobs:
           grep -qi "modelLoadHistorical" "$TMP"
           fetch_page "/interface2.css"
           grep -qi "sticky-market-bar" "$TMP"
+          fetch_page "/interface2-private-data.js"
+          grep -qi "getMarket" "$TMP"
+          fetch_page "/interface2-live-stream.js"
+          grep -qi "WebSocket" "$TMP"
           fetch_page "/classic.html"
           grep -qi 'Classic Technical Ratings' "$TMP"
           fetch_page "/live.html"

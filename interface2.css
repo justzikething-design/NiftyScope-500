@@ -101,3 +101,54 @@ td,th{border-color:#e5eaf1!important}th{color:#64748b!important}td{color:#26364d
  .sticky-market-controls .stock-picker{width:98px;flex-basis:98px}
  .sticky-market-controls .time-controls{width:142px;flex-basis:142px}
 }
+
+
+/* Model Lab opportunity scanner */
+.opportunity-scanner{margin:18px 0}
+.scanner-summary{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 0;color:var(--muted);font-size:12px}
+.opportunity-table{width:100%;border-collapse:collapse;min-width:720px}
+.opportunity-table th,.opportunity-table td{padding:12px 10px;border-bottom:1px solid var(--line);text-align:left;font-size:12px}
+.opportunity-table th{color:var(--muted);font-size:10px;letter-spacing:.08em}
+.opportunity-table td:first-child{font-weight:700}
+.opportunity-table .scanner-buy{color:var(--green);font-weight:700}
+.opportunity-table .scanner-sell{color:var(--red);font-weight:700}
+.opportunity-table .scanner-watch{color:var(--amber);font-weight:700}
+.opportunity-table .scanner-score{font-weight:800;font-variant-numeric:tabular-nums}
+@media(max-width:700px){.opportunity-scanner .panel-heading{align-items:flex-start;flex-direction:column}.opportunity-scanner .panel-heading>button{width:100%}}
+
+.opportunity-table .scanner-symbol{border:0;background:transparent;color:var(--text);font:inherit;font-weight:800;padding:0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.opportunity-table .scanner-symbol:hover{color:var(--accent)}
+
+
+/* Interface 03 Model Lab toolbar: stronger controls and icon-only refresh */
+.model-lab-page .sticky-market-controls{gap:16px}
+.model-lab-page .sticky-market-controls .stock-picker label,
+.model-lab-page .sticky-market-controls .time-controls label{display:block;font:800 10px 'DM Sans',sans-serif;letter-spacing:1.1px;color:#d5e1f1;margin-bottom:6px}
+.model-lab-page .sticky-market-controls .stock-picker{width:210px;flex:0 1 210px}
+.model-lab-page .sticky-market-controls input{font-size:14px;font-weight:800;letter-spacing:.35px}
+.model-lab-page .sticky-market-controls .timeframes button{font:800 11px 'DM Sans',sans-serif;padding:7px 8px;color:#aab9cd}
+.model-lab-page .sticky-market-controls .timeframes button.selected{color:#75ddf1;background:#153044;border-color:#34748e}
+.model-lab-page .sticky-refresh .icon-btn{font-size:23px;line-height:1}
+.model-lab-page .sticky-refresh .icon-btn.is-refreshing{animation:modelLabRefreshSpin .8s linear infinite;pointer-events:none}
+@keyframes modelLabRefreshSpin{to{transform:rotate(360deg)}}
+@media(max-width:760px){
+ .model-lab-page .sticky-market-bar{min-height:82px;padding:7px 10px;gap:8px}
+ .model-lab-page .sticky-refresh{flex:0 0 30px}
+ .model-lab-page .sticky-market-controls{flex:1;min-width:0;gap:8px;align-items:center}
+ .model-lab-page .sticky-market-controls .stock-picker{width:36%;flex:0 0 36%}
+ .model-lab-page .sticky-market-controls .time-controls{width:auto;flex:1;min-width:0}
+ .model-lab-page .sticky-market-controls .timeframes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+ .model-lab-page .sticky-market-controls .timeframes button{font-size:10px;padding:5px 2px}
+ .model-lab-page .sticky-market-controls input{font-size:12px}
+ .model-lab-page .sticky-market-controls .stock-picker label,.model-lab-page .sticky-market-controls .time-controls label{font-size:9px}
+}
+@media(max-width:380px){
+ .model-lab-page .sticky-market-bar{padding-left:7px;padding-right:7px;gap:6px}
+ .model-lab-page .sticky-market-controls{gap:6px}
+ .model-lab-page .sticky-market-controls .stock-picker{width:35%;flex-basis:35%}
+}
+
+/* Search suggestions are viewport-anchored so the complete list stays on-screen. */
+.model-lab-page .suggestions{position:fixed!important;right:auto!important;z-index:99999!important;max-height:min(420px,calc(100dvh - 24px));overflow-y:auto;overscroll-behavior:contain}
+.model-lab-page .suggestions button{min-height:44px;gap:12px;align-items:center;text-align:left}
+.model-lab-page .suggestions button small{white-space:normal;text-align:right}

@@ -30,6 +30,8 @@ jobs:
           node --check app.js
           node --check replay.js
           node --check live.js
+          node --check interface2.js
+          node --check interface2-replay.js
           node --check classic.js
           node --check private-data.js
           node --check live-stream.js
@@ -49,6 +51,9 @@ jobs:
           test -s live.html
           test -s live/index.html
           test -s live.js
+          test -s interface2.js
+          test -s interface2-replay.js
+          test -s interface2.css
           test -s classic.html
           test -s classic.js
           test -s private-data.js

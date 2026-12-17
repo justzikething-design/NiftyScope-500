@@ -147,3 +147,8 @@ td,th{border-color:#e5eaf1!important}th{color:#64748b!important}td{color:#26364d
  .model-lab-page .sticky-market-controls{gap:6px}
  .model-lab-page .sticky-market-controls .stock-picker{width:35%;flex-basis:35%}
 }
+
+/* Search suggestions are viewport-anchored so the complete list stays on-screen. */
+.model-lab-page .suggestions{position:fixed!important;right:auto!important;z-index:99999!important;max-height:min(420px,calc(100dvh - 24px));overflow-y:auto;overscroll-behavior:contain}
+.model-lab-page .suggestions button{min-height:44px;gap:12px;align-items:center;text-align:left}
+.model-lab-page .suggestions button small{white-space:normal;text-align:right}

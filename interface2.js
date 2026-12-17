@@ -34,7 +34,7 @@ let modelStockSearchSequence=0,modelStockSearchTimer=null;
 function positionModelSuggestions(){const box=$("symbolSuggestions"),anchor=$("symbolInput");if(!box||!anchor||box.classList.contains("hidden"))return;const r=anchor.getBoundingClientRect(),vv=window.visualViewport,viewTop=vv?vv.offsetTop:0,viewHeight=vv?vv.height:window.innerHeight,viewBottom=viewTop+viewHeight,gap=8;const below=Math.max(0,viewBottom-r.bottom-gap),above=Math.max(0,r.top-viewTop-gap);const openAbove=below<180&&above>below;const maxHeight=Math.max(100,Math.min(420,(openAbove?above:below)-gap));box.style.position="fixed";box.style.left=Math.max(8,Math.min(r.left,window.innerWidth-Math.max(r.width,220)-8))+"px";box.style.width=Math.min(Math.max(r.width,220),window.innerWidth-16)+"px";box.style.right="auto";box.style.top=openAbove?"auto":(r.bottom+gap)+"px";box.style.bottom=openAbove?(window.innerHeight-r.top+gap)+"px":"auto";box.style.maxHeight=maxHeight+"px";box.style.overflowY="auto";box.style.zIndex="99999";}
 function paintModelSuggestions(list){const box=$("symbolSuggestions");box.innerHTML=list.map(x=>'<button data-symbol="'+x[0]+'"><b>'+x[0]+'</b><small>'+x[1]+' · '+(x[2]?"NIFTY 500":"NSE LISTED")+'</small></button>').join("");box.classList.toggle("hidden",!list.length);if(list.length)positionModelSuggestions();}
 async function suggestions(q){const query=String(q||"").trim(),seq=++modelStockSearchSequence;const local=STOCKS.filter(x=>x[0].includes(query.toUpperCase())||x[1].toLowerCase().includes(query.toLowerCase())).slice(0,10);paintModelSuggestions(local);if(query.length<2||!window.NiftyScopePrivate?.searchStocks)return;clearTimeout(modelStockSearchTimer);modelStockSearchTimer=setTimeout(async()=>{try{const remote=await window.NiftyScopePrivate.searchStocks(query);if(seq!==modelStockSearchSequence||$("symbolInput").value.trim()!==query)return;const members=new Set(STOCKS.filter(x=>x[2]).map(x=>x[0])),seen=new Set(local.map(x=>x[0]));paintModelSuggestions(local.concat(remote.filter(x=>!seen.has(x.symbol)).map(x=>[x.symbol,x.name,members.has(x.symbol)])).slice(0,12));}catch{}},250);}
-window.addEventListener("resize",positionModelSuggestions);window.addEventListener("scroll",positionModelSuggestions,true);window.visualViewport?.addEventListener("resize",positionModelSuggestions);window.visualViewport?.addEventListener("scroll",positionModelSuggestions);$("symbolInput").addEventListener("input",e=>suggestions(e.target.value));$("symbolInput").addEventListener("focus",e=>suggestions(e.target.value));$("symbolSuggestions").addEventListener("click",e=>{let b=e.target.closest("[data-symbol]");if(b)choose(b.dataset.symbol)});$("symbolDrop").onclick=()=>suggestions($("symbolInput").value);$("timeframes").addEventListener("click",e=>{let b=e.target.closest("[data-tf]");if(!b)return;state.tf=b.dataset.tf;document.querySelectorAll("[data-tf]").forEach(x=>x.classList.toggle("selected",x===b));state.bars=[];render();if(typeof modelLoadLatest==="function")modelLoadLatest()});document.querySelectorAll(".filter").forEach(b=>b.onclick=()=>{state.filter=b.dataset.filter;document.querySelectorAll(".filter").forEach(x=>x.classList.toggle("active",x===b));render()});$("refreshBtn").onclick=()=>{state.bars=[];render()};window.addEventListener("resize",()=>{const x=calc();if(x)drawChart(x);});state.bars=[];render();
+window.addEventListener("resize",positionModelSuggestions);window.addEventListener("scroll",positionModelSuggestions,true);window.visualViewport?.addEventListener("resize",positionModelSuggestions);window.visualViewport?.addEventListener("scroll",positionModelSuggestions);$("symbolInput").addEventListener("input",e=>suggestions(e.target.value));$("symbolInput").addEventListener("focus",e=>suggestions(e.target.value));$("symbolSuggestions").addEventListener("click",e=>{let b=e.target.closest("[data-symbol]");if(b)choose(b.dataset.symbol)});$("symbolDrop").onclick=()=>suggestions($("symbolInput").value);$("timeframes").addEventListener("click",e=>{let b=e.target.closest("[data-tf]");if(!b)return;state.tf=b.dataset.tf;document.querySelectorAll("[data-tf]").forEach(x=>x.classList.toggle("selected",x===b));state.bars=[];render();if(typeof modelLoadLatest==="function")modelLoadLatest();if(typeof scanModelOpportunities==="function")scanModelOpportunities()});document.querySelectorAll(".filter").forEach(b=>b.onclick=()=>{state.filter=b.dataset.filter;document.querySelectorAll(".filter").forEach(x=>x.classList.toggle("active",x===b));render()});$("refreshBtn").onclick=()=>{state.bars=[];render()};window.addEventListener("resize",()=>{const x=calc();if(x)drawChart(x);});state.bars=[];render();
 
 
 async function loadModelStockDirectory(){try{const index=await window.NiftyScopePrivate.getUniverse();STOCKS=index.stocks.map(x=>[x.symbol,x.name||x.symbol,true]);const el=$("universeStatus");if(el)el.textContent=index.stocks.length+" official Nifty 500 constituents · type any other NSE stock to search Upstox";}catch(e){const el=$("universeStatus");if(el)el.textContent="Nifty 500 list unavailable: "+e.message;}}
@@ -44,25 +44,28 @@ loadModelStockDirectory();
 
 
 const SCANNER_CACHE_KEY="niftyscope-model3-opportunities-v1";
+let scannerRunSequence=0;
+function scannerCacheKey(tf){return SCANNER_CACHE_KEY+"-"+String(tf||"1m");}
 function renderOpportunityResults(results,meta={}){
  const rows=$("opportunityRows"),count=$("scannerCount"),status=$("scannerStatus");
  if(!rows)return;
  const sorted=[...(results||[])].sort((a,b)=>b.score-a.score);
- rows.innerHTML=sorted.length?sorted.map(x=>'<tr><td><button class="scanner-symbol" data-symbol="'+x.symbol+'">'+x.symbol+'</button></td><td>₹'+Number(x.price).toLocaleString("en-IN",{maximumFractionDigits:2})+'</td><td class="'+(x.signal==="BUY"?"scanner-buy":x.signal==="SELL"?"scanner-sell":"scanner-watch")+'">'+x.signal+'</td><td class="scanner-score">'+x.score+'/100</td><td>'+Number(x.rv||0).toFixed(2)+'×</td><td>'+x.why+'</td></tr>').join(""):'<tr><td colspan="6">No saved scan yet. Scan during NSE market hours to create the first snapshot.</td></tr>';
+ rows.innerHTML=sorted.length?sorted.map(x=>'<tr><td><button class="scanner-symbol" data-symbol="'+x.symbol+'">'+x.symbol+'</button></td><td>₹'+Number(x.price).toLocaleString("en-IN",{maximumFractionDigits:2})+'</td><td class="'+(x.signal==="BUY"?"scanner-buy":x.signal==="SELL"?"scanner-sell":"scanner-watch")+'">'+x.signal+'</td><td class="scanner-score">'+x.score+'/100</td><td>'+Number(x.rv||0).toFixed(2)+'×</td><td>'+x.why+'</td></tr>').join(""):'<tr><td colspan="6">No saved scan for this timeframe yet. Run a scan to rank stocks.</td></tr>';
  if(count)count.textContent=sorted.length+" scored"+(meta.unavailable!=null?" · "+meta.unavailable+" unavailable":"");
- if(status)status.textContent=meta.status||"Last saved scan · "+(meta.savedAt?new Date(meta.savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"time unavailable");
+ if(status)status.textContent=meta.status||"Last "+(meta.timeframe||state.tf)+" scan · "+(meta.savedAt?new Date(meta.savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"time unavailable");
 }
-function restoreOpportunitySnapshot(){
- try{const saved=JSON.parse(localStorage.getItem(SCANNER_CACHE_KEY)||"null");if(saved&&Array.isArray(saved.results)&&saved.results.length)renderOpportunityResults(saved.results,{savedAt:saved.savedAt,status:"Showing last saved scan · "+new Date(saved.savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST · "+saved.results.length+" stocks"});}
- catch{}
+function restoreOpportunitySnapshot(tf=state.tf){
+ try{const saved=JSON.parse(localStorage.getItem(scannerCacheKey(tf))||"null");if(saved&&Array.isArray(saved.results)&&saved.results.length)renderOpportunityResults(saved.results,{timeframe:tf,savedAt:saved.savedAt,status:"Showing saved "+tf+" scan · "+new Date(saved.savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST · "+saved.results.length+" stocks"});else renderOpportunityResults([],{timeframe:tf,status:"No "+tf+" scan saved yet · Select Scan stocks to rank this timeframe"});}
+ catch{renderOpportunityResults([],{timeframe:tf,status:"No saved scan for "+tf+" yet"});}
 }
 
-// Model Lab opportunity scanner: manual, quota-conscious scan of a liquid NSE watchlist.
+// Opportunity ranking follows the timeframe currently selected above the chart.
+// Each timeframe has its own saved snapshot; changing timeframe automatically starts a fresh scan.
 function scannerEma(values,n){if(!values.length)return 0;const k=2/(n+1);let v=values[0];for(let i=1;i<values.length;i++)v=values[i]*k+v*(1-k);return v;}
 function scannerRsi(values,n=14){if(values.length<=n)return 50;let up=0,down=0;for(let i=values.length-n;i<values.length;i++){const d=values[i]-values[i-1];if(d>0)up+=d;else down-=d;}return down===0?100:100-100/(1+up/down);}
-function scannerEvaluate(symbol,data){
+function scannerEvaluate(symbol,data,scanTf){
  const bars=(data.candles||[]).filter(x=>Number.isFinite(x.close)&&Number.isFinite(x.volume)).slice(-100);
- if(bars.length<25)throw new Error("Insufficient candles");
+ if(bars.length<25)throw new Error("Insufficient candles ("+bars.length+"; need at least 25)");
  const closes=bars.map(x=>x.close),last=bars.at(-1),e20=scannerEma(closes,20),e50=scannerEma(closes,50),rsiValue=scannerRsi(closes);
  const vols=bars.slice(-21,-1).map(x=>x.volume).filter(Number.isFinite),avg=vols.length?vols.reduce((a,b)=>a+b,0)/vols.length:0,rv=avg>0?last.volume/avg:0;
  const bullish=last.close>e20&&e20>e50,bearish=last.close<e20&&e20<e50;
@@ -71,33 +74,38 @@ function scannerEvaluate(symbol,data){
  const participation=rv>=2?(last.close>=last.open?92:8):rv>=1.3?(last.close>=last.open?75:25):50;
  const overall=Math.round(trend*.45+momentum*.30+participation*.25);
  const direction=overall>=68&&bullish&&rsiValue>=50?"BUY":overall<=32&&bearish&&rsiValue<=50?"SELL":"WATCH";
- const why=[bullish?"EMA20 above EMA50":bearish?"EMA20 below EMA50":"moving averages mixed", "RSI "+rsiValue.toFixed(0), "relative volume "+rv.toFixed(2)+"×"];
- return {symbol,price:last.close,signal:direction,score:overall,rv,why:why.join(" · "),bars:bars.length};
+ const why=[bullish?"EMA20 above EMA50":bearish?"EMA20 below EMA50":"moving averages mixed","RSI "+rsiValue.toFixed(0),"relative volume "+rv.toFixed(2)+"×"];
+ return {symbol,price:last.close,signal:direction,score:overall,rv,why:why.join(" · "),bars:bars.length,timeframe:scanTf};
 }
 async function scanModelOpportunities(){
- const btn=$("scanOpportunitiesBtn"),status=$("scannerStatus"),count=$("scannerCount"),rows=$("opportunityRows");
- if(!window.NiftyScopePrivate){status.textContent="Market data module unavailable.";return;}
- btn.disabled=true;btn.textContent="Scanning…";rows.innerHTML='<tr><td colspan="6">Fetching market data for the liquid watchlist…</td></tr>';
+ const scanTf=state.tf,runId=++scannerRunSequence,btn=$("scanOpportunitiesBtn"),status=$("scannerStatus"),rows=$("opportunityRows");
+ if(!window.NiftyScopePrivate){if(status)status.textContent="Market data module unavailable.";return;}
+ if(btn){btn.disabled=true;btn.textContent="Scanning "+scanTf+"…";}
+ if(rows)rows.innerHTML='<tr><td colspan="6">Fetching '+scanTf+' candles for the liquid watchlist…</td></tr>';
+ if(status)status.textContent="Scanning "+scanTf+" timeframe · 0/"+SCANNER_SYMBOLS.length;
  const results=[],failures=[];let done=0;
- const worker=async(symbol)=>{try{const data=await window.NiftyScopePrivate.getMarket(symbol,"15m");results.push(scannerEvaluate(symbol,data));}catch(e){failures.push(symbol+": "+e.message);}finally{done++;status.textContent="Scanning liquid watchlist · "+done+"/"+SCANNER_SYMBOLS.length;}};
+ const worker=async(symbol)=>{try{const data=await window.NiftyScopePrivate.getMarket(symbol,scanTf);results.push(scannerEvaluate(symbol,data,scanTf));}catch(e){failures.push(symbol+": "+e.message);}finally{done++;if(runId===scannerRunSequence&&state.tf===scanTf&&status)status.textContent="Scanning "+scanTf+" timeframe · "+done+"/"+SCANNER_SYMBOLS.length;}};
  try{
   for(let i=0;i<SCANNER_SYMBOLS.length;i+=3)await Promise.all(SCANNER_SYMBOLS.slice(i,i+3).map(worker));
   results.sort((a,b)=>b.score-a.score);
-
   if(results.length){
-   const snapshot={savedAt:new Date().toISOString(),results:results,unavailable:failures.length};
-   try{localStorage.setItem(SCANNER_CACHE_KEY,JSON.stringify(snapshot));}catch{}
-   renderOpportunityResults(results,{savedAt:snapshot.savedAt,unavailable:failures.length,status:failures.length?"Latest scan saved · partial coverage":"Latest scan saved · all watchlist stocks scored"});
+   const snapshot={savedAt:new Date().toISOString(),timeframe:scanTf,results:results,unavailable:failures.length};
+   try{localStorage.setItem(scannerCacheKey(scanTf),JSON.stringify(snapshot));}catch{}
+   if(runId===scannerRunSequence&&state.tf===scanTf)renderOpportunityResults(results,{timeframe:scanTf,savedAt:snapshot.savedAt,unavailable:failures.length,status:failures.length?"Latest "+scanTf+" scan saved · partial coverage":"Latest "+scanTf+" scan saved · all watchlist stocks scored"});
   }else{
-   const saved=(()=>{try{return JSON.parse(localStorage.getItem(SCANNER_CACHE_KEY)||"null")}catch{return null}})();
-   if(saved?.results?.length)renderOpportunityResults(saved.results,{savedAt:saved.savedAt,status:"Fresh scan unavailable. Showing last saved scan · "+new Date(saved.savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST"});
-   else renderOpportunityResults([],{status:"No scan snapshot yet. Open Model Lab during NSE market hours and scan once."});
-   if(failures.length)status.textContent="Latest scan unavailable: "+failures.slice(0,2).join(" | ");
+   const saved=(()=>{try{return JSON.parse(localStorage.getItem(scannerCacheKey(scanTf))||"null")}catch{return null}})();
+   if(runId===scannerRunSequence&&state.tf===scanTf){
+    if(saved&&saved.results&&saved.results.length)renderOpportunityResults(saved.results,{timeframe:scanTf,savedAt:saved.savedAt,status:"Fresh "+scanTf+" scan unavailable · showing last saved snapshot"});
+    else renderOpportunityResults([],{timeframe:scanTf,status:"No "+scanTf+" scan available · "+failures.slice(0,2).join(" | ")});
+    if(failures.length&&status)status.textContent="Latest "+scanTf+" scan unavailable: "+failures.slice(0,2).join(" | ");
+   }
   }
- }finally{btn.disabled=false;btn.textContent="↻ Scan stocks";}
+ }finally{
+  if(runId===scannerRunSequence&&btn){btn.disabled=false;btn.textContent="↻ Scan "+scanTf;}
+ }
 }
 const scanButton=$("scanOpportunitiesBtn");
-restoreOpportunitySnapshot();
+restoreOpportunitySnapshot(state.tf);
 if(scanButton)scanButton.addEventListener("click",scanModelOpportunities);
 const opportunityRows=$("opportunityRows");
 if(opportunityRows)opportunityRows.addEventListener("click",e=>{const b=e.target.closest("[data-symbol]");if(b)choose(b.dataset.symbol);});

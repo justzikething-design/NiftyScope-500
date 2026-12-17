@@ -126,35 +126,49 @@
       "&to_date=" + encodeURIComponent(to) + "&from_date=" + encodeURIComponent(from);
     const cachedMarket=readMarketCache(normalized,timeframe);
     let quote,candles;
+    let dataQuality="LIVE";
+    const mapCandles=rows=>(rows||[]).map(c=>({
+      time:c[0],timestamp:Date.parse(c[0]),open:Number(c[1]),high:Number(c[2]),low:Number(c[3]),close:Number(c[4]),volume:c[5]==null?null:Number(c[5])
+    })).filter(c=>Number.isFinite(c.timestamp)&&[c.open,c.high,c.low,c.close].every(Number.isFinite))
+      .sort((a,b)=>a.timestamp-b.timestamp);
     if(cachedMarket?.candles?.length && ["minutes","hours","days"].includes(unit)) {
-      // One-minute execution: refresh only the current session's candles and quote.
-      // Retain prior completed sessions locally instead of downloading the full history every minute.
-      const [live,latestQuote]=await Promise.all([requestJson(url+"&intraday=true"),getQuoteByKey(instrument.instrument_key)]);
-      quote=latestQuote;
+      // Refresh from Upstox, but keep the last verified local data if either endpoint is rate-limited.
+      const [liveResult,quoteResult]=await Promise.allSettled([
+        requestJson(url+"&intraday=true"),getQuoteByKey(instrument.instrument_key)
+      ]);
+      const live=liveResult.status==="fulfilled"?liveResult.value:null;
+      const latestQuote=quoteResult.status==="fulfilled"?quoteResult.value:null;
       const prior=cachedMarket.candles.filter(c=>istDate(new Date(c.timestamp))!==to);
       const currentCached=cachedMarket.candles.filter(c=>istDate(new Date(c.timestamp))===to);
-      const fresh=(live?.data?.candles||[]).map(c=>({
-        time:c[0],timestamp:Date.parse(c[0]),open:Number(c[1]),high:Number(c[2]),low:Number(c[3]),close:Number(c[4]),volume:c[5]==null?null:Number(c[5])
-      })).filter(c=>Number.isFinite(c.timestamp)&&[c.open,c.high,c.low,c.close].every(Number.isFinite));
+      const fresh=mapCandles(live?.data?.candles);
       candles=[...prior,...(fresh.length?fresh:currentCached)].sort((a,b)=>a.timestamp-b.timestamp);
+      quote=latestQuote||cachedMarket.quote||null;
+      if(!live||!latestQuote||!fresh.length){dataQuality="CACHED FALLBACK";} 
     } else if(cachedMarket?.candles?.length) {
-      quote=await getQuoteByKey(instrument.instrument_key);
+      const quoteResult=await Promise.allSettled([getQuoteByKey(instrument.instrument_key)]);
+      quote=quoteResult[0].status==="fulfilled"?quoteResult[0].value:cachedMarket.quote||null;
       candles=cachedMarket.candles;
+      if(quoteResult[0].status!=="fulfilled")dataQuality="CACHED FALLBACK";
     } else {
-      const [history,latestQuote]=await Promise.all([requestJson(url),getQuoteByKey(instrument.instrument_key)]);
-      quote=latestQuote;
-      const source=history?.data?.candles||[];
-      candles=source.map(c=>({
-        time:c[0],timestamp:Date.parse(c[0]),open:Number(c[1]),high:Number(c[2]),low:Number(c[3]),close:Number(c[4]),volume:c[5]==null?null:Number(c[5])
-      })).filter(c=>Number.isFinite(c.timestamp)&&[c.open,c.high,c.low,c.close].every(Number.isFinite))
-        .sort((a,b)=>a.timestamp-b.timestamp);
+      const [historyResult,quoteResult]=await Promise.allSettled([
+        requestJson(url),getQuoteByKey(instrument.instrument_key)
+      ]);
+      if(historyResult.status!=="fulfilled")throw historyResult.reason;
+      candles=mapCandles(historyResult.value?.data?.candles);
+      quote=quoteResult.status==="fulfilled"?quoteResult.value:null;
+      if(!quote&&candles.length){
+        const last=candles.at(-1);
+        quote={lastPrice:last.close,previousClose:null,open:last.open,high:last.high,low:last.low,volume:last.volume,timestamp:last.time,fetchedAt:nowIso()};
+        dataQuality="CANDLE-ONLY FALLBACK";
+      }
     }
     const istParts = new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(now);
     const ist = Object.fromEntries(istParts.map(x=>[x.type,x.value]));
     const minuteOfDay = Number(ist.hour)*60+Number(ist.minute);
     const sessionClosed = !["Mon","Tue","Wed","Thu","Fri"].includes(ist.weekday) || minuteOfDay >= 930 || minuteOfDay < 555;
     const completed = candles.filter(c => c.timestamp + duration <= now.getTime() || (timeframe === "1D" && sessionClosed && istDate(new Date(c.timestamp)) === to)).slice(-500);
-    if (completed.length < 30) throw new Error("Upstox returned only " + completed.length + " completed candles. More history is required for reliable indicator calculations.");
+    if (completed.length < 2) throw new Error("Upstox returned fewer than two completed candles. Try refreshing after more market data is available.");
+    if (completed.length < 50 && dataQuality === "LIVE") dataQuality="LIVE · INDICATORS WARMING UP";
     for (let i=1;i<completed.length;i++) {
       if (completed[i].timestamp <= completed[i-1].timestamp) throw new Error("Duplicate or unordered candle timestamps detected.");
       if (completed[i].high < Math.max(completed[i].open,completed[i].close) ||
@@ -163,11 +177,11 @@
     }
     connected = true;
     const result={
-      status:"ok", source:"Upstox", exchange:"NSE", symbol:instrument.trading_symbol,
+      status:"ok", source:dataQuality==="LIVE"?"Upstox":dataQuality, exchange:"NSE", symbol:instrument.trading_symbol,
       instrumentKey:instrument.instrument_key, timeframe, fetchedAt:nowIso(),
       quote, lastPrice:quote.lastPrice, quoteTimestamp:quote.timestamp,
       candles:completed, candleMode:"completed_only",
-      latestCandleTime:completed.at(-1)?.time || null,marketSession:"open",cached:false
+      latestCandleTime:completed.at(-1)?.time || null,marketSession:"open",cached:dataQuality.includes("CACHED"),dataQuality
     };
     writeMarketCache(normalized,timeframe,result);
     return result;

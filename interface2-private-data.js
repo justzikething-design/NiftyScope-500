@@ -32,7 +32,11 @@
     return new Intl.DateTimeFormat("en-CA", { timeZone:"Asia/Kolkata", year:"numeric", month:"2-digit", day:"2-digit" }).format(date);
   }
   async function requestJson(url) {
-    const response = await fetch(url, { headers:{ Accept:"application/json" }, cache:"no-store" });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 18000);
+    let response;
+    try { response = await fetch(url, { headers:{ Accept:"application/json" }, cache:"no-store", signal:controller.signal }); }
+    finally { clearTimeout(timeout); }
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
       const message = body.error || body.message || ("Upstox API returned HTTP " + response.status);
@@ -113,11 +117,8 @@
     const normalized=String(symbol||"").trim().toUpperCase();
     const tf = TIMEFRAMES[timeframe];
     if (!tf) throw new Error("Unsupported timeframe: " + timeframe);
-    if(!marketSession()){
-      const cached=readMarketCache(normalized,timeframe);
-      if(cached) return {...cached,marketSession:"closed",cached:true,cacheMessage:"Market closed. Displaying the latest data previously saved on this device; no Upstox API request was made."};
-      throw new Error("Market is closed. No Upstox request was made. Open this interface during NSE market hours once to save candles for offline review.");
-    }
+    // Historical candles remain available after NSE hours. Do not block the first load merely because the market is closed.
+    const sessionOpen=marketSession();
     const instrument = await getInstrument(normalized);
     const [unit, interval, days, duration] = tf;
     const now = new Date(), to = istDate(now), from = istDate(new Date(now.getTime() - days * 86_400_000));
@@ -169,6 +170,8 @@
     if(!quote&&candles.length){const last=candles.at(-1);quote={lastPrice:last.close,previousClose:null,open:last.open,high:last.high,low:last.low,volume:last.volume,timestamp:last.time,fetchedAt:nowIso()};dataQuality="CANDLE-ONLY FALLBACK";}
     const completed = candles.filter(c => c.timestamp + duration <= now.getTime() || (timeframe === "1D" && sessionClosed && istDate(new Date(c.timestamp)) === to)).slice(-500);
     if (completed.length < 2) throw new Error("Upstox returned fewer than two completed candles. Try refreshing after more market data is available.");
+    if (!sessionOpen && dataQuality === "LIVE") dataQuality="LATEST MARKET DATA";
+    else if (!sessionOpen && dataQuality === "LIVE · INDICATORS WARMING UP") dataQuality="LATEST MARKET DATA · INDICATORS WARMING UP";
     if (completed.length < 50 && dataQuality === "LIVE") dataQuality="LIVE · INDICATORS WARMING UP";
     for (let i=1;i<completed.length;i++) {
       if (completed[i].timestamp <= completed[i-1].timestamp) throw new Error("Duplicate or unordered candle timestamps detected.");
@@ -182,7 +185,7 @@
       instrumentKey:instrument.instrument_key, timeframe, fetchedAt:nowIso(),
       quote, lastPrice:quote.lastPrice, quoteTimestamp:quote.timestamp,
       candles:completed, candleMode:"completed_only",
-      latestCandleTime:completed.at(-1)?.time || null,marketSession:"open",cached:dataQuality.includes("CACHED"),dataQuality
+      latestCandleTime:completed.at(-1)?.time || null,marketSession:sessionOpen?"open":"closed",cached:dataQuality.includes("CACHED"),dataQuality
     };
     writeMarketCache(normalized,timeframe,result);
     return result;
@@ -191,7 +194,7 @@
     const normalized=String(symbol||"").trim().toUpperCase();
     const tf=TIMEFRAMES[timeframe];
     if(!tf) throw new Error("Unsupported timeframe: "+timeframe);
-    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(date||"")) || Number.isNaN(Date.parse(date+"T00:00:00Z"))) throw new Error("Choose a valid trading date.");
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date||"")) || Number.isNaN(Date.parse(date+"T00:00:00Z"))) throw new Error("Choose a valid trading date.");
     const instrument=await getInstrument(normalized);
     const [unit,interval,days,duration]=tf;
     const from=istDate(new Date(Date.parse(date+"T00:00:00+05:30")-days*86_400_000));

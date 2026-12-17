@@ -101,3 +101,17 @@ td,th{border-color:#e5eaf1!important}th{color:#64748b!important}td{color:#26364d
  .sticky-market-controls .stock-picker{width:98px;flex-basis:98px}
  .sticky-market-controls .time-controls{width:142px;flex-basis:142px}
 }
+
+
+/* Model Lab opportunity scanner */
+.opportunity-scanner{margin:18px 0}
+.scanner-summary{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 0;color:var(--muted);font-size:12px}
+.opportunity-table{width:100%;border-collapse:collapse;min-width:720px}
+.opportunity-table th,.opportunity-table td{padding:12px 10px;border-bottom:1px solid var(--line);text-align:left;font-size:12px}
+.opportunity-table th{color:var(--muted);font-size:10px;letter-spacing:.08em}
+.opportunity-table td:first-child{font-weight:700}
+.opportunity-table .scanner-buy{color:var(--green);font-weight:700}
+.opportunity-table .scanner-sell{color:var(--red);font-weight:700}
+.opportunity-table .scanner-watch{color:var(--amber);font-weight:700}
+.opportunity-table .scanner-score{font-weight:800;font-variant-numeric:tabular-nums}
+@media(max-width:700px){.opportunity-scanner .panel-heading{align-items:flex-start;flex-direction:column}.opportunity-scanner .panel-heading>button{width:100%}}

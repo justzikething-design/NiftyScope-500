@@ -166,6 +166,7 @@
     const ist = Object.fromEntries(istParts.map(x=>[x.type,x.value]));
     const minuteOfDay = Number(ist.hour)*60+Number(ist.minute);
     const sessionClosed = !["Mon","Tue","Wed","Thu","Fri"].includes(ist.weekday) || minuteOfDay >= 930 || minuteOfDay < 555;
+    if(!quote&&candles.length){const last=candles.at(-1);quote={lastPrice:last.close,previousClose:null,open:last.open,high:last.high,low:last.low,volume:last.volume,timestamp:last.time,fetchedAt:nowIso()};dataQuality="CANDLE-ONLY FALLBACK";}
     const completed = candles.filter(c => c.timestamp + duration <= now.getTime() || (timeframe === "1D" && sessionClosed && istDate(new Date(c.timestamp)) === to)).slice(-500);
     if (completed.length < 2) throw new Error("Upstox returned fewer than two completed candles. Try refreshing after more market data is available.");
     if (completed.length < 50 && dataQuality === "LIVE") dataQuality="LIVE · INDICATORS WARMING UP";

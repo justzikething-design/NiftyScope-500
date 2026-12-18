@@ -29,25 +29,42 @@ function score(x){let groups={trend:0,momentum:0,participation:0,structure:0};le
 function clamp(n){return Math.max(0,Math.min(100,Math.round(n)))}
 function updateTradePlan(x,s){
  const el=$("tradePlan");if(!el)return;
- if(!x||!s){el.innerHTML='<div class="trade-plan-empty"><b>AWAITING CANDLES</b><span>Levels require sufficient completed candles and a directional setup.</span></div>';return;}
- const close=x.last.close,atrValue=x.a,bars=x.b;
- const bullish=close>x.e20.at(-1)&&x.e20.at(-1)>x.e50.at(-1)&&s.overall>=60;
- const bearish=close<x.e20.at(-1)&&x.e20.at(-1)<x.e50.at(-1)&&s.overall<=40;
- if(!Number.isFinite(atrValue)||atrValue<=0||bars.length<30||(!bullish&&!bearish)){
-  el.innerHTML='<div class="trade-plan-empty"><b>NO VALID TRADE PLAN</b><span>Need at least 30 candles, valid ATR and aligned EMA20/EMA50 with a supporting score. No forced levels are shown.</span></div>';return;
+ const empty=(title,reason)=>{el.innerHTML='<div class="trade-plan-empty"><b>'+title+'</b><span>'+reason+'</span></div>';};
+ if(!x||!s){empty("AWAITING CANDLES","Trade levels require completed candles and a directional setup.");return;}
+ const bars=x.b,entry=Number(x.last.close),atrValue=Number(x.a),e20=Number(x.e20.at(-1)),e50=Number(x.e50.at(-1));
+ const bullish=entry>e20&&e20>e50&&s.overall>=60,bearish=entry<e20&&e20<e50&&s.overall<=40;
+ if(!Array.isArray(bars)||bars.length<55||!Number.isFinite(entry)||!Number.isFinite(atrValue)||atrValue<=0||(!bullish&&!bearish)){
+  empty("NO VALID TRADE PLAN","Requires at least 55 candles, valid ATR and a directional BUY or SELL setup. No forced levels are displayed.");return;
  }
- const recent=bars.slice(-21,-1),buffer=Math.max(atrValue*.12,close*.0005);
- const swingLow=Math.min(...recent.map(z=>z.low)),swingHigh=Math.max(...recent.map(z=>z.high));
- const side=bullish?"BUY":"SELL";
+ const side=bullish?"BUY":"SELL",recent=bars.slice(-21,-1),context=bars.slice(-51,-1);
+ const swingLow=Math.min(...recent.map(z=>Number(z.low))),swingHigh=Math.max(...recent.map(z=>Number(z.high)));
+ const buffer=Math.max(atrValue*.2,entry*.0005);
  const structuralStop=bullish?swingLow-buffer:swingHigh+buffer;
- const volatilityStop=bullish?close-1.25*atrValue:close+1.25*atrValue;
- const stop=bullish?Math.min(structuralStop,volatilityStop):Math.max(structuralStop,volatilityStop);
- const risk=Math.abs(close-stop),riskPct=risk/close*100;
- if(!Number.isFinite(risk)||risk<=0||riskPct>8){el.innerHTML='<div class="trade-plan-empty"><b>RISK TOO WIDE</b><span>Structural invalidation is more than 8% from entry. Wait for a better entry or reassess the timeframe.</span></div>';return;}
- const target=r=>bullish?close+r*risk:close-r*risk;
+ const minVolatilityStop=bullish?entry-1.2*atrValue:entry+1.2*atrValue;
+ const stop=bullish?Math.min(structuralStop,minVolatilityStop):Math.max(structuralStop,minVolatilityStop);
+ const risk=Math.abs(entry-stop),riskAtr=risk/atrValue,riskPct=risk/entry*100;
+ if(!Number.isFinite(risk)||risk<=0||riskAtr>3){
+  empty("STOP DISTANCE TOO WIDE","The structural stop is more than 3 ATR away. The setup has poor risk efficiency; wait for a better entry rather than forcing a tighter stop.");return;
+ }
+ const obstacle=bullish?Math.max(...context.map(z=>Number(z.high))):Math.min(...context.map(z=>Number(z.low)));
+ const obstacleDistance=bullish?obstacle-entry:entry-obstacle;
+ const obstacleR=obstacleDistance/risk;
+ if(!Number.isFinite(obstacleDistance)||obstacleDistance<=0||obstacleR<1.5){
+  empty("INSUFFICIENT TARGET ROOM","The nearest opposing 50-candle swing level leaves less than 1.5R of room. Avoid entering directly into nearby resistance or support.");return;
+ }
+ const targets=[1.5,2,3].filter(r=>r<obstacleR-.2).map(r=>({r,price:bullish?entry+r*risk:entry-r*risk}));
+ if(!targets.length){empty("NO CLEAN PROFIT TARGET","The next opposing structure is too close to support a target with a safety buffer.");return;}
  const money=v=>"₹"+Number(v).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
- const structureText=bullish?"below the recent 20-candle swing low":"above the recent 20-candle swing high";
- el.innerHTML='<div class="trade-plan-head"><span class="trade-plan-side '+(bullish?"buy":"sell")+'">'+side+' BIAS</span><small>Illustrative · '+state.tf+'</small></div><div class="trade-plan-grid"><div><span>ENTRY REFERENCE</span><b>'+money(close)+'</b></div><div><span>STRUCTURAL STOP</span><b class="plan-stop">'+money(stop)+'</b></div><div><span>RISK / SHARE</span><b>'+money(risk)+'</b><small>'+riskPct.toFixed(2)+'% of entry</small></div><div><span>ATR(14)</span><b>'+money(atrValue)+'</b></div></div><div class="trade-targets"><div><span>TARGET 1 · 1.5R</span><b>'+money(target(1.5))+'</b></div><div><span>TARGET 2 · 2R</span><b>'+money(target(2))+'</b></div><div><span>TARGET 3 · 3R</span><b>'+money(target(3))+'</b></div></div><p class="trade-plan-note">Stop is beyond '+structureText+' with a volatility buffer, and is never tighter than 1.25× ATR. Targets are risk multiples, not forecasts; check nearby support/resistance, gaps, charges and slippage.</p>';
+ const stopDistance=(risk/entry*100).toFixed(2)+"%";
+ const obstacleName=bullish?"50-candle swing resistance":"50-candle swing support";
+ const targetHtml=targets.map(t=>'<div><span>TARGET · '+t.r+'R</span><b>'+money(t.price)+'</b></div>').join("");
+ el.innerHTML='<div class="trade-plan-head"><span class="trade-plan-side '+(bullish?"buy":"sell")+'">'+side+' BIAS</span><small>Structure + ATR · '+state.tf+'</small></div>'+
+ '<div class="trade-plan-grid"><div><span>ENTRY REFERENCE</span><b>'+money(entry)+'</b><small>Latest completed candle close</small></div>'+
+ '<div><span>STRUCTURAL STOP</span><b class="plan-stop">'+money(stop)+'</b><small>Beyond 20-candle swing + buffer</small></div>'+
+ '<div><span>RISK / SHARE</span><b>'+money(risk)+'</b><small>'+stopDistance+' · '+riskAtr.toFixed(2)+' ATR</small></div>'+
+ '<div><span>ATR (14)</span><b>'+money(atrValue)+'</b><small>Volatility unit</small></div></div>'+
+ '<div class="trade-targets">'+targetHtml+'</div>'+
+ '<p class="trade-plan-note">Stop method: farther of the 20-candle swing invalidation plus 0.2 ATR buffer, or a 1.2 ATR minimum distance. Setups needing over 3 ATR risk are rejected. Target room is checked against '+obstacleName+' at '+money(obstacle)+' ('+obstacleR.toFixed(2)+'R away); targets beyond that barrier are not shown. Levels are indicative, not executable orders; allow for gaps, slippage and charges.</p>';
 }
 function signal(s){return s>=75?"STRONG BUY":s>=60?"BUY BIAS":s>=43?"NEUTRAL":s>=25?"SELL BIAS":"STRONG SELL"}
 function fmt(n){return n==null?"—":Number(n).toFixed(2)}
@@ -56,16 +73,21 @@ const ALIGNMENT_TFS=["15m","1h","4h","1D","1W"];
 let alignmentRequest=0;
 const alignmentCache=new Map(),alignmentInflight=new Map();
 function independentTrend(bars){
- if(!Array.isArray(bars)||bars.length<55)return {trend:"INSUFFICIENT",score:null};
- const c=bars.map(x=>Number(x.close)),last=c.at(-1),e20=emaSeries(c,20).at(-1),e50=emaSeries(c,50).at(-1),vol=atr(bars,14)||Math.max(last*.002,.01);
+ if(!Array.isArray(bars)||bars.length<55)return {signal:"INSUFFICIENT",score:null};
+ const c=bars.map(x=>Number(x.close)),last=c.at(-1),e20=emaSeries(c,20).at(-1),e50=emaSeries(c,50).at(-1),vol=atr(bars,14);
+ if(!Number.isFinite(last)||!Number.isFinite(e20)||!Number.isFinite(e50)||!Number.isFinite(vol)||vol<=0)return {signal:"INSUFFICIENT",score:null};
  const score=Math.max(0,Math.min(100,Math.round(50+((last-e20)/vol)*10+((e20-e50)/vol)*15)));
- const trend=last>e20&&e20>e50?"UPTREND":last<e20&&e20<e50?"DOWNTREND":"SIDEWAYS";
- return {trend,score};
+ const signal=score>=60&&last>e20&&e20>e50?"BUY":score<=40&&last<e20&&e20<e50?"SELL":"MIXED";
+ return {signal,score};
 }
 function paintAlignment(values){
  const box=$("alignment");if(!box)return;
- box.innerHTML=ALIGNMENT_TFS.map(tf=>{const v=values.get(tf),trend=v?.trend||"LOADING",score=v?.score==null?"—":v.score+"/100",cls=trend==="UPTREND"?"align-buy":trend==="DOWNTREND"?"align-sell":"";return '<div class="align-cell"><span>'+tf.toUpperCase()+'</span><b class="'+cls+'">'+trend+'</b><small class="align-score">Score '+score+'</small></div>';}).join("");
- const note=box.parentElement?.querySelector(".method-note");if(note)note.textContent="Each score is calculated from that timeframe's own candles using EMA20, EMA50 and ATR. It is a technical-strength score, not a probability. Changing the chart timeframe does not recalculate these readings.";
+ box.innerHTML=ALIGNMENT_TFS.map(tf=>{
+  const v=values.get(tf),signal=v?.signal||"INSUFFICIENT",score=v?.score==null?"—":v.score+"/100",cls=signal==="BUY"?"align-buy":signal==="SELL"?"align-sell":"";
+  return '<div class="align-cell"><span>'+tf.toUpperCase()+'</span><b class="'+cls+'">'+signal+'</b><small class="align-score">Score '+score+'</small></div>';
+ }).join("");
+ const note=box.parentElement?.querySelector(".method-note");
+ if(note)note.textContent="BUY/SELL requires price and EMA20/EMA50 alignment plus a score threshold. MIXED means no clear agreement. INSUFFICIENT means fewer than 55 valid candles. Each timeframe is calculated independently; changing the chart timeframe does not alter these readings.";
 }
 async function renderIndependentTrendAlignment(){
  const box=$("alignment");if(!box)return;
@@ -208,11 +230,11 @@ if(opportunityRows)opportunityRows.addEventListener("click",e=>{const b=e.target
  "Participation":"Relative volume used to assess whether trading activity supports the move.",
  "Structure":"Price position relative to recent swing highs and lows.",
  "Stop-loss":"Illustrative invalidation level beyond recent swing structure with an ATR buffer. Actual fills can differ.",
- "TARGET 1 · 1.5R":"Illustrative target at 1.5 times the entry-to-stop risk.",
- "TARGET 2 · 2R":"Illustrative target at 2 times the entry-to-stop risk.",
- "TARGET 3 · 3R":"Illustrative target at 3 times the entry-to-stop risk."
+ "TARGET · 1.5R":"Illustrative target at 1.5 times the entry-to-stop risk, shown only if there is enough room before the next opposing swing level.",
+ "TARGET · 2R":"Illustrative target at 2 times the entry-to-stop risk, shown only if there is enough room before the next opposing swing level.",
+ "TARGET · 3R":"Illustrative target at 3 times the entry-to-stop risk, shown only if there is enough room before the next opposing swing level."
  };
- Object.assign(help,{"STRUCTURAL STOP":"Stop placed beyond recent swing structure with an ATR buffer. Actual fills can differ.","ENTRY REFERENCE":"Latest selected candle close used as a reference entry, not an executable order price.","RISK / SHARE":"Difference between the entry reference and stop, per share.","ATR(14)":"Average True Range over 14 periods; measures typical movement.","TARGET 1 · 1.5R":"Illustrative target at 1.5 times the entry-to-stop risk.","TARGET 2 · 2R":"Illustrative target at 2 times the entry-to-stop risk.","TARGET 3 · 3R":"Illustrative target at 3 times the entry-to-stop risk.","R2":"Second resistance pivot from recent price range.","R1":"First resistance pivot from recent price range.","PIVOT":"Central pivot reference derived from recent high, low and close.","S1":"First support pivot from recent price range.","S2":"Second support pivot from recent price range.","DAILY MARKET DISCOVERY":"The scanner evaluates the selected 20-stock watchlist only when you press Scan stocks.","REAL-TIME MARKET TAPE":"Live exchange ticks and connection status supplied by Upstox.","HISTORICAL REPLAY":"Historical candle playback. Calculations use only candles up to the selected point.","NIFTYSCOPE COMPOSITE":"Overall technical score built from the displayed model components.","PRICE & TREND CONTEXT":"Latest selected stock price and the chart-timeframe trend context.","CANDLE INSPECTOR":"Details for the currently selected candle.","ENGINE CONTRIBUTIONS":"How each technical component contributes to the composite rating.","INDIAN MARKET CONTEXT":"Additional Indian-market fields; unavailable feeds are clearly labelled.","PRICE STRUCTURE":"Pivot reference levels calculated from recent price data.","TIMEFRAME AGREEMENT":"Independent 15m, 1h, 4h, 1D and 1W trend readings.","CALCULATED INDICATORS":"Technical indicators calculated from the selected chart timeframe."});
+ Object.assign(help,{"STRUCTURAL STOP":"Stop is beyond the 20-candle swing with a 0.2 ATR buffer, or at least 1.2 ATR from entry. Setups requiring over 3 ATR risk are rejected.","ENTRY REFERENCE":"Latest selected candle close used as a reference entry, not an executable order price.","RISK / SHARE":"Difference between the entry reference and stop, per share.","ATR(14)":"Average True Range over 14 periods; measures typical movement.","TARGET 1 · 1.5R":"Illustrative target at 1.5 times the entry-to-stop risk.","TARGET 2 · 2R":"Illustrative target at 2 times the entry-to-stop risk.","TARGET 3 · 3R":"Illustrative target at 3 times the entry-to-stop risk.","R2":"Second resistance pivot from recent price range.","R1":"First resistance pivot from recent price range.","PIVOT":"Central pivot reference derived from recent high, low and close.","S1":"First support pivot from recent price range.","S2":"Second support pivot from recent price range.","DAILY MARKET DISCOVERY":"The scanner evaluates the selected 20-stock watchlist only when you press Scan stocks.","REAL-TIME MARKET TAPE":"Live exchange ticks and connection status supplied by Upstox.","HISTORICAL REPLAY":"Historical candle playback. Calculations use only candles up to the selected point.","NIFTYSCOPE COMPOSITE":"Overall technical score built from the displayed model components.","PRICE & TREND CONTEXT":"Latest selected stock price and the chart-timeframe trend context.","CANDLE INSPECTOR":"Details for the currently selected candle.","ENGINE CONTRIBUTIONS":"How each technical component contributes to the composite rating.","INDIAN MARKET CONTEXT":"Additional Indian-market fields; unavailable feeds are clearly labelled.","PRICE STRUCTURE":"Pivot reference levels calculated from recent price data.","TIMEFRAME AGREEMENT":"Independent 15m, 1h, 4h, 1D and 1W trend readings.","CALCULATED INDICATORS":"Technical indicators calculated from the selected chart timeframe."});
  Object.assign(help,{"STRUCTURAL STOP":"Stop placed beyond recent swing structure with an ATR buffer. Actual fills can differ.","ENTRY REFERENCE":"Latest selected candle close used as a reference entry, not an executable order price.","RISK / SHARE":"Difference between the entry reference and stop, per share.","ATR(14)":"Average True Range over 14 periods; measures typical movement.","TARGET 1 · 1.5R":"Illustrative target at 1.5 times the entry-to-stop risk.","TARGET 2 · 2R":"Illustrative target at 2 times the entry-to-stop risk.","TARGET 3 · 3R":"Illustrative target at 3 times the entry-to-stop risk.","R2":"Second resistance pivot from recent price range.","R1":"First resistance pivot from recent price range.","PIVOT":"Central pivot reference derived from recent high, low and close.","S1":"First support pivot from recent price range.","S2":"Second support pivot from recent price range.","STOCK":"Trading symbol. Select it to open the stock in the main interface.","PRICE":"Latest price returned with the scanner candle data.","SIGNAL":"BUY or SELL directional output from the server-side model.","SCORE":"Weighted technical ranking from 0 to 100, not a win probability.","REL. VOL.":"Latest candle volume relative to the previous 20-candle average.","WHY IT APPEARS":"Reasons and individual factor scores behind the model output.","INDICATOR":"Technical calculation for the selected stock and timeframe.","VALUE":"Latest calculated indicator value.","READING":"Directional interpretation, not a standalone trade instruction.","INTERPRETATION":"Brief explanation of what the indicator reading suggests.","DAILY MARKET DISCOVERY":"The 20-stock scanner runs only when you press Scan stocks.","REAL-TIME MARKET TAPE":"Live exchange ticks and connection status from Upstox.","HISTORICAL REPLAY":"Historical candle playback using only data up to the selected point.","NIFTYSCOPE COMPOSITE":"Overall technical score built from the displayed model components.","PRICE & TREND CONTEXT":"Selected stock price and chart-timeframe context.","CANDLE INSPECTOR":"Details for the selected candle.","ENGINE CONTRIBUTIONS":"How each technical component contributes to the rating.","INDIAN MARKET CONTEXT":"Additional Indian-market fields; unavailable feeds are labelled.","PRICE STRUCTURE":"Pivot reference levels calculated from recent price data.","TIMEFRAME AGREEMENT":"Independent 15m, 1h, 4h, 1D and 1W trend readings.","CALCULATED INDICATORS":"Technical indicators for the selected chart timeframe."});
  const clean=e=>(e.textContent||"").replace(/\\s+/g," ").trim();
  function add(el,desc){

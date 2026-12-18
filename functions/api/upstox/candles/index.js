@@ -36,6 +36,19 @@ export async function onRequestGet({ request, env }) {
     const today=istDate();
     // V3 historical-candle is end-date based; the current session's candles come from the intraday route.
     if(to===today&&["minutes","hours","days"].includes(unit)) {
+      const sessionOpen=nseSessionOpen();
+      const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
+      const values=Object.fromEntries(parts.map(x=>[x.type,x.value]));
+      const minute=Number(values.hour)*60+Number(values.minute);
+      const beforeOpen=["Mon","Tue","Wed","Thu","Fri"].includes(values.weekday)&&minute<555;
+      if(!sessionOpen) {
+        // Before 09:15 IST, today's intraday endpoint is not useful and wastes quota.
+        // After the close, today's completed candles are available from historical-candle.
+        const historicalTo=beforeOpen?previousDate(today):today;
+        const historicalUrl=base+encodeURIComponent(key)+"/"+unit+"/"+interval+"/"+historicalTo+(from&&from<=historicalTo?"/"+from:"");
+        const history=await upstream(historicalUrl,env.UPSTOX_ACCESS_TOKEN);
+        return reply(history.body,history.status);
+      }
       const prior=previousDate(today);
       let historicalCandles=[];
       if(!from||from<=prior) {

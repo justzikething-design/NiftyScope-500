@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><meta name="robots" content="noindex,nofollow">
+<title>NiftyScope 500 · Private access</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:22px;background:radial-gradient(ellipse at top,#1c3450,#0b1220 65%);color:#eaf1fb;font:15px/1.5 system-ui,sans-serif}.card{width:min(100%,410px);padding:34px;border:1px solid #30445d;border-radius:22px;background:#111d2d;box-shadow:0 24px 80px #0007}.eyebrow{font-size:11px;letter-spacing:2px;color:#86b8e9;font-weight:700}h1{margin:10px 0 5px;font-size:27px}p{color:#aab9cc;margin:0 0 25px}label{display:block;margin-bottom:8px;font-size:12px;font-weight:700;color:#c6d3e3;letter-spacing:.8px}input{width:100%;padding:14px 15px;border:1px solid #405570;border-radius:10px;background:#0b1523;color:#fff;font:inherit;outline:none}input:focus{border-color:#79b8f3;box-shadow:0 0 0 3px #79b8f322}button{width:100%;margin-top:15px;padding:14px;border:0;border-radius:10px;background:#75b8f3;color:#071525;font-weight:800;font-size:15px;cursor:pointer}button:disabled{opacity:.65;cursor:wait}.error{min-height:22px;margin-top:12px;color:#ff9c9c;font-size:13px}.foot{margin-top:20px;font-size:11px;color:#75869b}
+</style>
+</head>
+<body>
+<main class="card"><div class="eyebrow">PRIVATE MARKET WORKSPACE</div><h1>NiftyScope 500</h1><p>Enter your dashboard password to continue.</p>
+<form id="loginForm"><label for="password">DASHBOARD PASSWORD</label><input id="password" type="password" autocomplete="current-password" required autofocus><button id="submit" type="submit">Unlock dashboard</button><div class="error" id="error" role="alert"></div></form>
+<div class="foot">Private access · Session expires after 7 days</div></main>
+<script>
+const form=document.getElementById("loginForm"),input=document.getElementById("password"),button=document.getElementById("submit"),error=document.getElementById("error");
+form.addEventListener("submit",async event=>{event.preventDefault();button.disabled=true;button.textContent="Checking…";error.textContent="";
+try{const response=await fetch("/api/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({password:input.value})});const data=await response.json();if(!response.ok)throw new Error(data.error||"Unable to sign in.");const params=new URLSearchParams(location.search);let target=params.get("next")||"/";if(!target.startsWith("/")||target.startsWith("//"))target="/";location.replace(target);}
+catch(e){error.textContent=e.message;input.select();button.disabled=false;button.textContent="Unlock dashboard";}});
+</script>
+</body></html>

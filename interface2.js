@@ -33,38 +33,48 @@ function updateTradePlan(x,s){
  if(!x||!s){empty("AWAITING CANDLES","Trade levels require completed candles and a directional setup.");return;}
  const bars=x.b,entry=Number(x.last.close),atrValue=Number(x.a),e20=Number(x.e20.at(-1)),e50=Number(x.e50.at(-1));
  const bullish=entry>e20&&e20>e50&&s.overall>=60,bearish=entry<e20&&e20<e50&&s.overall<=40;
- if(!Array.isArray(bars)||bars.length<55||!Number.isFinite(entry)||!Number.isFinite(atrValue)||atrValue<=0||(!bullish&&!bearish)){
-  empty("NO VALID TRADE PLAN","Requires at least 55 candles, valid ATR and a directional BUY or SELL setup. No forced levels are displayed.");return;
+ if(!Array.isArray(bars)||bars.length<65||!Number.isFinite(entry)||!Number.isFinite(atrValue)||atrValue<=0||(!bullish&&!bearish)){
+  empty("NO VALID TRADE PLAN","Needs 65 valid candles, usable ATR and a directional BUY or SELL setup. No forced levels are displayed.");return;
  }
- const side=bullish?"BUY":"SELL",recent=bars.slice(-21,-1),context=bars.slice(-51,-1);
- const swingLow=Math.min(...recent.map(z=>Number(z.low))),swingHigh=Math.max(...recent.map(z=>Number(z.high)));
- const buffer=Math.max(atrValue*.2,entry*.0005);
- const structuralStop=bullish?swingLow-buffer:swingHigh+buffer;
- const minVolatilityStop=bullish?entry-1.2*atrValue:entry+1.2*atrValue;
- const stop=bullish?Math.min(structuralStop,minVolatilityStop):Math.max(structuralStop,minVolatilityStop);
+ const side=bullish?"BUY":"SELL",lookback=bars.slice(-83,-3),left=3,right=3,pivots=[];
+ for(let i=left;i<lookback.length-right;i++){
+  const c=lookback[i],prior=lookback.slice(i-left,i),next=lookback.slice(i+1,i+right+1);
+  const low=Number(c.low),high=Number(c.high);
+  if(Number.isFinite(low)&&prior.every(z=>low<=Number(z.low))&&next.every(z=>low<Number(z.low)))pivots.push({type:"LOW",price:low,index:i});
+  if(Number.isFinite(high)&&prior.every(z=>high>=Number(z.high))&&next.every(z=>high>Number(z.high)))pivots.push({type:"HIGH",price:high,index:i});
+ }
+ const supports=pivots.filter(p=>p.type==="LOW"&&p.price<entry).sort((a,b)=>b.price-a.price);
+ const resistances=pivots.filter(p=>p.type==="HIGH"&&p.price>entry).sort((a,b)=>a.price-b.price);
+ const structural=supports[0]||null,resistance=resistances[0]||null;
+ const pivot= bullish?structural:resistance;
+ if(!pivot){empty("NO CONFIRMED SWING LEVEL","No confirmed 3-left / 3-right swing level exists on the protective side. Wait for more price structure; do not manufacture a stop.");return;}
+ const buffer=Math.max(atrValue*.25,entry*.0005);
+ const minimumRisk=atrValue*.8;
+ const stop=bullish?Math.min(pivot.price-buffer,entry-minimumRisk):Math.max(pivot.price+buffer,entry+minimumRisk);
  const risk=Math.abs(entry-stop),riskAtr=risk/atrValue,riskPct=risk/entry*100;
  if(!Number.isFinite(risk)||risk<=0||riskAtr>3){
-  empty("STOP DISTANCE TOO WIDE","The structural stop is more than 3 ATR away. The setup has poor risk efficiency; wait for a better entry rather than forcing a tighter stop.");return;
+  empty("STOP DISTANCE NOT EFFICIENT","The confirmed swing stop requires "+riskAtr.toFixed(2)+" ATR of risk. The model allows at most 3 ATR; wait for a better entry instead of tightening the structural stop.");return;
  }
- const obstacle=bullish?Math.max(...context.map(z=>Number(z.high))):Math.min(...context.map(z=>Number(z.low)));
- const obstacleDistance=bullish?obstacle-entry:entry-obstacle;
- const obstacleR=obstacleDistance/risk;
- if(!Number.isFinite(obstacleDistance)||obstacleDistance<=0||obstacleR<1.5){
-  empty("INSUFFICIENT TARGET ROOM","The nearest opposing 50-candle swing level leaves less than 1.5R of room. Avoid entering directly into nearby resistance or support.");return;
+ const obstacle=bullish?resistance:supports[0];
+ const room=obstacle?(bullish?obstacle.price-entry:entry-obstacle.price):Infinity;
+ const roomR=room/risk;
+ const clearance=atrValue*.2;
+ if(obstacle&&(!Number.isFinite(room)||room<=0||room-clearance<risk*1.5)){
+  empty("INSUFFICIENT TARGET ROOM","The nearest confirmed opposing swing leaves less than 1.5R after a 0.2 ATR clearance. Avoid entering into nearby support or resistance.");return;
  }
- const targets=[1.5,2,3].filter(r=>r<obstacleR-.2).map(r=>({r,price:bullish?entry+r*risk:entry-r*risk}));
- if(!targets.length){empty("NO CLEAN PROFIT TARGET","The next opposing structure is too close to support a target with a safety buffer.");return;}
+ const maxTargetR=Number.isFinite(roomR)?Math.max(0,roomR-clearance/risk):3;
+ const targetRs=[1,1.5,2,3].filter(r=>r<=maxTargetR+1e-9);
+ if(!targetRs.length){empty("NO CLEAN PROFIT TARGET","No target remains before the next confirmed opposing swing after the clearance buffer.");return;}
  const money=v=>"₹"+Number(v).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
- const stopDistance=(risk/entry*100).toFixed(2)+"%";
- const obstacleName=bullish?"50-candle swing resistance":"50-candle swing support";
- const targetHtml=targets.map(t=>'<div><span>TARGET · '+t.r+'R</span><b>'+money(t.price)+'</b></div>').join("");
- el.innerHTML='<div class="trade-plan-head"><span class="trade-plan-side '+(bullish?"buy":"sell")+'">'+side+' BIAS</span><small>Structure + ATR · '+state.tf+'</small></div>'+
+ const targetHtml=targetRs.map((r,i)=>'<div><span>TP'+(i+1)+' · '+r+'R</span><b>'+money(bullish?entry+r*risk:entry-r*risk)+'</b><small>'+(i===0?"First scale-out":i===targetRs.length-1?"Final target":"Intermediate scale-out")+'</small></div>').join("");
+ const stopPct=(riskPct).toFixed(2)+"%",obstacleText=obstacle?(bullish?"Next resistance":"Next support")+" "+money(obstacle.price)+" · "+roomR.toFixed(2)+"R":"No confirmed opposing swing within the scan window";
+ el.innerHTML='<div class="trade-plan-head"><span class="trade-plan-side '+(bullish?"buy":"sell")+'">'+side+' BIAS</span><small>Confirmed swing + ATR · '+state.tf+'</small></div>'+
  '<div class="trade-plan-grid"><div><span>ENTRY REFERENCE</span><b>'+money(entry)+'</b><small>Latest completed candle close</small></div>'+
- '<div><span>STRUCTURAL STOP</span><b class="plan-stop">'+money(stop)+'</b><small>Beyond 20-candle swing + buffer</small></div>'+
- '<div><span>RISK / SHARE</span><b>'+money(risk)+'</b><small>'+stopDistance+' · '+riskAtr.toFixed(2)+' ATR</small></div>'+
- '<div><span>ATR (14)</span><b>'+money(atrValue)+'</b><small>Volatility unit</small></div></div>'+
+ '<div><span>STRUCTURAL STOP</span><b class="plan-stop">'+money(stop)+'</b><small>Beyond confirmed '+(bullish?"swing low":"swing high")+' + 0.25 ATR</small></div>'+
+ '<div><span>RISK / SHARE</span><b>'+money(risk)+'</b><small>'+stopPct+' · '+riskAtr.toFixed(2)+' ATR</small></div>'+
+ '<div><span>ATR (14)</span><b>'+money(atrValue)+'</b><small>Current volatility unit</small></div></div>'+
  '<div class="trade-targets">'+targetHtml+'</div>'+
- '<p class="trade-plan-note">Stop method: farther of the 20-candle swing invalidation plus 0.2 ATR buffer, or a 1.2 ATR minimum distance. Setups needing over 3 ATR risk are rejected. Target room is checked against '+obstacleName+' at '+money(obstacle)+' ('+obstacleR.toFixed(2)+'R away); targets beyond that barrier are not shown. Levels are indicative, not executable orders; allow for gaps, slippage and charges.</p>';
+ '<p class="trade-plan-note">Stop method: latest confirmed 3-left / 3-right swing point, plus a 0.25 ATR buffer; minimum stop distance is 0.8 ATR. Plans above 3 ATR risk are rejected, never tightened artificially. Targets use 1R / 1.5R / 2R / 3R and are shown only before the next confirmed opposing swing, leaving 0.2 ATR clearance. '+obstacleText+'. Entry is a reference, not an order; account for gaps, slippage, charges and position sizing.</p>';
 }
 function signal(s){return s>=75?"STRONG BUY":s>=60?"BUY BIAS":s>=43?"NEUTRAL":s>=25?"SELL BIAS":"STRONG SELL"}
 function fmt(n){return n==null?"—":Number(n).toFixed(2)}
@@ -73,21 +83,23 @@ const ALIGNMENT_TFS=["15m","1h","4h","1D","1W"];
 let alignmentRequest=0;
 const alignmentCache=new Map(),alignmentInflight=new Map();
 function independentTrend(bars){
- if(!Array.isArray(bars)||bars.length<55)return {signal:"INSUFFICIENT",score:null};
- const c=bars.map(x=>Number(x.close)),last=c.at(-1),e20=emaSeries(c,20).at(-1),e50=emaSeries(c,50).at(-1),vol=atr(bars,14);
- if(!Number.isFinite(last)||!Number.isFinite(e20)||!Number.isFinite(e50)||!Number.isFinite(vol)||vol<=0)return {signal:"INSUFFICIENT",score:null};
- const score=Math.max(0,Math.min(100,Math.round(50+((last-e20)/vol)*10+((e20-e50)/vol)*15)));
- const signal=score>=60&&last>e20&&e20>e50?"BUY":score<=40&&last<e20&&e20<e50?"SELL":"MIXED";
- return {signal,score};
+ if(!Array.isArray(bars)||bars.length<55)return {signal:"INSUFFICIENT"};
+ const clean=bars.filter(z=>Number.isFinite(Number(z.close))&&Number.isFinite(Number(z.high))&&Number.isFinite(Number(z.low)));
+ if(clean.length<55)return {signal:"INSUFFICIENT"};
+ const c=clean.map(z=>Number(z.close)),last=c.at(-1),e20=emaSeries(c,20),e50=emaSeries(c,50),fast=e20.at(-1),slow=e50.at(-1),prior=e20.at(-6);
+ if(![last,fast,slow,prior].every(Number.isFinite))return {signal:"INSUFFICIENT"};
+ if(last>fast&&fast>slow&&fast>prior)return {signal:"BUY"};
+ if(last<fast&&fast<slow&&fast<prior)return {signal:"SELL"};
+ return {signal:"MIXED"};
 }
 function paintAlignment(values){
  const box=$("alignment");if(!box)return;
  box.innerHTML=ALIGNMENT_TFS.map(tf=>{
-  const v=values.get(tf),signal=v?.signal||"INSUFFICIENT",score=v?.score==null?"—":v.score+"/100",cls=signal==="BUY"?"align-buy":signal==="SELL"?"align-sell":"";
-  return '<div class="align-cell"><span>'+tf.toUpperCase()+'</span><b class="'+cls+'">'+signal+'</b><small class="align-score">Score '+score+'</small></div>';
+  const v=values.get(tf),signal=v?.signal||"INSUFFICIENT",cls=signal==="BUY"?"align-buy":signal==="SELL"?"align-sell":"";
+  return '<div class="align-cell"><span>'+tf.toUpperCase()+'</span><b class="'+cls+'">'+signal+'</b></div>';
  }).join("");
  const note=box.parentElement?.querySelector(".method-note");
- if(note)note.textContent="BUY/SELL requires price and EMA20/EMA50 alignment plus a score threshold. MIXED means no clear agreement. INSUFFICIENT means fewer than 55 valid candles. Each timeframe is calculated independently; changing the chart timeframe does not alter these readings.";
+ if(note)note.textContent="BUY = close above rising EMA20 above EMA50. SELL = close below falling EMA20 below EMA50. MIXED = conditions disagree. INSUFFICIENT = not enough valid candles. Each timeframe is independent of the chart selection.";
 }
 async function renderIndependentTrendAlignment(){
  const box=$("alignment");if(!box)return;
@@ -106,7 +118,7 @@ async function renderIndependentTrendAlignment(){
    let task=alignmentInflight.get(key);
    if(!task){task=window.NiftyScopePrivate.getMarket(symbol,tf).then(data=>{const value=independentTrend(data.candles);alignmentCache.set(key,{value,at:Date.now()});return value;});alignmentInflight.set(key,task);}
    values.set(tf,await task);
-  }catch{values.set(tf,{trend:"UNAVAILABLE",score:null});}
+  }catch{values.set(tf,{signal:"INSUFFICIENT"});}
   finally{alignmentInflight.delete(key);}
  }));
  if(req===alignmentRequest&&symbol===state.symbol)paintAlignment(values);

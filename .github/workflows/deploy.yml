@@ -158,6 +158,7 @@ jobs:
           for candidate in "${DEPLOY_URL:?Cloudflare deployment URL was not captured}" "https://niftyscope-500.pages.dev" "https://main.niftyscope-500.pages.dev"; do
             for attempt in 1 2 3 4 5; do
               code=$(curl -L -sS -o "$TMP" -w "%{http_code}" "$candidate/")
+              if [ "$code" = "200" ] && grep -qi 'Indian Market Technical Intelligence' "$TMP"; then
                 BASE="$candidate"
                 break 2
               fi

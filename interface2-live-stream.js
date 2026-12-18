@@ -1,7 +1,6 @@
 /* Shared Upstox Market Data Feed V3 client. The one-time socket URL is issued server-side; the access token never enters browser code. */
 (()=>{
- let socket=null,activeSymbol="",manual=false,retryTimer=null,retryDelay=1000,pulseTimer=null,sessionTimer=null,latest=null,lastDelivered=null,handlers={onTick:null,onStatus:null},instrumentKey="";
- const encoder=new TextEncoder();
+ let socket=null,activeSymbol="",manual=false,retryTimer=null,retryDelay=1000,pulseTimer=null,sessionTimer=null,firstTickTimer=null,latest=null,lastDelivered=null,handlers={onTick:null,onStatus:null},instrumentKey="";
  function status(s,detail=""){handlers.onStatus?.(s,detail);}
  function fields(bytes){
   const out=[];let i=0;
@@ -44,16 +43,16 @@
    const auth=await r.json();if(auth.code==="MARKET_CLOSED"){status("closed",auth.error||"Market closed");return;}if(!r.ok)throw new Error(auth.error||"Feed authorization failed");
    await new Promise((resolve,reject)=>{
     socket=new WebSocket(auth.url);socket.binaryType="arraybuffer";
-    const timeout=setTimeout(()=>reject(new Error("WebSocket connection timed out")),12000);
-    socket.onopen=()=>{clearTimeout(timeout);retryDelay=1000;socket.send(encoder.encode(JSON.stringify({guid:"niftyscope-"+Date.now(),method:"sub",data:{mode:"ltpc",instrumentKeys:[instrumentKey]}})));status("connected","Live exchange ticks received over WebSocket");resolve();};
-    socket.onmessage=async ev=>{try{const buffer=ev.data instanceof Blob?await ev.data.arrayBuffer():ev.data;for(const q of decodeResponse(new Uint8Array(buffer))){if(q.instrumentKey!==instrumentKey)continue;latest={...q,symbol:activeSymbol,receivedAt:Date.now(),source:"Upstox WebSocket"};}}catch(e){status("decode-error",e.message);}};
+    const timeout=setTimeout(()=>{try{socket?.close();}catch{}reject(new Error("WebSocket connection timed out"));},12000);
+    socket.onopen=()=>{clearTimeout(timeout);retryDelay=1000;socket.send(JSON.stringify({guid:"niftyscope-"+Date.now(),method:"sub",data:{mode:"ltpc",instrumentKeys:[instrumentKey]}}));status("subscribing","WebSocket connected; waiting for the first exchange tick");firstTickTimer=setTimeout(()=>{if(socket&&socket.readyState===1&&!latest){status("no-ticks","Socket opened but no valid exchange tick arrived; reconnecting");socket.close();}},15000);resolve();};
+    socket.onmessage=async ev=>{try{const buffer=ev.data instanceof Blob?await ev.data.arrayBuffer():ev.data;for(const q of decodeResponse(new Uint8Array(buffer))){if(q.instrumentKey!==instrumentKey)continue;latest={...q,symbol:activeSymbol,receivedAt:Date.now(),source:"Upstox WebSocket"};if(firstTickTimer){clearTimeout(firstTickTimer);firstTickTimer=null;}status("connected","Receiving live Upstox exchange ticks");}}catch(e){status("decode-error",e.message);}};
     socket.onerror=()=>{clearTimeout(timeout);status("error","WebSocket transport error");};
-    socket.onclose=()=>{clearTimeout(timeout);socket=null;if(!manual){status("reconnecting","Stream disconnected; retrying automatically");schedule();}};
+    socket.onclose=()=>{clearTimeout(timeout);if(firstTickTimer){clearTimeout(firstTickTimer);firstTickTimer=null;}socket=null;if(!manual){status("reconnecting","Stream disconnected; retrying automatically");schedule();}};
    });
   }catch(e){status("reconnecting",e.message);schedule();}
  }
  function schedule(){if(manual||retryTimer)return;retryTimer=setTimeout(()=>{retryTimer=null;retryDelay=Math.min(30000,retryDelay*2);open();},retryDelay);}
- function stop(){manual=true;if(retryTimer)clearTimeout(retryTimer);retryTimer=null;if(pulseTimer)clearInterval(pulseTimer);pulseTimer=null;if(sessionTimer)clearInterval(sessionTimer);sessionTimer=null;if(socket){const s=socket;socket=null;s.close();}latest=null;lastDelivered=null;}
+ function stop(){manual=true;if(retryTimer)clearTimeout(retryTimer);retryTimer=null;if(firstTickTimer)clearTimeout(firstTickTimer);firstTickTimer=null;if(pulseTimer)clearInterval(pulseTimer);pulseTimer=null;if(sessionTimer)clearInterval(sessionTimer);sessionTimer=null;if(socket){const s=socket;socket=null;s.close();}latest=null;lastDelivered=null;}
  function start(symbol,callbacks={}){
   const sym=String(symbol||"").trim().toUpperCase();if(!sym)return;
   if(activeSymbol===sym&&socket&&socket.readyState<=1){handlers=callbacks;return;}

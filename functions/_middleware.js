@@ -16,7 +16,8 @@ async function validSession(request, secret) {
   const raw = request.headers.get("Cookie") || "";
   const item = raw.split(";").map(x => x.trim()).find(x => x.startsWith(COOKIE_NAME + "="));
   if (!item) return false;
-  const token = decodeURIComponent(item.slice(COOKIE_NAME.length + 1));
+  let token;
+  try { token = decodeURIComponent(item.slice(COOKIE_NAME.length + 1)); } catch { return false; }
   const parts = token.split(".");
   if (parts.length !== 2 || !/^\d+$/.test(parts[0])) return false;
   const expiry = Number(parts[0]);
@@ -33,6 +34,11 @@ function sessionCookie(value, age) {
 export async function onRequest(context) {
   const request = context.request, env = context.env, next = context.next;
   const url = new URL(request.url), path = url.pathname;
+
+  // Cloudflare Access must be able to complete its own email-OTP login and callback.
+  // Intercepting these internal endpoints with our dashboard redirect causes ERR_TOO_MANY_REDIRECTS.
+  if (path === "/cdn-cgi/access" || path.startsWith("/cdn-cgi/access/")) return next();
+
   if (path === "/api/auth/login" && request.method === "POST") {
     if (!env.DASHBOARD_PASSWORD) return json({ error: "Dashboard password is not configured." }, 503);
     if (request.headers.get("Origin") !== url.origin) return json({ error: "Invalid request origin." }, 403);

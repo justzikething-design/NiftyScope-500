@@ -94,7 +94,10 @@ jobs:
           rsync -a --delete --exclude='.git' --exclude='.github' --exclude='node_modules' ./ "$BUILD_DIR/"
           for file in app.js interface2.js interface2-replay.js interface2-private-data.js interface2-live-stream.js classic.js live.js replay.js private-data.js live-stream.js; do
             test -s "$BUILD_DIR/$file"
-            javascript-obfuscator "$BUILD_DIR/$file" --output "$BUILD_DIR/$file.obfuscated" \
+            OUT_DIR="$RUNNER_TEMP/niftyscope-obfuscate"
+            rm -rf "$OUT_DIR"
+            mkdir -p "$OUT_DIR"
+            javascript-obfuscator "$BUILD_DIR/$file" --output "$OUT_DIR" \
               --compact true \
               --simplify true \
               --string-array false \
@@ -103,7 +106,8 @@ jobs:
               --control-flow-flattening false \
               --dead-code-injection false \
               --identifier-names-generator hexadecimal
-            mv "$BUILD_DIR/$file.obfuscated" "$BUILD_DIR/$file"
+            test -s "$OUT_DIR/$file"
+            mv "$OUT_DIR/$file" "$BUILD_DIR/$file"
           done
           echo "BUILD_DIR=$BUILD_DIR" >> "$GITHUB_ENV"
           echo "Protected frontend assets prepared; source files in Git remain unchanged."

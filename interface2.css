@@ -212,3 +212,5 @@ td,th{border-color:#e5eaf1!important}th{color:#64748b!important}td{color:#26364d
   .sticky-market-controls .timeframes{gap:2px!important}
   .sticky-market-controls .timeframes button{padding:5px 5px!important;font-size:8px!important}
 }
+
+.info-tip{display:inline-grid;place-items:center;width:16px;height:16px;margin-left:5px;border:1px solid #8aa0b8;border-radius:50%;font:700 10px/1 sans-serif;color:#5b7189;cursor:help;vertical-align:middle}.info-tip:focus:after,.info-tip:hover:after{content:attr(data-help);position:absolute;z-index:30;left:50%;top:calc(100% + 8px);transform:translateX(-50%);width:min(260px,75vw);padding:10px 12px;border:1px solid #b9c9da;border-radius:8px;background:#fff;color:#26364a;font:12px/1.45 system-ui;white-space:normal;box-shadow:0 8px 24px #10203025;text-align:left}.align-buy{color:#13865b!important}.align-sell{color:#d44754!important}

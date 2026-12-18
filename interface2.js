@@ -85,10 +85,34 @@ function restoreOpportunitySnapshot(tf=state.tf){
 function scannerEma(values,n){if(!values.length)return 0;const k=2/(n+1);let v=values[0];for(let i=1;i<values.length;i++)v=values[i]*k+v*(1-k);return v;}
 function scannerRsi(values,n=14){if(values.length<=n)return 50;let up=0,down=0;for(let i=values.length-n;i<values.length;i++){const d=values[i]-values[i-1];if(d>0)up+=d;else down-=d;}return down===0?100:100-100/(1+up/down);}
 async function scannerEvaluate(symbol,data,scanTf){
-  const response=await fetch("/api/model/scan",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({symbol,timeframe:scanTf,candles:data.candles||[]})});
-  const result=await response.json().catch(()=>({error:"Invalid scoring response"}));
-  if(!response.ok)throw new Error(result.error||"Server-side scoring failed");
-  return result;
+ const response=await fetch("/api/model/scan",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({symbol,timeframe:scanTf,candles:data.candles||[]})});
+ const result=await response.json().catch(()=>({error:"Invalid scoring response"}));
+ if(!response.ok)throw new Error(result.error||"Server-side scoring failed");
+ return result;
+}
+async function scanModelOpportunities(){
+ const scanTf=state.tf,runId=++scannerRunSequence,btn=$("scanOpportunitiesBtn"),status=$("scannerStatus"),rows=$("opportunityRows");
+ if(!window.NiftyScopePrivate){if(status)status.textContent="Market data module unavailable.";return;}
+ if(btn){btn.disabled=true;btn.textContent="Scanning "+scanTf+"…";}
+ if(rows)rows.innerHTML='<tr><td colspan="6">Fetching '+scanTf+' candles for the liquid watchlist…</td></tr>';
+ if(status)status.textContent="Scanning "+scanTf+" timeframe · 0/"+SCANNER_SYMBOLS.length;
+ const results=[],failures=[];let done=0;
+ const worker=async(symbol)=>{try{const data=await window.NiftyScopePrivate.getMarket(symbol,scanTf);results.push(scannerEvaluate(symbol,data,scanTf));}catch(e){failures.push(symbol+": "+e.message);}finally{done++;if(runId===scannerRunSequence&&state.tf===scanTf&&status)status.textContent="Scanning "+scanTf+" timeframe · "+done+"/"+SCANNER_SYMBOLS.length;}};
+ try{
+  for(let i=0;i<SCANNER_SYMBOLS.length;i+=3)await Promise.all(SCANNER_SYMBOLS.slice(i,i+3).map(worker));
+  results.sort((a,b)=>b.score-a.score);
+  if(results.length){
+   const snapshot={savedAt:new Date().toISOString(),timeframe:scanTf,results:results,unavailable:failures.length};
+   try{localStorage.setItem(scannerCacheKey(scanTf),JSON.stringify(snapshot));}catch{}
+   if(runId===scannerRunSequence&&state.tf===scanTf)renderOpportunityResults(results,{timeframe:scanTf,savedAt:snapshot.savedAt,unavailable:failures.length,status:failures.length?"Latest "+scanTf+" scan saved · partial coverage":"Latest "+scanTf+" scan saved · all watchlist stocks scored"});
+  }else{
+   const saved=(()=>{try{return JSON.parse(localStorage.getItem(scannerCacheKey(scanTf))||"null")}catch{return null}})();
+   if(runId===scannerRunSequence&&state.tf===scanTf){
+    if(saved&&saved.results&&saved.results.length)renderOpportunityResults(saved.results,{timeframe:scanTf,savedAt:saved.savedAt,status:"Fresh "+scanTf+" scan unavailable · showing last saved snapshot"});
+    else renderOpportunityResults([],{timeframe:scanTf,status:"No "+scanTf+" scan available · "+failures.slice(0,2).join(" | ")});
+    if(failures.length&&status)status.textContent="Latest "+scanTf+" scan unavailable: "+failures.slice(0,2).join(" | ");
+   }
+  }
  }finally{
   if(runId===scannerRunSequence&&btn){btn.disabled=false;btn.textContent="↻ Scan "+scanTf;}
  }

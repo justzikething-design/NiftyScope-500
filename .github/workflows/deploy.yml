@@ -44,6 +44,7 @@ jobs:
           node --check functions/api/upstox/candles/index.js
           node --check functions/api/upstox/instruments.js
           node --check functions/api/universe.js
+          node --check functions/api/model/scan.js
 
       - name: Validate required frontend files
         run: |
@@ -70,6 +71,7 @@ jobs:
           test -s functions/api/upstox/candles/index.js
           test -s functions/api/upstox/instruments.js
           test -s functions/api/universe.js
+          test -s functions/api/model/scan.js
           grep -q 'interface2-private-data.js' index.html
           grep -q 'interface2-live-stream.js' index.html
           grep -q 'replaySlider' live/index.html
@@ -92,7 +94,7 @@ jobs:
           rsync -a --delete --exclude='.git' --exclude='.github' --exclude='node_modules' ./ "$BUILD_DIR/"
           for file in app.js interface2.js interface2-replay.js interface2-private-data.js interface2-live-stream.js classic.js live.js replay.js private-data.js live-stream.js; do
             test -s "$BUILD_DIR/$file"
-            javascript-obfuscator "$BUILD_DIR/$file" --output "$BUILD_DIR/$file" \
+            javascript-obfuscator "$BUILD_DIR/$file" --output "$BUILD_DIR/$file.obfuscated" \
               --compact true \
               --simplify true \
               --string-array false \
@@ -101,6 +103,7 @@ jobs:
               --control-flow-flattening false \
               --dead-code-injection false \
               --identifier-names-generator hexadecimal
+            mv "$BUILD_DIR/$file.obfuscated" "$BUILD_DIR/$file"
           done
           echo "BUILD_DIR=$BUILD_DIR" >> "$GITHUB_ENV"
           echo "Protected frontend assets prepared; source files in Git remain unchanged."
@@ -214,6 +217,20 @@ jobs:
           console.log("Upstox company-name search verified · SWIGGY · "+x.instrument_key);
           NODE
           fetch_page "/api/universe"
+          SCAN_REQUEST="$RUNNER_TEMP/niftyscope-scan-request.json"
+          SCAN_RESPONSE="$RUNNER_TEMP/niftyscope-scan-response.json"
+          node - "$SCAN_REQUEST" <<'NODE'
+          const fs=require("fs");
+          const candles=Array.from({length:40},(_,i)=>({open:100+i*.3,high:101+i*.3,low:99+i*.3,close:100.2+i*.3,volume:1000+i*10}));
+          fs.writeFileSync(process.argv[2],JSON.stringify({symbol:"RELIANCE",timeframe:"15m",candles}));
+          NODE
+          SCAN_CODE=$(curl -sS -o "$SCAN_RESPONSE" -w "%{http_code}" -X POST "$BASE/api/model/scan" -H "content-type: application/json" --data-binary @"$SCAN_REQUEST")
+          if [ "$SCAN_CODE" != "200" ]; then echo "Server-side scanner failed: HTTP $SCAN_CODE"; cat "$SCAN_RESPONSE"; exit 1; fi
+          node - "$SCAN_RESPONSE" <<'NODE'
+          const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[2],"utf8"));
+          if(j.symbol!=="RELIANCE"||!["BUY","SELL","WATCH"].includes(j.signal)||!Number.isFinite(j.score))throw new Error("Invalid server-side scanner response: "+JSON.stringify(j));
+          console.log("Server-side opportunity scoring verified · "+j.symbol+" · "+j.signal+" · "+j.score);
+          NODE
           node - "$TMP" <<'NODE'
           const fs=require('fs');
           const j=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));

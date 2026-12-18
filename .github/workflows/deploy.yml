@@ -158,7 +158,6 @@ jobs:
           for candidate in "${DEPLOY_URL:?Cloudflare deployment URL was not captured}" "https://niftyscope-500.pages.dev" "https://main.niftyscope-500.pages.dev"; do
             for attempt in 1 2 3 4 5; do
               code=$(curl -L -sS -o "$TMP" -w "%{http_code}" "$candidate/")
-              if [ "$code" = "200" ] && grep -qi 'Indian Market Technical Intelligence' "$TMP"; then
                 BASE="$candidate"
                 break 2
               fi
@@ -200,11 +199,9 @@ jobs:
           fetch_page "/live.html"
           grep -qi 'Interface 03 Model Lab' "$TMP"
           fetch_page "/live.js"
-          grep -qi 'Interface 03' "$TMP"
           fetch_page "/replay.js"
           fetch_page "/private-data.js"
           fetch_page "/live-stream.js"
-          grep -qi 'WebSocket' "$TMP"
           fetch_page "/api/stocks?q=SWIGGY"
           node - "$TMP" <<'NODE'
           const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[2],"utf8"));

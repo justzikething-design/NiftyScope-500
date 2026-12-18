@@ -82,8 +82,6 @@ function restoreOpportunitySnapshot(tf=state.tf){
 
 // Opportunity ranking follows the timeframe currently selected above the chart.
 // Each timeframe has its own saved snapshot; changing timeframe automatically starts a fresh scan.
-function scannerEma(values,n){if(!values.length)return 0;const k=2/(n+1);let v=values[0];for(let i=1;i<values.length;i++)v=values[i]*k+v*(1-k);return v;}
-function scannerRsi(values,n=14){if(values.length<=n)return 50;let up=0,down=0;for(let i=values.length-n;i<values.length;i++){const d=values[i]-values[i-1];if(d>0)up+=d;else down-=d;}return down===0?100:100-100/(1+up/down);}
 async function scannerEvaluate(symbol,data,scanTf){
  const response=await fetch("/api/model/scan",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({symbol,timeframe:scanTf,candles:data.candles||[]})});
  const result=await response.json().catch(()=>({error:"Invalid scoring response"}));
@@ -97,7 +95,7 @@ async function scanModelOpportunities(){
  if(rows)rows.innerHTML='<tr><td colspan="6">Fetching '+scanTf+' candles for the liquid watchlist…</td></tr>';
  if(status)status.textContent="Scanning "+scanTf+" timeframe · 0/"+SCANNER_SYMBOLS.length;
  const results=[],failures=[];let done=0;
- const worker=async(symbol)=>{try{const data=await window.NiftyScopePrivate.getMarket(symbol,scanTf);results.push(scannerEvaluate(symbol,data,scanTf));}catch(e){failures.push(symbol+": "+e.message);}finally{done++;if(runId===scannerRunSequence&&state.tf===scanTf&&status)status.textContent="Scanning "+scanTf+" timeframe · "+done+"/"+SCANNER_SYMBOLS.length;}};
+ const worker=async(symbol)=>{try{const data=await window.NiftyScopePrivate.getMarket(symbol,scanTf);results.push(await scannerEvaluate(symbol,data,scanTf));}catch(e){failures.push(symbol+": "+e.message);}finally{done++;if(runId===scannerRunSequence&&state.tf===scanTf&&status)status.textContent="Scanning "+scanTf+" timeframe · "+done+"/"+SCANNER_SYMBOLS.length;}};
  try{
   for(let i=0;i<SCANNER_SYMBOLS.length;i+=3)await Promise.all(SCANNER_SYMBOLS.slice(i,i+3).map(worker));
   results.sort((a,b)=>b.score-a.score);

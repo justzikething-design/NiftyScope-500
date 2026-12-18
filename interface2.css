@@ -214,3 +214,11 @@ td,th{border-color:#e5eaf1!important}th{color:#64748b!important}td{color:#26364d
 }
 
 .info-tip{display:inline-grid;place-items:center;width:16px;height:16px;margin-left:5px;border:1px solid #8aa0b8;border-radius:50%;font:700 10px/1 sans-serif;color:#5b7189;cursor:help;vertical-align:middle}.info-tip:focus:after,.info-tip:hover:after{content:attr(data-help);position:absolute;z-index:30;left:50%;top:calc(100% + 8px);transform:translateX(-50%);width:min(260px,75vw);padding:10px 12px;border:1px solid #b9c9da;border-radius:8px;background:#fff;color:#26364a;font:12px/1.45 system-ui;white-space:normal;box-shadow:0 8px 24px #10203025;text-align:left}.align-buy{color:#13865b!important}.align-sell{color:#d44754!important}
+
+/* Information icons: hover/focus on desktop, tap-to-open on mobile. */
+.info-tip{position:relative;display:inline-grid;place-items:center;flex:0 0 17px;width:17px;height:17px;margin-left:6px;padding:0;border:1px solid #8295aa;border-radius:50%;background:#fff;color:#36516d;font:700 11px/1 system-ui;cursor:pointer;vertical-align:middle;z-index:2}
+.info-tip:focus-visible{outline:2px solid #1683a0;outline-offset:2px}
+.info-tip::after{content:attr(data-help);display:none;position:absolute;left:50%;top:calc(100% + 8px);transform:translateX(-50%);width:min(270px,76vw);padding:9px 11px;border:1px solid #b9c9da;border-radius:8px;background:#fff;color:#24364d;font:12px/1.45 system-ui;white-space:normal;text-align:left;box-shadow:0 8px 24px #10203025;z-index:100}
+.info-tip:hover::after,.info-tip:focus-visible::after,.info-tip.is-open::after{display:block}
+.align-cell .align-score{display:block;margin-top:5px;font:10px 'DM Mono';color:#64748b}
+@media(max-width:600px){.info-tip::after{position:fixed;left:12px;right:12px;top:auto;bottom:14px;transform:none;width:auto;max-width:none}.alignment{grid-template-columns:repeat(5,minmax(62px,1fr));overflow-x:auto}.align-cell{min-width:62px}}

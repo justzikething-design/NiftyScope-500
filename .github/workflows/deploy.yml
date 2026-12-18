@@ -80,8 +80,30 @@ jobs:
           grep -q 'id="liveStreamState"' live.html
           grep -q 'id="inspectOpen"' live.html
 
-      - name: Install Wrangler
-        run: npm install --global wrangler
+      - name: Install deployment and obfuscation tools
+        run: npm install --global wrangler javascript-obfuscator
+
+      - name: Build protected deployment assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_DIR="$RUNNER_TEMP/niftyscope-dist"
+          mkdir -p "$BUILD_DIR"
+          rsync -a --delete --exclude='.git' --exclude='.github' --exclude='node_modules' ./ "$BUILD_DIR/"
+          for file in app.js interface2.js interface2-replay.js interface2-private-data.js interface2-live-stream.js classic.js live.js replay.js private-data.js live-stream.js; do
+            test -s "$BUILD_DIR/$file"
+            javascript-obfuscator "$BUILD_DIR/$file" --output "$BUILD_DIR/$file" \
+              --compact true \
+              --simplify true \
+              --string-array false \
+              --rename-globals false \
+              --rename-properties false \
+              --control-flow-flattening false \
+              --dead-code-injection false \
+              --identifier-names-generator hexadecimal
+          done
+          echo "BUILD_DIR=$BUILD_DIR" >> "$GITHUB_ENV"
+          echo "Protected frontend assets prepared; source files in Git remain unchanged."
 
       - name: Create Pages project if needed
         env:
@@ -110,7 +132,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -o pipefail
-          wrangler pages deploy . --project-name niftyscope-500 --branch main --commit-dirty=true | tee /tmp/pages-deploy.log
+          wrangler pages deploy "$BUILD_DIR" --project-name niftyscope-500 --branch main --commit-dirty=true | tee /tmp/pages-deploy.log
           DEPLOY_URL=$(grep -Eo 'https://[a-zA-Z0-9-]+\.niftyscope-500\.pages\.dev' /tmp/pages-deploy.log | tail -1)
           test -n "$DEPLOY_URL"
           echo "DEPLOY_URL=$DEPLOY_URL" >> "$GITHUB_ENV"

@@ -27,70 +27,84 @@ const indicators=[
 function obvSlope(b){let o=0,arr=[];for(let i=1;i<b.length;i++){o+=Math.sign(b[i].close-b[i-1].close)*b[i].volume;arr.push(o)}return arr.at(-1)-arr.at(-11)}
 function score(x){let groups={trend:0,momentum:0,participation:0,structure:0};let counts={trend:0,momentum:0,participation:0,structure:0};for(let q of x.indicators){let g=q.cat==="trend"?"trend":q.cat==="momentum"?"momentum":q.cat==="volume"?"participation":null;if(!g||!["Buy","Sell"].includes(q.reading))continue;groups[g]+=q.reading==="Buy"?1:-1;counts[g]++}let close=x.last.close,trend=50+(groups.trend/(counts.trend||1))*38,momentum=50+(groups.momentum/(counts.momentum||1))*35,participation=50+(groups.participation/(counts.participation||1))*28,structure=close>x.e50.at(-1)?68:38;let overall=Math.round(trend*.34+momentum*.25+participation*.18+structure*.23);return {trend:clamp(trend),momentum:clamp(momentum),participation:clamp(participation),structure,overall}}
 function clamp(n){return Math.max(0,Math.min(100,Math.round(n)))}
-function updateTradePlan(x,s){
- const el=$("tradePlan");if(!el)return;
+const tradePlanData=new Map();
+let tradePlanRequest=0;
+function renderTradePlanVariant(profile,bars){
+ const el=$("tradePlan"+(profile==="intraday"?"Intraday":"Swing"));
+ if(!el)return;
+ const cfg=profile==="intraday"?{tf:"5m",label:"INTRADAY · 5M",minBars:65,maxRisk:2.2,minRoom:1.2,targets:[1,1.5,2],buffer:.2,minStop:.65,hold:"Same session"}:{tf:"2h",label:"2–5 DAYS · 2H",minBars:65,maxRisk:3.5,minRoom:1.8,targets:[1.5,2,3],buffer:.3,minStop:1,hold:"2–5 trading days"};
  const empty=(title,reason)=>{el.innerHTML='<div class="trade-plan-empty"><b>'+title+'</b><span>'+reason+'</span></div>';};
- if(!x||!s){empty("AWAITING CANDLES","Trade levels require completed candles and a directional setup.");return;}
- const bars=x.b,entry=Number(x.last.close),atrValue=Number(x.a),e20=Number(x.e20.at(-1)),e50=Number(x.e50.at(-1));
- const bullish=entry>e20&&e20>e50&&s.overall>=60,bearish=entry<e20&&e20<e50&&s.overall<=40;
- if(!Array.isArray(bars)||bars.length<65||!Number.isFinite(entry)||!Number.isFinite(atrValue)||atrValue<=0||(!bullish&&!bearish)){
-  empty("NO VALID TRADE PLAN","Needs 65 valid candles, usable ATR and a directional BUY or SELL setup. No forced levels are displayed.");return;
+ if(!Array.isArray(bars)||bars.length<cfg.minBars){empty("INSUFFICIENT DATA","Need at least "+cfg.minBars+" completed "+cfg.tf+" candles. Refresh market data to calculate this plan.");return;}
+ const clean=bars.filter(z=>[z.open,z.high,z.low,z.close].every(v=>Number.isFinite(Number(v))));
+ if(clean.length<cfg.minBars){empty("INSUFFICIENT DATA","Not enough valid completed candles for "+cfg.tf+".");return;}
+ const closes=clean.map(z=>Number(z.close)),entry=closes.at(-1),a=atr(clean,14);
+ const trend=independentTrend(clean).signal;
+ if(!Number.isFinite(a)||a<=0||!["BUY","SELL"].includes(trend)){empty("NO DIRECTIONAL SETUP","The "+cfg.tf+" trend is MIXED or INSUFFICIENT. No forced entry, stop or target is shown.");return;}
+ const bullish=trend==="BUY",side=trend,lookback=clean.slice(-83,-3),pivots=[];
+ for(let i=3;i<lookback.length-3;i++){
+  const p=lookback[i],prior=lookback.slice(i-3,i),next=lookback.slice(i+1,i+4);
+  if(prior.every(z=>p.low<=z.low)&&next.every(z=>p.low<z.low))pivots.push({type:"LOW",price:p.low});
+  if(prior.every(z=>p.high>=z.high)&&next.every(z=>p.high>z.high))pivots.push({type:"HIGH",price:p.high});
  }
- const side=bullish?"BUY":"SELL",lookback=bars.slice(-83,-3),left=3,right=3,pivots=[];
- for(let i=left;i<lookback.length-right;i++){
-  const c=lookback[i],prior=lookback.slice(i-left,i),next=lookback.slice(i+1,i+right+1);
-  const low=Number(c.low),high=Number(c.high);
-  if(Number.isFinite(low)&&prior.every(z=>low<=Number(z.low))&&next.every(z=>low<Number(z.low)))pivots.push({type:"LOW",price:low,index:i});
-  if(Number.isFinite(high)&&prior.every(z=>high>=Number(z.high))&&next.every(z=>high>Number(z.high)))pivots.push({type:"HIGH",price:high,index:i});
- }
- const supports=pivots.filter(p=>p.type==="LOW"&&p.price<entry).sort((a,b)=>b.price-a.price);
- const resistances=pivots.filter(p=>p.type==="HIGH"&&p.price>entry).sort((a,b)=>a.price-b.price);
- const structural=supports[0]||null,resistance=resistances[0]||null;
- const pivot= bullish?structural:resistance;
- if(!pivot){empty("NO CONFIRMED SWING LEVEL","No confirmed 3-left / 3-right swing level exists on the protective side. Wait for more price structure; do not manufacture a stop.");return;}
- const buffer=Math.max(atrValue*.25,entry*.0005);
- const minimumRisk=atrValue*.8;
- const stop=bullish?Math.min(pivot.price-buffer,entry-minimumRisk):Math.max(pivot.price+buffer,entry+minimumRisk);
- const risk=Math.abs(entry-stop),riskAtr=risk/atrValue,riskPct=risk/entry*100;
- if(!Number.isFinite(risk)||risk<=0||riskAtr>3){
-  empty("STOP DISTANCE NOT EFFICIENT","The confirmed swing stop requires "+riskAtr.toFixed(2)+" ATR of risk. The model allows at most 3 ATR; wait for a better entry instead of tightening the structural stop.");return;
- }
- const obstacle=bullish?resistance:supports[0];
- const room=obstacle?(bullish?obstacle.price-entry:entry-obstacle.price):Infinity;
- const roomR=room/risk;
- const clearance=atrValue*.2;
- if(obstacle&&(!Number.isFinite(room)||room<=0||room-clearance<risk*1.5)){
-  empty("INSUFFICIENT TARGET ROOM","The nearest confirmed opposing swing leaves less than 1.5R after a 0.2 ATR clearance. Avoid entering into nearby support or resistance.");return;
- }
- const maxTargetR=Number.isFinite(roomR)?Math.max(0,roomR-clearance/risk):3;
- const targetRs=[1,1.5,2,3].filter(r=>r<=maxTargetR+1e-9);
- if(!targetRs.length){empty("NO CLEAN PROFIT TARGET","No target remains before the next confirmed opposing swing after the clearance buffer.");return;}
+ const supports=pivots.filter(p=>p.type==="LOW"&&p.price<entry).sort((x,y)=>y.price-x.price);
+ const resistances=pivots.filter(p=>p.type==="HIGH"&&p.price>entry).sort((x,y)=>x.price-y.price);
+ const pivot=bullish?supports[0]:resistances[0],obstacle=bullish?resistances[0]:supports[0];
+ if(!pivot){empty("NO CONFIRMED SWING","No confirmed protective swing exists. Wait for price structure rather than inventing a stop.");return;}
+ const buffer=Math.max(a*cfg.buffer,entry*.0005),stop=bullish?Math.min(pivot.price-buffer,entry-a*cfg.minStop):Math.max(pivot.price+buffer,entry+a*cfg.minStop);
+ const risk=Math.abs(entry-stop),riskAtr=risk/a;
+ if(!Number.isFinite(risk)||risk<=0||riskAtr>cfg.maxRisk){empty("STOP TOO WIDE","Structural stop needs "+riskAtr.toFixed(2)+" ATR; "+profile+" limit is "+cfg.maxRisk+" ATR. Skip rather than tighten the stop.");return;}
+ const room=obstacle?(bullish?obstacle.price-entry:entry-obstacle.price):Infinity,clear=a*.2,roomR=(room-clear)/risk;
+ if(obstacle&&roomR<cfg.minRoom){empty("INSUFFICIENT TARGET ROOM","Nearest opposing swing leaves only "+Math.max(0,roomR).toFixed(2)+"R after clearance; minimum is "+cfg.minRoom+"R.");return;}
+ const targets=cfg.targets.filter(r=>r<=roomR+1e-9);
+ if(!targets.length){empty("NO CLEAN TARGET","No target remains before the nearest confirmed opposing swing.");return;}
  const money=v=>"₹"+Number(v).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
- const targetHtml=targetRs.map((r,i)=>'<div><span>TP'+(i+1)+' · '+r+'R</span><b>'+money(bullish?entry+r*risk:entry-r*risk)+'</b><small>'+(i===0?"First scale-out":i===targetRs.length-1?"Final target":"Intermediate scale-out")+'</small></div>').join("");
- const stopPct=(riskPct).toFixed(2)+"%",obstacleText=obstacle?(bullish?"Next resistance":"Next support")+" "+money(obstacle.price)+" · "+roomR.toFixed(2)+"R":"No confirmed opposing swing within the scan window";
- el.innerHTML='<div class="trade-plan-head"><span class="trade-plan-side '+(bullish?"buy":"sell")+'">'+side+' BIAS</span><small>Confirmed swing + ATR · '+state.tf+'</small></div>'+
- '<div class="trade-plan-grid"><div><span>ENTRY REFERENCE</span><b>'+money(entry)+'</b><small>Latest completed candle close</small></div>'+
- '<div><span>STRUCTURAL STOP</span><b class="plan-stop">'+money(stop)+'</b><small>Beyond confirmed '+(bullish?"swing low":"swing high")+' + 0.25 ATR</small></div>'+
- '<div><span>RISK / SHARE</span><b>'+money(risk)+'</b><small>'+stopPct+' · '+riskAtr.toFixed(2)+' ATR</small></div>'+
- '<div><span>ATR (14)</span><b>'+money(atrValue)+'</b><small>Current volatility unit</small></div></div>'+
- '<div class="trade-targets">'+targetHtml+'</div>'+
- '<p class="trade-plan-note">Stop method: latest confirmed 3-left / 3-right swing point, plus a 0.25 ATR buffer; minimum stop distance is 0.8 ATR. Plans above 3 ATR risk are rejected, never tightened artificially. Targets use 1R / 1.5R / 2R / 3R and are shown only before the next confirmed opposing swing, leaving 0.2 ATR clearance. '+obstacleText+'. Entry is a reference, not an order; account for gaps, slippage, charges and position sizing.</p>';
+ el.innerHTML='<div class="trade-plan-head"><span class="trade-plan-side '+(bullish?"buy":"sell")+'">'+side+' BIAS</span><small>'+cfg.label+' · '+cfg.hold+'</small></div>'+
+ '<div class="trade-plan-grid"><div><span>ENTRY REFERENCE</span><b>'+money(entry)+'</b><small>Latest completed '+cfg.tf+' close</small></div>'+
+ '<div><span>STRUCTURAL STOP</span><b class="plan-stop">'+money(stop)+'</b><small>Confirmed swing ± ATR buffer</small></div>'+
+ '<div><span>RISK / SHARE</span><b>'+money(risk)+'</b><small>'+(risk/entry*100).toFixed(2)+'% · '+riskAtr.toFixed(2)+' ATR</small></div>'+
+ '<div><span>ATR (14)</span><b>'+money(a)+'</b><small>Volatility unit · '+cfg.tf+'</small></div></div>'+
+ '<div class="trade-targets">'+targets.map((r,i)=>'<div><span>TP'+(i+1)+' · '+r+'R</span><b>'+money(bullish?entry+r*risk:entry-r*risk)+'</b><small>'+(i===targets.length-1?"Final target":"Scale-out candidate")+'</small></div>').join("")+'</div>'+
+ '<p class="trade-plan-note">Method: confirmed 3-left / 3-right swing stop with '+cfg.buffer+' ATR buffer; minimum stop '+cfg.minStop+' ATR; reject risk above '+cfg.maxRisk+' ATR. Targets are R-multiples and are suppressed when the next opposing swing leaves insufficient room. Reference levels only; allow for gaps, slippage and charges.</p>';
+}
+function updateTradePlan(){
+ const intraday=tradePlanData.get("5m"),swing=tradePlanData.get("2h");
+ if(state.replayMode==="historical"||state.replayMode==="replay"){
+  renderTradePlanVariant("intraday",state.tf==="5m"?state.bars:null);
+  renderTradePlanVariant("swing",state.tf==="2h"?state.bars:null);
+  return;
+ }
+ renderTradePlanVariant("intraday",intraday?.candles||null);
+ renderTradePlanVariant("swing",swing?.candles||null);
+}
+async function loadTradePlanVariants(symbol=state.symbol){
+ const request=++tradePlanRequest;
+ for(const tf of ["5m","2h"]){
+  try{
+   const cached=window.NiftyScopePrivate?.getCachedMarket(symbol,tf);
+   const age=cached?.fetchedAt?Date.now()-Date.parse(cached.fetchedAt):Infinity;
+   const data=cached?.candles?.length&&age<300000?cached:await window.NiftyScopePrivate.getMarket(symbol,tf);
+   if(request===tradePlanRequest&&symbol===state.symbol)tradePlanData.set(tf,data);
+  }catch(e){if(request===tradePlanRequest&&symbol===state.symbol)tradePlanData.delete(tf);}
+ }
+ if(request===tradePlanRequest&&symbol===state.symbol)updateTradePlan();
 }
 function signal(s){return s>=75?"STRONG BUY":s>=60?"BUY BIAS":s>=43?"NEUTRAL":s>=25?"SELL BIAS":"STRONG SELL"}
 function fmt(n){return n==null?"—":Number(n).toFixed(2)}
 function drawChart(x){let cv=$("priceChart"),ctx=cv.getContext("2d"),w=cv.clientWidth,h=190,dpr=window.devicePixelRatio||1;cv.width=w*dpr;cv.height=h*dpr;ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);let b=x.b.slice(-75),vals=b.map(z=>z.close),min=Math.min(...vals)*.995,max=Math.max(...vals)*1.005,py=v=>h-15-(v-min)/(max-min)*(h-30),px=i=>8+i*(w-16)/(b.length-1);ctx.strokeStyle="#243146";ctx.lineWidth=1;for(let j=0;j<4;j++){let y=12+j*(h-24)/3;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}let e20=emaSeries(x.b.map(z=>z.close),20).slice(-75),e50=emaSeries(x.b.map(z=>z.close),50).slice(-75);function line(arr,color,width){ctx.beginPath();arr.forEach((v,i)=>i?ctx.lineTo(px(i),py(v)):ctx.moveTo(px(i),py(v)));ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()}line(vals,"#d4e2f4",1.7);line(e20,"#5dd6e8",1.4);line(e50,"#b58aff",1.2);ctx.fillStyle="#8795aa";ctx.font="9px DM Mono";ctx.fillText("₹"+Math.round(max),4,10);ctx.fillText("₹"+Math.round(min),4,h-2)}
-const ALIGNMENT_TFS=["15m","1h","4h","1D","1W"];
+const ALIGNMENT_TFS=["5m","15m","30m","1h","2h","4h","1D","1W"];
 let alignmentRequest=0;
 const alignmentCache=new Map(),alignmentInflight=new Map();
 function independentTrend(bars){
  if(!Array.isArray(bars)||bars.length<55)return {signal:"INSUFFICIENT"};
- const clean=bars.filter(z=>Number.isFinite(Number(z.close))&&Number.isFinite(Number(z.high))&&Number.isFinite(Number(z.low)));
+ const clean=bars.filter(z=>[z.close,z.high,z.low].every(v=>Number.isFinite(Number(v))));
  if(clean.length<55)return {signal:"INSUFFICIENT"};
  const c=clean.map(z=>Number(z.close)),last=c.at(-1),e20=emaSeries(c,20),e50=emaSeries(c,50),fast=e20.at(-1),slow=e50.at(-1),prior=e20.at(-6);
- if(![last,fast,slow,prior].every(Number.isFinite))return {signal:"INSUFFICIENT"};
- if(last>fast&&fast>slow&&fast>prior)return {signal:"BUY"};
- if(last<fast&&fast<slow&&fast<prior)return {signal:"SELL"};
- return {signal:"MIXED"};
+ const recent=clean.slice(-12,-2),lastHigh=clean.at(-1).high,lastLow=clean.at(-1).low;
+ const priorHigh=Math.max(...recent.map(z=>Number(z.high))),priorLow=Math.min(...recent.map(z=>Number(z.low)));
+ if(![last,fast,slow,prior,lastHigh,lastLow,priorHigh,priorLow].every(Number.isFinite))return {signal:"INSUFFICIENT"};
+ const up=last>fast&&fast>slow&&fast>prior&&lastHigh>=priorHigh;
+ const down=last<fast&&fast<slow&&fast<prior&&lastLow<=priorLow;
+ return {signal:up?"BUY":down?"SELL":"MIXED"};
 }
 function paintAlignment(values){
  const box=$("alignment");if(!box)return;
@@ -98,8 +112,8 @@ function paintAlignment(values){
   const v=values.get(tf),signal=v?.signal||"INSUFFICIENT",cls=signal==="BUY"?"align-buy":signal==="SELL"?"align-sell":"";
   return '<div class="align-cell"><span>'+tf.toUpperCase()+'</span><b class="'+cls+'">'+signal+'</b></div>';
  }).join("");
- const note=box.parentElement?.querySelector(".method-note");
- if(note)note.textContent="BUY = close above rising EMA20 above EMA50. SELL = close below falling EMA20 below EMA50. MIXED = conditions disagree. INSUFFICIENT = not enough valid candles. Each timeframe is independent of the chart selection.";
+ const counts=["BUY","SELL","MIXED","INSUFFICIENT"].map(k=>k+" "+[...values.values()].filter(v=>v.signal===k).length).join(" · ");\n const note=box.parentElement?.querySelector(".method-note");
+ if(note)note.textContent="Alignment: "+counts+". BUY/SELL require price vs EMA20/EMA50, EMA20 slope and a recent range break. MIXED = conditions disagree. INSUFFICIENT = not enough candles. Each timeframe is independent of chart selection.";
 }
 async function renderIndependentTrendAlignment(){
  const box=$("alignment");if(!box)return;
@@ -123,7 +137,7 @@ async function renderIndependentTrendAlignment(){
  }));
  if(req===alignmentRequest&&symbol===state.symbol)paintAlignment(values);
 }function render(){let x=calc();if(!x){$("lastPrice").textContent="—";$("priceChange").textContent="Select cached candles";$("scoreValue").textContent="—";$("overallSignal").textContent="AWAITING REPLAY";$("outlookTitle").textContent="No replay data loaded";$("outlookText").textContent="Choose a cached date and candle position below to calculate a historical snapshot.";["trend","momentum","participation","structure"].forEach(k=>{$(k+"Score").textContent="—";$(k+"Bar").style.width="0%";});$("indicatorRows").innerHTML="";$("contributionList").innerHTML="";$("levels").innerHTML="";updateTradePlan(null,null);return;}let s=score(x),sig=signal(s.overall),positive=x.last.close>=x.prev.close;updateTradePlan(x,s); $("companyName").textContent=(STOCKS.find(z=>z[0]===state.symbol)||[state.symbol,state.symbol])[1];$("priceTitle").textContent=state.symbol+" · "+state.tf.toUpperCase();$("lastPrice").textContent="₹"+fmt(x.last.close);$("priceChange").innerHTML=(positive?"+":"")+(((x.last.close/x.prev.close)-1)*100).toFixed(2)+"% <small>replay</small>";$("priceChange").className=positive?"positive":"negative";$("scoreValue").textContent=s.overall;$("scoreRing").style.background="conic-gradient("+(s.overall>=60?"var(--green)":s.overall>=43?"var(--amber)":"var(--red)")+" 0 "+s.overall+"%,#263348 "+s.overall+"% 100%)";$("overallSignal").textContent=sig;$("overallSignal").className="signal-pill "+(s.overall>=60?"buy":s.overall<43?"sell":"neutral");$("outlookTitle").textContent=s.overall>=60?"Constructive technical backdrop":s.overall<43?"Weak technical backdrop":"Mixed / consolidating";$("outlookText").textContent="Composite built from trend, momentum, participation and price-structure modules. Not a probability forecast.";for(let [k,v] of Object.entries({trend:s.trend,momentum:s.momentum,participation:s.participation,structure:s.structure})){ $(k+"Score").textContent=v;$(k+"Bar").style.width=v+"%";$(k+"Bar").style.background=v>=60?"var(--green)":v<43?"var(--red)":"var(--amber)"}$("rsiValue").textContent=fmt(x.r);$("rsiState").textContent=x.r>70?"Momentum: overbought":x.r<30?"Momentum: oversold":x.r>=50?"Momentum: positive":"Momentum: negative";$("adxValue").textContent=fmt(x.d);$("adxState").textContent=x.d>25?"Trend strength: elevated":"Trend strength: not established";$("atrValue").textContent="ATR(14) · ₹"+fmt(x.a);$("volRegime").textContent=x.a/x.last.close>.025?"HIGH":x.a/x.last.close<.01?"LOW":"NORMAL";$("relVolume").textContent=fmt(x.rv)+"×";$("contributionList").innerHTML=[["Trend",s.trend],["Momentum",s.momentum],["Participation",s.participation],["Structure",s.structure]].map(([n,v])=>'<div class="contribution"><span>'+n+'</span><div class="bar"><i style="width:'+v+'%;background:'+(v>=60?"var(--green)":v<43?"var(--red)":"var(--amber)")+'"></i></div><b>'+v+'</b></div>').join("");$("indicatorRows").innerHTML=x.indicators.filter(q=>state.filter==="all"||q.cat===state.filter).map(q=>'<tr><td>'+q.name+'</td><td>'+fmt(q.value)+'</td><td><span class="reading '+(q.reading==="Buy"?"buy":q.reading==="Sell"?"sell":"neutral")+'">'+q.reading+'</span></td><td>'+q.desc+'</td></tr>').join("");let hi=Math.max(...x.b.slice(-25).map(z=>z.high)),lo=Math.min(...x.b.slice(-25).map(z=>z.low)),p=(hi+lo+x.last.close)/3;$("levels").innerHTML=[["R2",p+(hi-lo)*.5],["R1",2*p-lo],["PIVOT",p],["S1",2*p-hi],["S2",p-(hi-lo)*.5]].map(([n,v])=>'<div class="level"><span>'+n+'</span><b>₹'+fmt(v)+'</b></div>').join("");drawChart(x)}
-function choose(sym){state.symbol=sym;renderIndependentTrendAlignment();try{localStorage.setItem("niftyscope-last-symbol",sym)}catch{}state.bars=[];$("symbolInput").value=sym;$("symbolSuggestions").classList.add("hidden");render();if(typeof modelLoadLatest==="function")modelLoadLatest()}
+function choose(sym){state.symbol=sym;renderIndependentTrendAlignment();try{localStorage.setItem("niftyscope-last-symbol",sym)}catch{}state.bars=[];$("symbolInput").value=sym;$("symbolSuggestions").classList.add("hidden");render();if(typeof modelLoadLatest==="function")modelLoadLatest();loadTradePlanVariants(sym)}
 let modelStockSearchSequence=0,modelStockSearchTimer=null;
 function positionModelSuggestions(){const box=$("symbolSuggestions"),anchor=$("symbolInput");if(!box||!anchor||box.classList.contains("hidden"))return;const r=anchor.getBoundingClientRect(),vv=window.visualViewport,viewTop=vv?vv.offsetTop:0,viewHeight=vv?vv.height:window.innerHeight,viewBottom=viewTop+viewHeight,gap=8;const below=Math.max(0,viewBottom-r.bottom-gap),above=Math.max(0,r.top-viewTop-gap);const openAbove=below<180&&above>below;const maxHeight=Math.max(100,Math.min(420,(openAbove?above:below)-gap));box.style.position="fixed";box.style.left=Math.max(8,Math.min(r.left,window.innerWidth-Math.max(r.width,220)-8))+"px";box.style.width=Math.min(Math.max(r.width,220),window.innerWidth-16)+"px";box.style.right="auto";box.style.top=openAbove?"auto":(r.bottom+gap)+"px";box.style.bottom=openAbove?(window.innerHeight-r.top+gap)+"px":"auto";box.style.maxHeight=maxHeight+"px";box.style.overflowY="auto";box.style.zIndex="99999";}
 function paintModelSuggestions(list){const box=$("symbolSuggestions");box.innerHTML=list.map(x=>'<button data-symbol="'+x[0]+'"><b>'+x[0]+'</b><small>'+x[1]+' · '+(x[2]?"NIFTY 500":"NSE LISTED")+'</small></button>').join("");box.classList.toggle("hidden",!list.length);if(list.length)positionModelSuggestions();}
@@ -132,7 +146,7 @@ window.addEventListener("resize",positionModelSuggestions);window.addEventListen
 
 
 async function loadModelStockDirectory(){try{const index=await window.NiftyScopePrivate.getUniverse();STOCKS=index.stocks.map(x=>[x.symbol,x.name||x.symbol,true]);const el=$("universeStatus");if(el)el.textContent=index.stocks.length+" official Nifty 500 constituents · type any other NSE stock to search Upstox";}catch(e){const el=$("universeStatus");if(el)el.textContent="Nifty 500 list unavailable: "+e.message;}}
-loadModelStockDirectory();renderIndependentTrendAlignment();
+loadModelStockDirectory();renderIndependentTrendAlignment();loadTradePlanVariants(state.symbol);
 // Interface 03 uses isolated Upstox live and historical data via replay.js; calculations are kept within Model Lab.
 
 
@@ -210,7 +224,7 @@ if(opportunityRows)opportunityRows.addEventListener("click",e=>{const b=e.target
  "Local market diagnostics":"Market context such as opening gap, liquidity and relative strength. Unconnected data is labelled unavailable.",
  "Indicator detail":"Indicator values and interpretations for the selected stock and chart timeframe.",
  "Key levels":"Pivot reference levels from recent high, low and close. They are not guaranteed support or resistance.",
- "Trend alignment":"Five independent trend readings from their own 15m, 1h, 4h, 1D and 1W candles. Chart timeframe changes do not alter these scores.",
+ "Trend alignment":"Eight independent readings from 5m, 15m, 30m, 1h, 2h, 4h, 1D and 1W candles. BUY/SELL require EMA alignment, EMA slope and a recent range break.",
  "Live signal transitions":"Records changes in the live composite signal. Historical replay does not create live events.",
  "STREAM STATUS":"Whether the Upstox market feed is connected, paused or unavailable.",
  "TICKS PROCESSED":"Exchange tick updates processed since this page opened.",
@@ -246,7 +260,7 @@ if(opportunityRows)opportunityRows.addEventListener("click",e=>{const b=e.target
  "TARGET · 2R":"Illustrative target at 2 times the entry-to-stop risk, shown only if there is enough room before the next opposing swing level.",
  "TARGET · 3R":"Illustrative target at 3 times the entry-to-stop risk, shown only if there is enough room before the next opposing swing level."
  };
- Object.assign(help,{"STRUCTURAL STOP":"Stop is beyond the 20-candle swing with a 0.2 ATR buffer, or at least 1.2 ATR from entry. Setups requiring over 3 ATR risk are rejected.","ENTRY REFERENCE":"Latest selected candle close used as a reference entry, not an executable order price.","RISK / SHARE":"Difference between the entry reference and stop, per share.","ATR(14)":"Average True Range over 14 periods; measures typical movement.","TARGET 1 · 1.5R":"Illustrative target at 1.5 times the entry-to-stop risk.","TARGET 2 · 2R":"Illustrative target at 2 times the entry-to-stop risk.","TARGET 3 · 3R":"Illustrative target at 3 times the entry-to-stop risk.","R2":"Second resistance pivot from recent price range.","R1":"First resistance pivot from recent price range.","PIVOT":"Central pivot reference derived from recent high, low and close.","S1":"First support pivot from recent price range.","S2":"Second support pivot from recent price range.","DAILY MARKET DISCOVERY":"The scanner evaluates the selected 20-stock watchlist only when you press Scan stocks.","REAL-TIME MARKET TAPE":"Live exchange ticks and connection status supplied by Upstox.","HISTORICAL REPLAY":"Historical candle playback. Calculations use only candles up to the selected point.","NIFTYSCOPE COMPOSITE":"Overall technical score built from the displayed model components.","PRICE & TREND CONTEXT":"Latest selected stock price and the chart-timeframe trend context.","CANDLE INSPECTOR":"Details for the currently selected candle.","ENGINE CONTRIBUTIONS":"How each technical component contributes to the composite rating.","INDIAN MARKET CONTEXT":"Additional Indian-market fields; unavailable feeds are clearly labelled.","PRICE STRUCTURE":"Pivot reference levels calculated from recent price data.","TIMEFRAME AGREEMENT":"Independent 15m, 1h, 4h, 1D and 1W trend readings.","CALCULATED INDICATORS":"Technical indicators calculated from the selected chart timeframe."});
+ Object.assign(help,{"STRUCTURAL STOP":"Stop is beyond the 20-candle swing with a 0.2 ATR buffer, or at least 1.2 ATR from entry. Setups requiring over 3 ATR risk are rejected.","ENTRY REFERENCE":"Latest selected candle close used as a reference entry, not an executable order price.","RISK / SHARE":"Difference between the entry reference and stop, per share.","ATR(14)":"Average True Range over 14 periods; measures typical movement.","TARGET 1 · 1.5R":"Illustrative target at 1.5 times the entry-to-stop risk.","TARGET 2 · 2R":"Illustrative target at 2 times the entry-to-stop risk.","TARGET 3 · 3R":"Illustrative target at 3 times the entry-to-stop risk.","R2":"Second resistance pivot from recent price range.","R1":"First resistance pivot from recent price range.","PIVOT":"Central pivot reference derived from recent high, low and close.","S1":"First support pivot from recent price range.","S2":"Second support pivot from recent price range.","DAILY MARKET DISCOVERY":"The scanner evaluates the selected 20-stock watchlist only when you press Scan stocks.","REAL-TIME MARKET TAPE":"Live exchange ticks and connection status supplied by Upstox.","HISTORICAL REPLAY":"Historical candle playback. Calculations use only candles up to the selected point.","NIFTYSCOPE COMPOSITE":"Overall technical score built from the displayed model components.","PRICE & TREND CONTEXT":"Latest selected stock price and the chart-timeframe trend context.","CANDLE INSPECTOR":"Details for the currently selected candle.","ENGINE CONTRIBUTIONS":"How each technical component contributes to the composite rating.","INDIAN MARKET CONTEXT":"Additional Indian-market fields; unavailable feeds are clearly labelled.","PRICE STRUCTURE":"Pivot reference levels calculated from recent price data.","TIMEFRAME AGREEMENT":"Independent 5m, 15m, 30m, 1h, 2h, 4h, 1D and 1W trend readings.","CALCULATED INDICATORS":"Technical indicators calculated from the selected chart timeframe."});
  Object.assign(help,{"STRUCTURAL STOP":"Stop placed beyond recent swing structure with an ATR buffer. Actual fills can differ.","ENTRY REFERENCE":"Latest selected candle close used as a reference entry, not an executable order price.","RISK / SHARE":"Difference between the entry reference and stop, per share.","ATR(14)":"Average True Range over 14 periods; measures typical movement.","TARGET 1 · 1.5R":"Illustrative target at 1.5 times the entry-to-stop risk.","TARGET 2 · 2R":"Illustrative target at 2 times the entry-to-stop risk.","TARGET 3 · 3R":"Illustrative target at 3 times the entry-to-stop risk.","R2":"Second resistance pivot from recent price range.","R1":"First resistance pivot from recent price range.","PIVOT":"Central pivot reference derived from recent high, low and close.","S1":"First support pivot from recent price range.","S2":"Second support pivot from recent price range.","STOCK":"Trading symbol. Select it to open the stock in the main interface.","PRICE":"Latest price returned with the scanner candle data.","SIGNAL":"BUY or SELL directional output from the server-side model.","SCORE":"Weighted technical ranking from 0 to 100, not a win probability.","REL. VOL.":"Latest candle volume relative to the previous 20-candle average.","WHY IT APPEARS":"Reasons and individual factor scores behind the model output.","INDICATOR":"Technical calculation for the selected stock and timeframe.","VALUE":"Latest calculated indicator value.","READING":"Directional interpretation, not a standalone trade instruction.","INTERPRETATION":"Brief explanation of what the indicator reading suggests.","DAILY MARKET DISCOVERY":"The 20-stock scanner runs only when you press Scan stocks.","REAL-TIME MARKET TAPE":"Live exchange ticks and connection status from Upstox.","HISTORICAL REPLAY":"Historical candle playback using only data up to the selected point.","NIFTYSCOPE COMPOSITE":"Overall technical score built from the displayed model components.","PRICE & TREND CONTEXT":"Selected stock price and chart-timeframe context.","CANDLE INSPECTOR":"Details for the selected candle.","ENGINE CONTRIBUTIONS":"How each technical component contributes to the rating.","INDIAN MARKET CONTEXT":"Additional Indian-market fields; unavailable feeds are labelled.","PRICE STRUCTURE":"Pivot reference levels calculated from recent price data.","TIMEFRAME AGREEMENT":"Independent 15m, 1h, 4h, 1D and 1W trend readings.","CALCULATED INDICATORS":"Technical indicators for the selected chart timeframe."});
  const clean=e=>(e.textContent||"").replace(/\\s+/g," ").trim();
  function add(el,desc){

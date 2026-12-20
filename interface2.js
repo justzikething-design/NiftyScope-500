@@ -95,9 +95,9 @@ const ALIGNMENT_TFS=["5m","15m","30m","1h","2h","4h","1D","1W"];
 let alignmentRequest=0;
 const alignmentCache=new Map(),alignmentInflight=new Map();
 function independentTrend(bars){
- if(!Array.isArray(bars)||bars.length<55)return {signal:"INSUFFICIENT"};
+ if(!Array.isArray(bars)||bars.length<50)return {signal:"INSUFFICIENT"};
  const clean=bars.filter(z=>[z.close,z.high,z.low].every(v=>Number.isFinite(Number(v))));
- if(clean.length<55)return {signal:"INSUFFICIENT"};
+ if(clean.length<50)return {signal:"INSUFFICIENT"};
  const c=clean.map(z=>Number(z.close)),last=c.at(-1),e20=emaSeries(c,20),e50=emaSeries(c,50),fast=e20.at(-1),slow=e50.at(-1),prior=e20.at(-6);
  const recent=clean.slice(-12,-2),lastHigh=clean.at(-1).high,lastLow=clean.at(-1).low;
  const priorHigh=Math.max(...recent.map(z=>Number(z.high))),priorLow=Math.min(...recent.map(z=>Number(z.low)));

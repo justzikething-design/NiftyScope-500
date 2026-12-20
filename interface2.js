@@ -1,5 +1,5 @@
 let STOCKS=[["RELIANCE","Reliance Industries Ltd."],["HDFCBANK","HDFC Bank Ltd."],["ICICIBANK","ICICI Bank Ltd."],["INFY","Infosys Ltd."],["TCS","Tata Consultancy Services"],["SBIN","State Bank of India"],["BHARTIARTL","Bharti Airtel Ltd."],["ITC","ITC Ltd."],["LT","Larsen & Toubro Ltd."],["AXISBANK","Axis Bank Ltd."],["TATAMOTORS","Tata Motors Ltd."],["MARUTI","Maruti Suzuki India Ltd."],["SUNPHARMA","Sun Pharmaceutical Industries"],["BAJFINANCE","Bajaj Finance Ltd."],["KOTAKBANK","Kotak Mahindra Bank Ltd."]];
-const SCANNER_SYMBOLS=[]; // Full official Nifty 500 universe is loaded at scan time.
+const SCANNER_SYMBOLS=["RELIANCE","HDFCBANK","ICICIBANK","INFY","TCS","SBIN","BHARTIARTL","ITC","LT","AXISBANK","TATAMOTORS","MARUTI","SUNPHARMA","BAJFINANCE","KOTAKBANK","HINDUNILVR","HCLTECH","WIPRO","ASIANPAINT","NTPC"]; // Secondary 8-timeframe alignment shortlist only; main scan loads all Nifty 500.
 const rememberedSymbol=(()=>{try{return localStorage.getItem("niftyscope-last-symbol")||"RELIANCE"}catch{return "RELIANCE"}})();
 const rememberedTf=(()=>{try{return localStorage.getItem("niftyscope-last-timeframe")||"1m"}catch{return "1m"}})();
 const state={symbol:rememberedSymbol,tf:rememberedTf,filter:"all",bars:[],liveConnected:false,liveQuote:null};

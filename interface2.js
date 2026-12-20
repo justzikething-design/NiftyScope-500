@@ -1,5 +1,6 @@
 let STOCKS=[["RELIANCE","Reliance Industries Ltd."],["HDFCBANK","HDFC Bank Ltd."],["ICICIBANK","ICICI Bank Ltd."],["INFY","Infosys Ltd."],["TCS","Tata Consultancy Services"],["SBIN","State Bank of India"],["BHARTIARTL","Bharti Airtel Ltd."],["ITC","ITC Ltd."],["LT","Larsen & Toubro Ltd."],["AXISBANK","Axis Bank Ltd."],["TATAMOTORS","Tata Motors Ltd."],["MARUTI","Maruti Suzuki India Ltd."],["SUNPHARMA","Sun Pharmaceutical Industries"],["BAJFINANCE","Bajaj Finance Ltd."],["KOTAKBANK","Kotak Mahindra Bank Ltd."]];
 const SCANNER_SYMBOLS=["ONGC","COALINDIA","POWERGRID","NTPC","NHPC","SJVN","IRFC","RVNL","IRCON","NBCC","HUDCO","NMDC","NATIONALUM","SAIL","IOC","BPCL","GAIL","PETRONET","OIL","PFC","RECLTD","CANBK","BANKBARODA","PNB","UNIONBANK","IDBI","FEDERALBNK","IDFCFIRSTB","AUBANK","BANDHANBNK","INDIANB","BANKINDIA","UCOBANK","CENTRALBK","MAHABANK","IOB","YESBANK","RBLBANK","SOUTHBANK","KARURVYSYA","CUB","UJJIVANSFB","EQUITASBNK","J&KBANK","MOTHERSON","BHEL","BEL","CONCOR","GMRP&UI","ADANIPOWER","TATAPOWER","HINDALCO","VEDL","HINDZINC","TATASTEEL","CESC","SUZLON","INOXWIND","IDEA","INDUSTOWER","HFCL","IREDA","MANAPPURAM","IIFL","M&MFIN","LTF","HDFCLIFE","ICICIPRULI","LICI","DABUR","EMAMILTD","BIOCON","LAURUSLABS","NATCOPHARM","GRANULES","ASHOKLEY","AMBUJACEM","VGUARD","CROMPTON","VOLTAS","BLUESTARCO","DELHIVERY","VRLLOG","BSE","JIOFIN","TATAMOTORS","WIPRO","HCLTECH","ITC","HINDUNILVR","TATACONSUM","GODREJCP","MARICO","ZYDUSLIFE","AUROPHARMA","LUPIN","CIPLA","TORNTPHARM","APOLLOTYRE","MRF"]; // 100-stock lower-price candidate pool; current market price is checked before scoring.
+const ALIGNMENT_SYMBOLS=["RELIANCE","HDFCBANK","ICICIBANK","INFY","TCS","SBIN","BHARTIARTL","ITC","LT","AXISBANK","TATAMOTORS","MARUTI","SUNPHARMA","BAJFINANCE","KOTAKBANK","HINDUNILVR","HCLTECH","WIPRO","ASIANPAINT","NTPC"];
 const rememberedSymbol=(()=>{try{return localStorage.getItem("niftyscope-last-symbol")||"RELIANCE"}catch{return "RELIANCE"}})();
 const rememberedTf=(()=>{try{return localStorage.getItem("niftyscope-last-timeframe")||"1m"}catch{return "1m"}})();
 const state={symbol:rememberedSymbol,tf:rememberedTf,filter:"all",bars:[],liveConnected:false,liveQuote:null};
@@ -210,12 +211,12 @@ async function scanModelOpportunities(){
   const directory=await window.NiftyScopePrivate.getStockDirectory();
   const listed=new Set((directory.stocks||[]).map(x=>x.symbol));
   const stocks=SCANNER_SYMBOLS.filter(symbol=>listed.has(symbol));
-  if(stocks.length<80)throw new Error("Only "+stocks.length+" of the 100 candidate symbols matched the current Nifty 500 directory. Scan stopped.");
+  if(stocks.length<50)throw new Error("Only "+stocks.length+" candidate symbols matched the current Nifty 500 directory. Scan stopped.");
   if(status)status.textContent="Checking live/latest prices · "+stocks.length+" candidates · 0/"+stocks.length;
   const worker=async symbol=>{
    try{
     const data=await window.NiftyScopePrivate.getMarket(symbol,scanTf);
-    const price=Number(data.lastPrice??data.candles?.at(-1)?.close);
+    const price=Number(data.candles?.at(-1)?.close);
     if(!Number.isFinite(price)||price<=0)throw new Error("No valid latest price");
     if(price>1000){overCap.push(symbol);return;}
     eligible++;
@@ -261,14 +262,14 @@ async function scanTrendAlignedStocks(){
   const mandatory=["30m","2h"].every(tf=>readings[tf]===direction);
   if(aligned.length>=5&&mandatory&&opposing.length<=1)found.push({symbol,direction,aligned,opposing,readings});
   done++;
-  if(run===alignedScanRun)status.textContent="Checking watchlist · "+done+"/"+SCANNER_SYMBOLS.length+" · "+found.length+" aligned so far";
+  if(run===alignedScanRun)status.textContent="Checking watchlist · "+done+"/"+ALIGNMENT_SYMBOLS.length+" · "+found.length+" aligned so far";
  };
  try{
-  for(let i=0;i<SCANNER_SYMBOLS.length;i+=2)await Promise.all(SCANNER_SYMBOLS.slice(i,i+2).map(worker));
+  for(let i=0;i<ALIGNMENT_SYMBOLS.length;i+=2)await Promise.all(ALIGNMENT_SYMBOLS.slice(i,i+2).map(worker));
   if(run!==alignedScanRun)return;
   found.sort((a,b)=>b.aligned.length-a.aligned.length||a.opposing.length-b.opposing.length);
   rows.innerHTML=found.length?found.map(x=>'<tr><td><button class="scanner-symbol" data-symbol="'+x.symbol+'">'+x.symbol+'</button></td><td class="'+(x.direction==="BUY"?"scanner-buy":"scanner-sell")+'">'+x.direction+'</td><td>'+x.aligned.length+'/8 · '+x.aligned.join(", ")+'</td><td>'+x.opposing.length+'</td><td>'+ALIGNMENT_TFS.map(tf=>tf+":"+x.readings[tf]).join(" · ")+'</td></tr>').join(""):'<tr><td colspan="5">No stocks met the alignment rule. This is not a scan failure; no symbol had 5/8 agreement including both 30m and 2h.</td></tr>';
-  status.textContent="Completed · "+found.length+" aligned stocks from "+SCANNER_SYMBOLS.length+" checked · "+new Date().toLocaleString("en-IN",{timeZone:"Asia/Kolkata"});
+  status.textContent="Completed · "+found.length+" aligned stocks from "+ALIGNMENT_SYMBOLS.length+" checked · "+new Date().toLocaleString("en-IN",{timeZone:"Asia/Kolkata"});
  }catch(e){status.textContent="Alignment scan failed: "+e.message;}
  finally{if(run===alignedScanRun){btn.disabled=false;btn.textContent="Find trend-aligned stocks";}}
 }

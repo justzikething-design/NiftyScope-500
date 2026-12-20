@@ -211,6 +211,44 @@ restoreOpportunitySnapshot(state.tf);
 if(scanButton)scanButton.addEventListener("click",scanModelOpportunities);
 const opportunityRows=$("opportunityRows");
 if(opportunityRows)opportunityRows.addEventListener("click",e=>{const b=e.target.closest("[data-symbol]");if(b)choose(b.dataset.symbol);});
+async function scanTrendAlignedStocks(){
+ const btn=$("scanAlignedBtn"),rows=$("alignedRows"),status=$("alignedStatus");
+ if(!btn||!rows||!status||!window.NiftyScopePrivate)return;
+ const run=++alignedScanRun;btn.disabled=true;btn.textContent="Checking alignment…";
+ rows.innerHTML='<tr><td colspan="5">Checking the 20-stock watchlist across 5m, 15m, 30m, 1h, 2h, 4h, 1D and 1W…</td></tr>';
+ const found=[],failures=[];let done=0;
+ const worker=async symbol=>{
+  const readings={};
+  for(const tf of ALIGNMENT_TFS){
+   try{
+    const cached=window.NiftyScopePrivate.getCachedMarket(symbol,tf);
+    const age=cached?.fetchedAt?Date.now()-Date.parse(cached.fetchedAt):Infinity;
+    const data=cached?.candles?.length&&age<900000?cached:await window.NiftyScopePrivate.getMarket(symbol,tf);
+    readings[tf]=independentTrend(data.candles).signal;
+   }catch{readings[tf]="INSUFFICIENT";}
+  }
+  const buys=ALIGNMENT_TFS.filter(tf=>readings[tf]==="BUY"),sells=ALIGNMENT_TFS.filter(tf=>readings[tf]==="SELL");
+  const direction=buys.length>=sells.length?"BUY":"SELL",aligned=direction==="BUY"?buys:sells,opposing=direction==="BUY"?sells:buys;
+  const mandatory=["30m","2h"].every(tf=>readings[tf]===direction);
+  if(aligned.length>=5&&mandatory&&opposing.length<=1)found.push({symbol,direction,aligned,opposing,readings});
+  done++;
+  if(run===alignedScanRun)status.textContent="Checking watchlist · "+done+"/"+SCANNER_SYMBOLS.length+" · "+found.length+" aligned so far";
+ };
+ try{
+  for(let i=0;i<SCANNER_SYMBOLS.length;i+=2)await Promise.all(SCANNER_SYMBOLS.slice(i,i+2).map(worker));
+  if(run!==alignedScanRun)return;
+  found.sort((a,b)=>b.aligned.length-a.aligned.length||a.opposing.length-b.opposing.length);
+  rows.innerHTML=found.length?found.map(x=>'<tr><td><button class="scanner-symbol" data-symbol="'+x.symbol+'">'+x.symbol+'</button></td><td class="'+(x.direction==="BUY"?"scanner-buy":"scanner-sell")+'">'+x.direction+'</td><td>'+x.aligned.length+'/8 · '+x.aligned.join(", ")+'</td><td>'+x.opposing.length+'</td><td>'+ALIGNMENT_TFS.map(tf=>tf+":"+x.readings[tf]).join(" · ")+'</td></tr>').join(""):'<tr><td colspan="5">No stocks met the alignment rule. This is not a scan failure; no symbol had 5/8 agreement including both 30m and 2h.</td></tr>';
+  status.textContent="Completed · "+found.length+" aligned stocks from "+SCANNER_SYMBOLS.length+" checked · "+new Date().toLocaleString("en-IN",{timeZone:"Asia/Kolkata"});
+ }catch(e){status.textContent="Alignment scan failed: "+e.message;}
+ finally{if(run===alignedScanRun){btn.disabled=false;btn.textContent="Find trend-aligned stocks";}}
+}
+let alignedScanRun=0;
+const alignedButton=$("scanAlignedBtn");
+if(alignedButton)alignedButton.addEventListener("click",scanTrendAlignedStocks);
+const alignedRows=$("alignedRows");
+if(alignedRows)alignedRows.addEventListener("click",e=>{const b=e.target.closest("[data-symbol]");if(b)choose(b.dataset.symbol);});
+
 
 // Exact-label help icons. Hover/focus explains on desktop; tap opens on mobile.
 (()=>{

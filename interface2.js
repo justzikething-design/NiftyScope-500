@@ -112,7 +112,8 @@ function paintAlignment(values){
   const v=values.get(tf),signal=v?.signal||"INSUFFICIENT",cls=signal==="BUY"?"align-buy":signal==="SELL"?"align-sell":"";
   return '<div class="align-cell"><span>'+tf.toUpperCase()+'</span><b class="'+cls+'">'+signal+'</b></div>';
  }).join("");
- const counts=["BUY","SELL","MIXED","INSUFFICIENT"].map(k=>k+" "+[...values.values()].filter(v=>v.signal===k).length).join(" · ");\n const note=box.parentElement?.querySelector(".method-note");
+ const counts=["BUY","SELL","MIXED","INSUFFICIENT"].map(k=>k+" "+[...values.values()].filter(v=>v.signal===k).length).join(" · ");
+ const note=box.parentElement?.querySelector(".method-note");
  if(note)note.textContent="Alignment: "+counts+". BUY/SELL require price vs EMA20/EMA50, EMA20 slope and a recent range break. MIXED = conditions disagree. INSUFFICIENT = not enough candles. Each timeframe is independent of chart selection.";
 }
 async function renderIndependentTrendAlignment(){

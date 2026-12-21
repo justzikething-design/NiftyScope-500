@@ -1,6 +1,6 @@
 /* Shared Upstox Market Data Feed V3 client. The one-time socket URL is issued server-side; the access token never enters browser code. */
 (()=>{
- let socket=null,activeSymbol="",manual=false,retryTimer=null,retryDelay=1000,pulseTimer=null,sessionTimer=null,latest=null,lastDelivered=null,handlers={onTick:null,onStatus:null},instrumentKey="";
+ let socket=null,activeSymbol="",manual=false,generation=0,retryTimer=null,retryDelay=1000,pulseTimer=null,sessionTimer=null,latest=null,lastDelivered=null,handlers={onTick:null,onStatus:null},instrumentKey="";
  const encoder=new TextEncoder();
  function status(s,detail=""){handlers.onStatus?.(s,detail);}
  function fields(bytes){
@@ -36,24 +36,39 @@
   }return out;
  }
  async function open(){
-  if(manual||!activeSymbol)return;
+  const run=generation,symbol=activeSymbol;
+  if(manual||!symbol)return;
   status("authorizing","Requesting a secure Upstox stream URL");
   try{
-   const ins=await window.NiftyScopePrivate.getInstrument(activeSymbol);instrumentKey=ins.instrument_key;
+   const ins=await window.NiftyScopePrivate.getInstrument(symbol);
+   if(run!==generation||manual||symbol!==activeSymbol)return;
+   const key=ins.instrument_key;
    const r=await fetch("/api/upstox/authorize",{headers:{accept:"application/json"},cache:"no-store"});
-   const auth=await r.json();if(auth.code==="MARKET_CLOSED"){status("closed",auth.error||"Market closed");return;}if(!r.ok)throw new Error(auth.error||"Feed authorization failed");
+   const auth=await r.json();
+   if(run!==generation||manual||symbol!==activeSymbol)return;
+   if(auth.code==="MARKET_CLOSED"){status("closed",auth.error||"Market closed");return;}
+   if(!r.ok)throw new Error(auth.error||"Feed authorization failed");
    await new Promise((resolve,reject)=>{
-    socket=new WebSocket(auth.url);socket.binaryType="arraybuffer";
-    const timeout=setTimeout(()=>reject(new Error("WebSocket connection timed out")),12000);
-    socket.onopen=()=>{clearTimeout(timeout);retryDelay=1000;socket.send(encoder.encode(JSON.stringify({guid:"niftyscope-"+Date.now(),method:"sub",data:{mode:"ltpc",instrumentKeys:[instrumentKey]}})));status("connected","Live exchange ticks received over WebSocket");resolve();};
-    socket.onmessage=async ev=>{try{const buffer=ev.data instanceof Blob?await ev.data.arrayBuffer():ev.data;for(const q of decodeResponse(new Uint8Array(buffer))){if(q.instrumentKey!==instrumentKey)continue;latest={...q,symbol:activeSymbol,receivedAt:Date.now(),source:"Upstox WebSocket"};}}catch(e){status("decode-error",e.message);}};
-    socket.onerror=()=>{clearTimeout(timeout);status("error","WebSocket transport error");};
-    socket.onclose=()=>{clearTimeout(timeout);socket=null;if(!manual){status("reconnecting","Stream disconnected; retrying automatically");schedule();}};
+    const ws=new WebSocket(auth.url);socket=ws;ws.binaryType="arraybuffer";
+    const timeout=setTimeout(()=>{if(run===generation&&socket===ws)reject(new Error("WebSocket connection timed out"));},12000);
+    ws.onopen=()=>{
+     if(run!==generation||socket!==ws){ws.close();return;}
+     clearTimeout(timeout);retryDelay=1000;
+     ws.send(encoder.encode(JSON.stringify({guid:"niftyscope-"+Date.now(),method:"sub",data:{mode:"ltpc",instrumentKeys:[key]}})));
+     status("connected","Live exchange ticks received over WebSocket");resolve();
+    };
+    ws.onmessage=async ev=>{
+     if(run!==generation||socket!==ws)return;
+     try{const buffer=ev.data instanceof Blob?await ev.data.arrayBuffer():ev.data;if(run!==generation||socket!==ws)return;for(const q of decodeResponse(new Uint8Array(buffer))){if(q.instrumentKey!==key)continue;latest={...q,symbol,receivedAt:Date.now(),source:"Upstox WebSocket"};}}
+     catch(e){if(run===generation)status("decode-error",e.message);}
+    };
+    ws.onerror=()=>{clearTimeout(timeout);if(run===generation)status("error","WebSocket transport error");};
+    ws.onclose=()=>{clearTimeout(timeout);if(socket===ws)socket=null;if(run===generation&&!manual){status("reconnecting","Stream disconnected; retrying automatically");schedule();}};
    });
-  }catch(e){status("reconnecting",e.message);schedule();}
+  }catch(e){if(run===generation&&!manual){status("reconnecting",e.message);schedule();}}
  }
  function schedule(){if(manual||retryTimer)return;retryTimer=setTimeout(()=>{retryTimer=null;retryDelay=Math.min(30000,retryDelay*2);open();},retryDelay);}
- function stop(){manual=true;if(retryTimer)clearTimeout(retryTimer);retryTimer=null;if(pulseTimer)clearInterval(pulseTimer);pulseTimer=null;if(sessionTimer)clearInterval(sessionTimer);sessionTimer=null;if(socket){const s=socket;socket=null;s.close();}latest=null;lastDelivered=null;}
+ function stop(){generation++;manual=true;if(retryTimer)clearTimeout(retryTimer);retryTimer=null;if(pulseTimer)clearInterval(pulseTimer);pulseTimer=null;if(sessionTimer)clearInterval(sessionTimer);sessionTimer=null;if(socket){const s=socket;socket=null;s.close();}latest=null;lastDelivered=null;}
  function start(symbol,callbacks={}){
   const sym=String(symbol||"").trim().toUpperCase();if(!sym)return;
   if(activeSymbol===sym&&socket&&socket.readyState<=1){handlers=callbacks;return;}

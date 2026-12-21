@@ -119,7 +119,7 @@ function independentTrend(bars){
  // Trend alignment is a trend-state reading, not a fresh breakout detector.
  if(!Array.isArray(bars))return {signal:"INSUFFICIENT",reason:"NO_CANDLES"};
  const clean=bars.filter(z=>[z.close,z.high,z.low].every(v=>Number.isFinite(Number(v))&&Number(v)>0)).sort((a,b)=>(Date.parse(a.time||a.timestamp)||0)-(Date.parse(b.time||b.timestamp)||0));
- if(clean.length<55)return {signal:"INSUFFICIENT",reason:"NEED_55_COMPLETED_CANDLES",count:clean.length};
+ if(clean.length<50)return {signal:"INSUFFICIENT",reason:"NEED_50_COMPLETED_CANDLES",count:clean.length};
  const c=clean.map(z=>Number(z.close)),last=c.at(-1),e20=emaSeries(c,20),e50=emaSeries(c,50),fast=e20.at(-1),slow=e50.at(-1),fastPrior=e20.at(-6),slowPrior=e50.at(-6);
  if(![last,fast,slow,fastPrior,slowPrior].every(Number.isFinite))return {signal:"INSUFFICIENT",reason:"INVALID_INDICATORS"};
  const rising=fast>fastPrior&&slow>=slowPrior,falling=fast<fastPrior&&slow<=slowPrior;
@@ -215,7 +215,7 @@ loadModelStockDirectory();renderIndependentTrendAlignment();loadTradePlanVariant
 
 
 
-const SCANNER_CACHE_KEY="niftyscope-model3-opportunities-v1";
+const SCANNER_CACHE_KEY="niftyscope-model3-opportunities-v2";
 let scannerRunSequence=0;
 function scannerCacheKey(tf){return SCANNER_CACHE_KEY+"-"+String(tf||"1m");}
 function renderOpportunityResults(results,meta={}){
@@ -286,9 +286,10 @@ async function scanModelOpportunities(){
     try{
      const cached=window.NiftyScopePrivate.getCachedMarket(item.symbol,tf);
      const age=cached?.fetchedAt?Date.now()-Date.parse(cached.fetchedAt):Infinity;
+     const ttl={"5m":5*60_000,"15m":15*60_000,"30m":30*60_000,"1h":60*60_000,"2h":2*60*60_000,"4h":4*60*60_000,"1D":24*60*60_000,"1W":7*24*60*60_000}[tf];
      let data=cached;
-     // Fetch missing or stale timeframe candles instead of mislabelling them as insufficient.
-     if(!cached?.candles||cached.candles.length<55||age>=900000)data=await window.NiftyScopePrivate.getMarket(item.symbol,tf);
+     // Reuse completed candles for their natural timeframe lifetime; refetch only missing/expired caches.
+     if(!cached?.candles||cached.candles.length<50||age>=ttl)data=await window.NiftyScopePrivate.getMarket(item.symbol,tf);
      const trend=independentTrend(data?.candles);
      readings[tf]=trend.signal==="INSUFFICIENT"?{signal:"INSUFFICIENT",reason:trend.reason||"NOT_ENOUGH_CANDLES"}:trend;
     }catch(e){readings[tf]={signal:"UNAVAILABLE",reason:e?.message||"DATA_FETCH_FAILED"};}

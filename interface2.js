@@ -116,16 +116,16 @@ const ALIGNMENT_TFS=["5m","15m","30m","1h","2h","4h","1D","1W"];
 let alignmentRequest=0;
 const alignmentCache=new Map(),alignmentInflight=new Map();
 function independentTrend(bars){
- if(!Array.isArray(bars)||bars.length<50)return {signal:"INSUFFICIENT"};
- const clean=bars.filter(z=>[z.close,z.high,z.low].every(v=>Number.isFinite(Number(v))));
- if(clean.length<50)return {signal:"INSUFFICIENT"};
- const c=clean.map(z=>Number(z.close)),last=c.at(-1),e20=emaSeries(c,20),e50=emaSeries(c,50),fast=e20.at(-1),slow=e50.at(-1),prior=e20.at(-6);
- const recent=clean.slice(-12,-2),lastHigh=clean.at(-1).high,lastLow=clean.at(-1).low;
- const priorHigh=Math.max(...recent.map(z=>Number(z.high))),priorLow=Math.min(...recent.map(z=>Number(z.low)));
- if(![last,fast,slow,prior,lastHigh,lastLow,priorHigh,priorLow].every(Number.isFinite))return {signal:"INSUFFICIENT"};
- const up=last>fast&&fast>slow&&fast>prior&&lastHigh>=priorHigh;
- const down=last<fast&&fast<slow&&fast<prior&&lastLow<=priorLow;
- return {signal:up?"BUY":down?"SELL":"MIXED"};
+ // Trend alignment is a trend-state reading, not a fresh breakout detector.
+ if(!Array.isArray(bars))return {signal:"INSUFFICIENT",reason:"NO_CANDLES"};
+ const clean=bars.filter(z=>[z.close,z.high,z.low].every(v=>Number.isFinite(Number(v))&&Number(v)>0)).sort((a,b)=>(Date.parse(a.time||a.timestamp)||0)-(Date.parse(b.time||b.timestamp)||0));
+ if(clean.length<55)return {signal:"INSUFFICIENT",reason:"NEED_55_COMPLETED_CANDLES",count:clean.length};
+ const c=clean.map(z=>Number(z.close)),last=c.at(-1),e20=emaSeries(c,20),e50=emaSeries(c,50),fast=e20.at(-1),slow=e50.at(-1),fastPrior=e20.at(-6),slowPrior=e50.at(-6);
+ if(![last,fast,slow,fastPrior,slowPrior].every(Number.isFinite))return {signal:"INSUFFICIENT",reason:"INVALID_INDICATORS"};
+ const rising=fast>fastPrior&&slow>=slowPrior,falling=fast<fastPrior&&slow<=slowPrior;
+ const bullish=last>fast&&fast>slow&&rising;
+ const bearish=last<fast&&fast<slow&&falling;
+ return {signal:bullish?"BUY":bearish?"SELL":"MIXED",close:last,ema20:fast,ema50:slow,ema20Slope:fast-fastPrior,ema50Slope:slow-slowPrior,count:clean.length};
 }
 function paintAlignment(values){
  const box=$("alignment");if(!box)return;

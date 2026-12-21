@@ -55,7 +55,7 @@ function updateStockIntelligence(x,s){
  const title=$("intelligenceTitle"),summary=$("intelligenceSummary"),positive=$("intelligencePositive"),risks=$("intelligenceRisks"),action=$("intelligenceAction"),confidence=$("intelligenceConfidence");
  if(!title||!summary)return;
  if(!x||!s){title.textContent="Waiting for sufficient market data";summary.textContent="No analysis is produced until enough valid candles are available.";positive.innerHTML="<li>Awaiting readings</li>";risks.innerHTML="<li>Awaiting readings</li>";action.textContent="Wait for verified market data.";confidence.textContent="NO DATA";return;}
- const c=x.last.close,e20=x.e20.at(-1),e50=x.e50.at(-1),r=x.r,atrValue=x.a,rv=Number.isFinite(x.rv)?x.rv:0;
+ const c=x.last.close,e20=x.e20.at(-1),e50=x.e50.at(-1),r=Number.isFinite(x.r)?x.r:50,atrValue=Number.isFinite(x.a)?x.a:0,rv=Number.isFinite(x.rv)?x.rv:0;
  const up=c>e20&&e20>e50,down=c<e20&&e20<e50,macdUp=x.m.hist>0;
  const prior=x.b.slice(-21,-1),hi=Math.max(...prior.map(z=>z.high)),lo=Math.min(...prior.map(z=>z.low));
  const breakout=c>hi,breakdown=c<lo,dist=atrValue>0?Math.abs(c-e20)/atrValue:0;

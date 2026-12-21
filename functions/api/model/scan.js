@@ -5,12 +5,27 @@ const mean=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:0;
 function ema(a,n){if(!a.length)return 0;const k=2/(n+1);let v=a[0];for(let i=1;i<a.length;i++)v=a[i]*k+v*(1-k);return v;}
 function rsi(a,n=14){if(a.length<n+1)return 50;let g=0,l=0;for(let i=a.length-n;i<a.length;i++){const d=a[i]-a[i-1];g+=Math.max(0,d);l+=Math.max(0,-d);}const ag=g/n,al=l/n;return al===0?100:100-100/(1+ag/al);}
 function adx(bars,n=14){
- const rows=bars.slice(-(n+1));if(rows.length<n+1)return {adx:0,plus:0,minus:0};let tr=0,p=0,m=0;for(let i=1;i<rows.length;i++){const c=rows[i],q=rows[i-1],up=c.high-q.high,down=q.low-c.low;tr+=Math.max(c.high-c.low,Math.abs(c.high-q.close),Math.abs(c.low-q.close));p+=up>down&&up>0?up:0;m+=down>up&&down>0?down:0;}const plus=tr?100*p/tr:0,minus=tr?100*m/tr:0;return {adx:100*Math.abs(plus-minus)/(plus+minus||1),plus,minus};
+ const tr=[],plusDm=[],minusDm=[];
+ for(let i=1;i<bars.length;i++){
+  const c=bars[i],p=bars[i-1],up=c.high-p.high,down=p.low-c.low;
+  tr.push(Math.max(c.high-c.low,Math.abs(c.high-p.close),Math.abs(c.low-p.close)));
+  plusDm.push(up>down&&up>0?up:0);minusDm.push(down>up&&down>0?down:0);
+ }
+ const dx=[];
+ for(let i=n-1;i<tr.length;i++){
+  const t=tr.slice(i-n+1,i+1).reduce((x,y)=>x+y,0);
+  const p=plusDm.slice(i-n+1,i+1).reduce((x,y)=>x+y,0);
+  const m=minusDm.slice(i-n+1,i+1).reduce((x,y)=>x+y,0);
+  const pdi=t?100*p/t:0,mdi=t?100*m/t:0;
+  dx.push({value:100*Math.abs(pdi-mdi)/(pdi+mdi||1),plus:pdi,minus:mdi});
+ }
+ const latest=dx.at(-1)||{value:0,plus:0,minus:0};
+ return {adx:mean(dx.slice(-n).map(x=>x.value)),plus:latest.plus,minus:latest.minus};
 }
 function analyse(bars,mode="intraday"){
  const c=bars.map(x=>x.close),last=bars.at(-1),prev=bars.at(-2),prior=bars.slice(-21,-1);
  const e9=ema(c.slice(-80),9),e20=ema(c.slice(-100),20),e50=ema(c.slice(-150),50),e100=ema(c.slice(-200),100);
- const r=rsi(c),fast=ema(c.slice(-100),12),slow=ema(c.slice(-100),26),macd=fast-slow,macdSignal=ema(c.slice(-80).map((v,i)=>i?0:0),9); // replaced below with MACD series
+ const r=rsi(c),fast=ema(c.slice(-100),12),slow=ema(c.slice(-100),26),macd=fast-slow;
  const macdSeries=[];for(let i=0;i<c.length;i++)macdSeries.push(ema(c.slice(0,i+1),12)-ema(c.slice(0,i+1),26));
  const hist=macdSeries.at(-1)-ema(macdSeries.slice(-80),9),prevHist=macdSeries.at(-2)-ema(macdSeries.slice(-81,-1),9);
  const tr=bars.slice(-14).map((x,i)=>{const p=bars[bars.length-14+i-1]||x;return Math.max(x.high-x.low,Math.abs(x.high-p.close),Math.abs(x.low-p.close));});

@@ -9,11 +9,11 @@ export async function onRequestPost({request}){
  try{
   const body=await request.json(),symbol=String(body.symbol||"").toUpperCase(),timeframe=String(body.timeframe||"");
   const raw=Array.isArray(body.candles)?body.candles:[];
-  if(!/^[A-Z0-9&._-]{1,24}$/.test(symbol)||!/^(1m|5m|15m|30m|1h|2h|4h|1D|1W)$/.test(timeframe)||raw.length<55||raw.length>500)
-   return reply({error:"Invalid symbol, timeframe or candle count (55–500 required)."},400);
+  if(!/^[A-Z0-9&._-]{1,24}$/.test(symbol)||!/^(1m|5m|15m|30m|1h|2h|4h|1D|1W)$/.test(timeframe)||raw.length<50||raw.length>500)
+   return reply({error:"Invalid symbol, timeframe or candle count (50–500 required)."},400);
   const bars=raw.map(x=>({open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close),volume:Number.isFinite(Number(x.volume))?Number(x.volume):0}))
    .filter(x=>[x.open,x.high,x.low,x.close].every(Number.isFinite)&&x.high>=Math.max(x.open,x.close)&&x.low<=Math.min(x.open,x.close)&&x.high>=x.low);
-  if(bars.length<55)return reply({error:"Insufficient valid OHLC candles; at least 55 are required."},400);
+  if(bars.length<50)return reply({error:"Insufficient valid OHLC candles; at least 50 are required."},400);
   const recent=bars.slice(-100),closes=recent.map(x=>x.close),last=recent.at(-1),prev=recent.at(-2);
   const e9=ema(closes.slice(-60),9),e20=ema(closes.slice(-80),20),e50=ema(closes,50),r=rsi(closes),strength=adx(recent);
   const atr=mean(recent.slice(-14).map((c,i,a)=>{const q=recent[recent.length-14+i-1]||c;return Math.max(c.high-c.low,Math.abs(c.high-q.close),Math.abs(c.low-q.close));}));

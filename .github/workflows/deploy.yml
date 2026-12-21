@@ -31,6 +31,7 @@ jobs:
           node --check replay.js
           node --check live.js
           node --check live-copy.js
+          node --check original.js
           node --check interface2.js
           node --check interface2-replay.js
           node --check interface2-private-data.js
@@ -56,6 +57,8 @@ jobs:
           test -s live.js
           test -s live-copy.html
           test -s live-copy.js
+          test -s original.html
+          test -s original.js
           test -s interface2.js
           test -s interface2-replay.js
           test -s interface2.css
@@ -91,7 +94,7 @@ jobs:
           BUILD_DIR="$RUNNER_TEMP/niftyscope-dist"
           mkdir -p "$BUILD_DIR"
           rsync -a --delete --exclude='.git' --exclude='.github' --exclude='node_modules' ./ "$BUILD_DIR/"
-          for file in app.js interface2.js interface2-replay.js interface2-private-data.js interface2-live-stream.js classic.js live.js live-copy.js replay.js private-data.js live-stream.js; do
+          for file in app.js interface2.js interface2-replay.js interface2-private-data.js interface2-live-stream.js classic.js live.js live-copy.js original.js replay.js private-data.js live-stream.js; do
             test -s "$BUILD_DIR/$file"
             OUT_DIR="$RUNNER_TEMP/niftyscope-obfuscate"
             rm -rf "$OUT_DIR"
@@ -204,6 +207,10 @@ jobs:
           grep -qi 'Testing Model' "$TMP"
           fetch_page "/live.js"
           fetch_page "/live-copy.html"
+          fetch_page "/original.html"
+          grep -qi "Original" "$TMP"
+          grep -qi "TREND ALIGNMENT" "$TMP"
+          fetch_page "/original.js"
           grep -qi 'TREND ALIGNMENT' "$TMP"
           fetch_page "/live-copy.js"
           fetch_page "/replay.js"

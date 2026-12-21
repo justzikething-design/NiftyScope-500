@@ -217,7 +217,7 @@ jobs:
           SCAN_RESPONSE="$RUNNER_TEMP/niftyscope-scan-response.json"
           node - "$SCAN_REQUEST" <<'NODE'
           const fs=require("fs");
-          const candles=Array.from({length:40},(_,i)=>({open:100+i*.3,high:101+i*.3,low:99+i*.3,close:100.2+i*.3,volume:1000+i*10}));
+          const candles=Array.from({length:60},(_,i)=>({open:100+i*.3,high:101+i*.3,low:99+i*.3,close:100.2+i*.3,volume:1000+i*10}));
           fs.writeFileSync(process.argv[2],JSON.stringify({symbol:"RELIANCE",timeframe:"15m",candles}));
           NODE
           SCAN_CODE=$(curl -sS -o "$SCAN_RESPONSE" -w "%{http_code}" -X POST "$BASE/api/model/scan" -H "content-type: application/json" --data-binary @"$SCAN_REQUEST")

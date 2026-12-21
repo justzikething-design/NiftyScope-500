@@ -31,6 +31,8 @@ jobs:
           node --check replay.js
           node --check live.js
           node --check original.js
+          node --check original-replay.js
+          node --check original-live-stream.js
           node --check interface2.js
           node --check interface2-replay.js
           node --check interface2-private-data.js
@@ -56,6 +58,8 @@ jobs:
           test -s live.js
           test -s original.html
           test -s original.js
+          test -s original-replay.js
+          test -s original-live-stream.js
           test -s interface2.js
           test -s interface2-replay.js
           test -s interface2.css
@@ -208,6 +212,10 @@ jobs:
           grep -qi 'id="liveStreamState"' "$TMP"
           fetch_page "/original.js"
           grep -q 'SCANNER_SYMBOLS' "$TMP"
+          fetch_page "/original-replay.js"
+          fetch_page "/original-live-stream.js"
+          grep -q 'original-live-stream.js' <(curl -L -sS "$BASE/original.html")
+          grep -q 'original-replay.js' <(curl -L -sS "$BASE/original.html")
           fetch_page "/replay.js"
           fetch_page "/private-data.js"
           fetch_page "/live-stream.js"

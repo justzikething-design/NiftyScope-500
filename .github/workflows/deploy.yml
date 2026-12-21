@@ -213,8 +213,12 @@ jobs:
           fetch_page "/original.html"
           grep -qi "Original" "$TMP"
           grep -qi 'id="liveStreamState"' "$TMP"
+          grep -q 'id="scannerMode"' "$TMP"
+          grep -q 'id="intelligenceSummary"' "$TMP"
           fetch_page "/original.js"
           grep -q 'SCANNER_SYMBOLS' "$TMP"
+          grep -q 'updateStockIntelligence' "$TMP"
+          grep -q 'scannerMode' "$TMP"
           fetch_page "/original-replay.js"
           fetch_page "/original-live-stream.js"
           grep -q 'original-live-stream.js' <(curl -L -sS "$BASE/original.html")
@@ -242,8 +246,8 @@ jobs:
           if [ "$SCAN_CODE" != "200" ]; then echo "Server-side scanner failed: HTTP $SCAN_CODE"; cat "$SCAN_RESPONSE"; exit 1; fi
           node - "$SCAN_RESPONSE" <<'NODE'
           const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[2],"utf8"));
-          if(j.symbol!=="RELIANCE"||!["BUY","SELL","WATCH"].includes(j.signal)||!Number.isFinite(j.score))throw new Error("Invalid server-side scanner response: "+JSON.stringify(j));
-          console.log("Server-side opportunity scoring verified · "+j.symbol+" · "+j.signal+" · "+j.score);
+          if(j.symbol!=="RELIANCE"||!["BUY","SELL","WATCH"].includes(j.signal)||!Number.isFinite(j.score)||!j.analysis?.summary||!Number.isFinite(j.indicators?.adx)||!j.plan?.stopLoss)throw new Error("Invalid adaptive intelligence response: "+JSON.stringify(j));
+          console.log("Adaptive technical intelligence verified · "+j.symbol+" · "+j.signal+" · "+j.score+" · ADX "+j.indicators.adx);
           NODE
           node - "$TMP" <<'NODE'
           const fs=require('fs');

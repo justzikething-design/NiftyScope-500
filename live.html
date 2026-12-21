@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f3f6fb"><meta name="description" content="NiftyScope 500 — Indian market technical intelligence">
-<title>NiftyScope 500 | Interface 03 Model Lab</title>
+<title>NiftyScope 500 | Testing Model</title>
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body class="model-lab-page">
@@ -17,8 +17,8 @@
   <div class="sticky-hidden-status" aria-hidden="true"><span id="companyName">Reliance Industries Ltd.</span><span id="universeStatus">Loading NSE listings</span><b id="calcStatus">WAITING FOR DATA</b><small id="asOf">No cached candles loaded</small><span id="marketStatus">MODEL LAB</span></div>
 </header>
 <main>
-  <section class="welcome-row"><div><div class="eyebrow">MODEL LAB / HISTORICAL REPLAY</div><h1>See the live market beneath the price.</h1><p>A separate development workspace for testing and improving the Interface 02 model.</p></div><div class="session-card"><span class="pulse"></span><div><b>Market data connection</b><small id="connectionText">Connecting to Upstox market data</small></div></div></section>
-  <nav class="product-tabs" aria-label="Switch analysis interface"><a class="product-tab switch-tab" href="./classic.html">01&nbsp; Classic Ratings <small>TradingView-style</small></a><a class="product-tab switch-tab" href="./index.html">02&nbsp; NiftyScope Intelligence <small>Original interface</small></a><a class="product-tab active switch-tab" href="./live.html" aria-current="page">03&nbsp; Model Lab <small>Development fork of 02</small></a></nav>
+  <section class="welcome-row"><div><div class="eyebrow">TESTING MODEL / HISTORICAL REPLAY</div><h1>See the live market beneath the price.</h1><p>Separate workspace for testing model changes without replacing Model 1.</p></div><div class="session-card"><span class="pulse"></span><div><b>Market data connection</b><small id="connectionText">Connecting to Upstox market data</small></div></div></section>
+  <nav class="product-tabs" aria-label="Switch analysis interface"><a class="product-tab switch-tab" href="./index.html">Model 1 <small>Main market intelligence</small></a><a class="product-tab active switch-tab" href="./live.html" aria-current="page">Testing Model <small>Testing workspace</small></a></nav>
   <section class="panel opportunity-scanner" id="opportunityScanner">
     <div class="panel-heading"><div><span class="eyebrow">DAILY MARKET DISCOVERY</span><h2>Today's Stock Opportunities</h2><p class="subheading">Ranks the liquid watchlist using the selected timeframe's trend, momentum and relative volume.</p></div><button id="scanOpportunitiesBtn" class="replay-live-button" type="button">↻ Scan stocks</button></div>
     <div class="scanner-summary"><span id="scannerStatus">Ready to scan · live data is available during NSE market hours</span><span id="scannerCount">Not scanned</span></div>
@@ -83,7 +83,7 @@
     </article>
   </section>
   <section class="panel signal-log-panel"><div class="panel-heading"><div><span class="eyebrow">MODEL EVENT LOG</span><h2>Live signal transitions</h2><p class="subheading">Records changes in the composite rating while live data is flowing. Historical replay does not create live events.</p></div><span class="tag muted">LAST 10 CHANGES</span></div><div id="signalHistory" class="signal-history"><p class="method-note">No live signal transitions recorded yet.</p></div></section>
-  <footer><div class="brand small-brand"><span class="brand-mark">N</span><b>NIFTYSCOPE 500</b></div><span>Independent technical calculations · Not investment advice</span><span id="footerBuild">Interface 03 · Live Upstox build</span></footer>
+  <footer><div class="brand small-brand"><span class="brand-mark">N</span><b>NIFTYSCOPE 500</b></div><span>Independent technical calculations · Not investment advice</span><span id="footerBuild">Testing Model · Live Upstox build</span></footer>
 </main>
 </div>
 <script src="./private-data.js"></script><script src="./live-stream.js"></script><script src="./live.js"></script><script src="./replay.js"></script>

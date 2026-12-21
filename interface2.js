@@ -164,6 +164,7 @@ async function modelLoadLatest(options={}) {
  const refresh=$("refreshBtn"),status=$("calcStatus"),asOf=$("asOf"),market=$("marketStatus");
  if(refresh){refresh.disabled=true;refresh.classList.add("is-loading");}
  if(status)status.textContent="FETCHING "+symbol+" · "+timeframe.toUpperCase();
+ const visibleStatus=$("connectionText");if(visibleStatus)visibleStatus.textContent="Fetching "+symbol+" "+timeframe.toUpperCase()+" candles from Upstox…";
  if(asOf)asOf.textContent="Requesting completed candles from Upstox…";
  if(market)market.textContent="CONNECTING";
  try {
@@ -176,6 +177,7 @@ async function modelLoadLatest(options={}) {
   if(status)status.textContent=(data.dataQuality||data.source||"DATA READY")+" · "+count+" CANDLES";
   if(asOf)asOf.textContent="Latest candle: "+(latest?new Date(latest).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"time unavailable")+" IST";
   if(market)market.textContent=data.marketSession==="open"?"NSE LIVE SESSION":(data.cached?"CACHED DATA":"LATEST MARKET DATA");
+  if(visibleStatus)visibleStatus.textContent="Data loaded · "+count+" candles · "+(data.dataQuality||data.source||"Upstox")+" · score recalculated.";
   return data;
  } catch(e) {
   if(request!==modelMarketLoadSequence||symbol!==state.symbol||timeframe!==state.tf)return;
@@ -185,11 +187,13 @@ async function modelLoadLatest(options={}) {
    if(status)status.textContent="CACHED FALLBACK · "+cached.candles.length+" CANDLES";
    if(asOf)asOf.textContent="Refresh failed: "+(e?.message||"unknown error");
    if(market)market.textContent="CACHED · NOT LIVE";
+   if(visibleStatus)visibleStatus.textContent="Using saved candles because Upstox refresh failed: "+(e?.message||"unknown error");
   } else {
    state.bars=[];render();
    if(status)status.textContent="DATA UNAVAILABLE";
    if(asOf)asOf.textContent=e?.message||"Unable to fetch market data.";
    if(market)market.textContent="UPSTOX ERROR";
+   if(visibleStatus)visibleStatus.textContent="Market data error: "+(e?.message||"Unable to fetch candles. Check Upstox access token and API response.");
   }
   throw e;
  } finally {
@@ -280,7 +284,8 @@ async function scanModelOpportunities(){
   for(let i=0;i<actionable.length;i+=2){await Promise.all(actionable.slice(i,i+2).map(alignOne));if(runId!==scannerRunSequence)return;if(status)status.textContent="Trend alignment · "+Math.min(i+2,actionable.length)+"/"+actionable.length+" opportunities checked";}
   const savedAt=new Date().toISOString(),snapshot={savedAt,timeframe:scanTf,universe:"NIFTY500_PRICE_CAPPED_CANDIDATE_100",candidateCount:stocks.length,priceCap:1000,eligible,scored:results.length,results:actionable,overCap:overCap.length,unavailable:failures.length};
   try{localStorage.setItem(scannerCacheKey(scanTf),JSON.stringify(snapshot));}catch{}
-  renderOpportunityResults(actionable,{timeframe:scanTf,savedAt,unavailable:failures.length,status:"100-stock scan complete · "+eligible+" priced ≤ ₹1,000 · "+results.length+" scored · "+overCap.length+" above cap · "+failures.length+" unavailable · recent cache reused where available · top 20 BUY/SELL"});
+  const firstFailure=failures[0]||"";
+  renderOpportunityResults(actionable,{timeframe:scanTf,savedAt,unavailable:failures.length,status:"100-stock scan complete · "+eligible+" priced ≤ ₹1,000 · "+results.length+" scored · "+overCap.length+" above cap · "+failures.length+" unavailable · "+(firstFailure?"First error: "+firstFailure:"all requests completed")+" · top 20 BUY/SELL"});
  }catch(e){
   if(runId===scannerRunSequence){if(status)status.textContent="100-stock scan stopped: "+e.message;if(rows)rows.innerHTML='<tr><td colspan="6">Scan not completed: '+e.message+'</td></tr>';}
  }finally{if(runId===scannerRunSequence&&btn){btn.disabled=false;btn.textContent="↻ Scan 100 stocks (≤ ₹1,000)";}}

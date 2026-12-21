@@ -1,5 +1,5 @@
 name: Deploy NiftyScope 500 to Cloudflare Pages
-# Final validation: both public interfaces use Upstox and the official full NSE universe.
+# Final validation: Model 1 and Testing Model use Upstox and the official full NSE universe.
 
 on:
   push:
@@ -75,7 +75,6 @@ jobs:
           grep -q 'replaySlider' live/index.html
           grep -q 'universeStatus' index.html
           grep -q 'live-stream.js' index.html
-          grep -q 'live-stream.js' classic.html
           grep -q 'live-stream.js' live.html
           grep -q 'id="liveStreamState"' live.html
           grep -q 'id="inspectOpen"' live.html
@@ -198,9 +197,9 @@ jobs:
           fetch_page "/interface2-private-data.js"
           fetch_page "/interface2-live-stream.js"
           fetch_page "/classic.html"
-          grep -qi 'Classic Technical Ratings' "$TMP"
+          grep -qi 'Open Model 1' "$TMP"
           fetch_page "/live.html"
-          grep -qi 'Interface 03 Model Lab' "$TMP"
+          grep -qi 'Testing Model' "$TMP"
           fetch_page "/live.js"
           fetch_page "/replay.js"
           fetch_page "/private-data.js"
@@ -237,7 +236,7 @@ jobs:
           }
           console.log('Official NSE Nifty 500 universe verified · '+n+' constituents');
           NODE
-          echo "All three interface pages and Model Lab historical replay assets passed."
+          echo "Model 1, Testing Model and retired Classic Ratings redirect passed."
           # A small real Upstox check is allowed only during the NSE session.
           IST_WEEKDAY=$(TZ=Asia/Kolkata date +%u)
           IST_HHMM=$(TZ=Asia/Kolkata date +%H%M)

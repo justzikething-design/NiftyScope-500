@@ -152,6 +152,6 @@ async function scanModelOpportunities(){
 const scanButton=$("scanOpportunitiesBtn");
 restoreOpportunitySnapshot(scannerMode()==="swing"?"1D":state.tf,scannerMode());
 if(scanButton){scanButton.textContent="↻ Scan opportunities";scanButton.addEventListener("click",scanModelOpportunities);}
-$("scannerMode")?.addEventListener("change",()=>restoreOpportunitySnapshot(state.tf,scannerMode()));
+$("scannerMode")?.addEventListener("change",()=>restoreOpportunitySnapshot(scannerMode()==="swing"?"1D":state.tf,scannerMode()));
 const opportunityRows=$("opportunityRows");
 if(opportunityRows)opportunityRows.addEventListener("click",e=>{const b=e.target.closest("[data-symbol]");if(b)choose(b.dataset.symbol);});

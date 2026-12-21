@@ -264,7 +264,8 @@ async function scanModelOpportunities(){
     // Reuse a recent completed-candle cache on repeat scans. Calling Upstox for all 100 symbols on every click can exhaust the rate limit.
     const cached=window.NiftyScopePrivate.getCachedMarket(symbol,scanTf);
     const cacheAge=cached?.fetchedAt?Date.now()-Date.parse(cached.fetchedAt):Infinity;
-    const data=cached?.candles?.length>=55&&cacheAge<180000?cached:await window.NiftyScopePrivate.getMarket(symbol,scanTf);
+    const scanCacheTtl={"1m":60_000,"5m":5*60_000,"15m":15*60_000,"30m":30*60_000,"1h":60*60_000,"2h":2*60*60_000,"4h":4*60*60_000,"1D":24*60*60_000,"1W":7*24*60*60_000}[scanTf]||60_000;
+    const data=cached?.candles?.length>=50&&cacheAge<scanCacheTtl?cached:await window.NiftyScopePrivate.getMarket(symbol,scanTf);
     const price=Number(data.candles?.at(-1)?.close);
     if(!Number.isFinite(price)||price<=0)throw new Error("No valid latest price");
     if(price>1000){overCap.push(symbol);return;}

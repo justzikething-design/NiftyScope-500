@@ -27,7 +27,7 @@ export async function onRequestPost({request}){
   const weights={trend:.30,momentum:.20,structure:.20,participation:.15,strength:.15};
   const score=Math.round(trend*weights.trend+momentum*weights.momentum+structure*weights.structure+participation*weights.participation+strengthScore*weights.strength);
   const alignedUp=last.close>e20&&e20>e50,alignedDown=last.close<e20&&e20<e50;
-  const signal=score>=65&&alignedUp&&r>=52?"BUY":score<=35&&alignedDown&&r<=48?"SELL":"WATCH";
+  const signal=score>=65?"BUY":score<=35?"SELL":"WATCH";
   const why=[];
   why.push(alignedUp?"EMA trend aligned bullish":alignedDown?"EMA trend aligned bearish":"EMA trend not fully aligned");
   why.push("RSI "+r.toFixed(0));

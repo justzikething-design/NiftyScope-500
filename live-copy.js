@@ -95,7 +95,7 @@ function renderOpportunityResults(results,meta={}){
   const alignmentText=ALIGNMENT_TFS.map(tf=>tf+":"+((alignment[tf]&&alignment[tf].signal)||"UNAVAILABLE")).join(" · ");
   const alignedCount=ALIGNMENT_TFS.filter(tf=>alignment[tf]?.signal===x.signal).length,unavailableCount=ALIGNMENT_TFS.filter(tf=>alignment[tf]?.signal==="UNAVAILABLE").length;
   return '<tr><td><button class="scanner-symbol" data-symbol="'+x.symbol+'">'+x.symbol+'</button></td><td>₹'+Number(x.price).toLocaleString("en-IN",{maximumFractionDigits:2})+'</td><td class="'+(x.signal==="BUY"?"scanner-buy":"scanner-sell")+'">'+x.signal+'</td><td class="scanner-score">'+x.score+'/100</td><td>'+Number(x.rv||0).toFixed(2)+'×</td><td class="scanner-alignment"><b>'+alignedCount+'/8 aligned with '+x.signal+(unavailableCount?" · "+unavailableCount+" unavailable":"")+'</b><small>'+alignmentText+'</small></td><td>'+x.why+'<small class="scanner-factor-breakdown">'+breakdown+'</small></td></tr>';
- }).join(""):'<tr><td colspan="6">No saved BUY/SELL candidates for this timeframe. Press Scan stocks to run a fresh scan.</td></tr>';
+ }).join(""):'<tr><td colspan="7">No saved BUY/SELL candidates for this timeframe. Press Scan stocks to run a fresh scan.</td></tr>';
  if(count)count.textContent=sorted.length+" actionable BUY/SELL"+(meta.unavailable!=null?" · "+meta.unavailable+" unavailable":"");
  if(status)status.textContent=meta.status||"Last "+(meta.timeframe||state.tf)+" scan · "+(meta.savedAt?new Date(meta.savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"time unavailable");
 }

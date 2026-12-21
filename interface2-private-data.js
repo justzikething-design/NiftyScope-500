@@ -122,7 +122,7 @@
     const instrument = await getInstrument(normalized);
     return { ...await getQuoteByKey(instrument.instrument_key), instrumentKey:instrument.instrument_key, symbol:instrument.trading_symbol, source:"Upstox" };
   }
-  async function getMarket(symbol, timeframe) {
+  async function getMarket(symbol, timeframe, options={}) {
     const normalized=String(symbol||"").trim().toUpperCase();
     const tf = TIMEFRAMES[timeframe];
     if (!tf) throw new Error("Unsupported timeframe: " + timeframe);
@@ -133,9 +133,9 @@
     const now = new Date(), to = istDate(now), from = istDate(new Date(now.getTime() - days * 86_400_000));
     const url = "/api/upstox/candles?instrument_key=" + encodeURIComponent(instrument.instrument_key) +
       "&unit=" + encodeURIComponent(unit) + "&interval=" + encodeURIComponent(interval) +
-      "&to_date=" + encodeURIComponent(to) + "&from_date=" + encodeURIComponent(from);
+      "&to_date=" + encodeURIComponent(to) + "&from_date=" + encodeURIComponent(from) + (options.force ? "&refresh_id=" + Date.now() : "");
     const cachedMarket=readMarketCache(normalized,timeframe);
-    let quote,candles;
+    let quote,candles,refreshError=null;
     let dataQuality="LIVE";
     const mapCandles=rows=>(rows||[]).map(c=>({
       time:c[0],timestamp:Date.parse(c[0]),open:Number(c[1]),high:Number(c[2]),low:Number(c[3]),close:Number(c[4]),volume:c[5]==null?null:Number(c[5])
@@ -154,6 +154,8 @@
         } else candles=fresh.length?fresh:cachedMarket.candles;
         if(!fresh.length)dataQuality="CACHED FALLBACK";
       } catch(e) {
+        if(options.force)throw e;
+        refreshError=String(e?.message||e);
         candles=cachedMarket.candles;
         dataQuality="CACHED FALLBACK";
       }
@@ -185,7 +187,7 @@
       instrumentKey:instrument.instrument_key, timeframe, fetchedAt:nowIso(),
       quote, lastPrice:quote.lastPrice, quoteTimestamp:quote.timestamp,
       candles:completed, candleMode:"completed_only",
-      latestCandleTime:completed.at(-1)?.time || null,marketSession:sessionOpen?"open":"closed",cached:dataQuality.includes("CACHED"),dataQuality
+      latestCandleTime:completed.at(-1)?.time || null,marketSession:sessionOpen?"open":"closed",cached:dataQuality.includes("CACHED"),dataQuality,refreshError
     };
     writeMarketCache(normalized,timeframe,result);
     return result;

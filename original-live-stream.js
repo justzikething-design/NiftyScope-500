@@ -50,7 +50,7 @@
    if(!r.ok)throw new Error(auth.error||"Feed authorization failed");
    await new Promise((resolve,reject)=>{
     const ws=new WebSocket(auth.url);socket=ws;ws.binaryType="arraybuffer";
-    const timeout=setTimeout(()=>{if(run===generation&&socket===ws)reject(new Error("WebSocket connection timed out"));},12000);
+    const timeout=setTimeout(()=>{if(run===generation&&socket===ws){try{ws.close();}catch{}reject(new Error("WebSocket connection timed out"));}},12000);
     ws.onopen=()=>{
      if(run!==generation||socket!==ws){ws.close();return;}
      clearTimeout(timeout);retryDelay=1000;connectedAt=Date.now();lastTickAt=0;

@@ -169,7 +169,7 @@ async function scanModelOpportunities(){
   const savedAt=new Date().toISOString(),snapshot={savedAt,timeframe:scanTf,universe:"NIFTY500_PRICE_CAPPED_CANDIDATE_100",candidateCount:stocks.length,priceCap:1000,eligible,scored:results.length,results:actionable,overCap:overCap.length,unavailable:failures.length};
   try{localStorage.setItem(scannerCacheKey(scanTf),JSON.stringify(snapshot));}catch{}
   const firstFailure=failures[0]||"";
-  renderOpportunityResults(actionable,{timeframe:scanTf,savedAt,unavailable:failures.length,status:"100-stock scan complete · "+eligible+" priced ≤ ₹1,000 · "+results.length+" scored · "+overCap.length+" above cap · "+failures.length+" unavailable · "+(firstFailure?"First error: "+firstFailure:"all requests completed")+" · top 20 BUY/SELL"});
+  renderOpportunityResults(actionable,{timeframe:scanTf,savedAt,unavailable:failures.length,status:"100-stock scan complete · "+eligible+" priced ≤ ₹1,000 · "+results.length+" scored · "+overCap.length+" above cap · "+failures.length+" unavailable · "+(firstFailure?"First error: "+firstFailure:"all requests completed")+" · target 12 BUY / 8 SELL (6:4)"});
  }catch(e){
   if(runId===scannerRunSequence){if(status)status.textContent="100-stock scan stopped: "+e.message;if(rows)rows.innerHTML='<tr><td colspan="6">Scan not completed: '+e.message+'</td></tr>';}
  }finally{if(runId===scannerRunSequence&&btn){btn.disabled=false;btn.textContent="↻ Scan 100 stocks (≤ ₹1,000)";}}

@@ -30,7 +30,6 @@ jobs:
           node --check app.js
           node --check replay.js
           node --check live.js
-          node --check live-copy.js
           node --check original.js
           node --check interface2.js
           node --check interface2-replay.js
@@ -55,8 +54,6 @@ jobs:
           test -s live.html
           test -s live/index.html
           test -s live.js
-          test -s live-copy.html
-          test -s live-copy.js
           test -s original.html
           test -s original.js
           test -s interface2.js
@@ -94,7 +91,7 @@ jobs:
           BUILD_DIR="$RUNNER_TEMP/niftyscope-dist"
           mkdir -p "$BUILD_DIR"
           rsync -a --delete --exclude='.git' --exclude='.github' --exclude='node_modules' ./ "$BUILD_DIR/"
-          for file in app.js interface2.js interface2-replay.js interface2-private-data.js interface2-live-stream.js classic.js live.js live-copy.js original.js replay.js private-data.js live-stream.js; do
+          for file in app.js interface2.js interface2-replay.js interface2-private-data.js interface2-live-stream.js classic.js live.js original.js replay.js private-data.js live-stream.js; do
             test -s "$BUILD_DIR/$file"
             OUT_DIR="$RUNNER_TEMP/niftyscope-obfuscate"
             rm -rf "$OUT_DIR"
@@ -206,13 +203,11 @@ jobs:
           fetch_page "/live.html"
           grep -qi 'Testing Model' "$TMP"
           fetch_page "/live.js"
-          fetch_page "/live-copy.html"
           fetch_page "/original.html"
           grep -qi "Original" "$TMP"
           grep -qi 'id="liveStreamState"' "$TMP"
           fetch_page "/original.js"
           grep -q 'SCANNER_SYMBOLS' "$TMP"
-          fetch_page "/live-copy.js"
           fetch_page "/replay.js"
           fetch_page "/private-data.js"
           fetch_page "/live-stream.js"

@@ -216,10 +216,13 @@ async function scanModelOpportunities(){
   const listed=new Set((directory.stocks||[]).map(x=>x.symbol));
   const stocks=SCANNER_SYMBOLS.filter(symbol=>listed.has(symbol));
   if(stocks.length<50)throw new Error("Only "+stocks.length+" candidate symbols matched the current Nifty 500 directory. Scan stopped.");
-  if(status)status.textContent="Checking live/latest prices · "+stocks.length+" candidates · 0/"+stocks.length;
+  if(status)status.textContent="Checking recent cached candles first; refreshing stale data · "+stocks.length+" candidates · 0/"+stocks.length;
   const worker=async symbol=>{
    try{
-    const data=await window.NiftyScopePrivate.getMarket(symbol,scanTf);
+    // Reuse a recent completed-candle cache on repeat scans. Calling Upstox for all 100 symbols on every click can exhaust the rate limit.
+    const cached=window.NiftyScopePrivate.getCachedMarket(symbol,scanTf);
+    const cacheAge=cached?.fetchedAt?Date.now()-Date.parse(cached.fetchedAt):Infinity;
+    const data=cached?.candles?.length>=55&&cacheAge<180000?cached:await window.NiftyScopePrivate.getMarket(symbol,scanTf);
     const price=Number(data.candles?.at(-1)?.close);
     if(!Number.isFinite(price)||price<=0)throw new Error("No valid latest price");
     if(price>1000){overCap.push(symbol);return;}
@@ -239,7 +242,7 @@ async function scanModelOpportunities(){
   for(let i=0;i<actionable.length;i+=2){await Promise.all(actionable.slice(i,i+2).map(alignOne));if(runId!==scannerRunSequence)return;if(status)status.textContent="Trend alignment · "+Math.min(i+2,actionable.length)+"/"+actionable.length+" opportunities checked";}
   const savedAt=new Date().toISOString(),snapshot={savedAt,timeframe:scanTf,universe:"NIFTY500_PRICE_CAPPED_CANDIDATE_100",candidateCount:stocks.length,priceCap:1000,eligible,scored:results.length,results:actionable,overCap:overCap.length,unavailable:failures.length};
   try{localStorage.setItem(scannerCacheKey(scanTf),JSON.stringify(snapshot));}catch{}
-  renderOpportunityResults(actionable,{timeframe:scanTf,savedAt,unavailable:failures.length,status:"100-stock scan complete · "+eligible+" priced ≤ ₹1,000 · "+results.length+" scored · "+overCap.length+" above cap · "+failures.length+" unavailable · top 20 BUY/SELL"});
+  renderOpportunityResults(actionable,{timeframe:scanTf,savedAt,unavailable:failures.length,status:"100-stock scan complete · "+eligible+" priced ≤ ₹1,000 · "+results.length+" scored · "+overCap.length+" above cap · "+failures.length+" unavailable · recent cache reused where available · top 20 BUY/SELL"});
  }catch(e){
   if(runId===scannerRunSequence){if(status)status.textContent="100-stock scan stopped: "+e.message;if(rows)rows.innerHTML='<tr><td colspan="6">Scan not completed: '+e.message+'</td></tr>';}
  }finally{if(runId===scannerRunSequence&&btn){btn.disabled=false;btn.textContent="↻ Scan 100 stocks (≤ ₹1,000)";}}

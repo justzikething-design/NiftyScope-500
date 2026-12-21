@@ -1,0 +1,67 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+const streamSource = fs.readFileSync("original-live-stream.js", "utf8");
+const replaySource = fs.readFileSync("original-replay.js", "utf8");
+const html = fs.readFileSync("original.html", "utf8");
+
+assert.match(html, /src="\.\/original-live-stream\.js"/);
+assert.match(html, /src="\.\/original-replay\.js"/);
+assert.match(html, /src="\.\/original\.js"/);
+assert.doesNotMatch(html, /src="\.\/live-stream\.js"|src="\.\/replay\.js"|src="\.\/live\.js"/);
+
+const getMarketAt = replaySource.indexOf("window.NiftyScopePrivate.getMarket(requestedSymbol,requestedTf)");
+const stopAt = replaySource.indexOf("window.NiftyScopeLive?.stop();", getMarketAt);
+assert.ok(getMarketAt >= 0 && stopAt > getMarketAt, "Refresh must fetch candles before replacing the current WebSocket.");
+assert.match(replaySource, /retaining existing chart and live connection/);
+
+const sockets = [];
+const context = {
+  window: { NiftyScopePrivate: {
+    isMarketOpen: () => true,
+    getInstrument: async symbol => ({ instrument_key: "NSE_EQ|" + symbol })
+  }},
+  TextEncoder,
+  TextDecoder,
+  Uint8Array,
+  DataView,
+  BigInt,
+  setTimeout,
+  clearTimeout,
+  setInterval,
+  clearInterval,
+  fetch: async () => ({ ok: true, json: async () => ({ url: "wss://mock.upstox.test/feed" }) }),
+  WebSocket: class {
+    constructor(url) {
+      this.url = url; this.readyState = 0; this.sent = []; sockets.push(this);
+      setTimeout(() => { this.readyState = 1; this.onopen?.(); }, 1);
+    }
+    send(data) { this.sent.push(data); }
+    close() {
+      if (this.readyState === 3) return;
+      this.readyState = 3;
+      setTimeout(() => this.onclose?.(), 1);
+    }
+  }
+};
+vm.runInNewContext(streamSource, context);
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+(async () => {
+  context.window.NiftyScopeLive.start("RELIANCE");
+  await wait(20);
+  assert.equal(sockets[0].readyState, 1, "Initial socket should open.");
+  assert.equal(sockets[0].sent.length, 1, "Initial symbol should be subscribed.");
+  assert.match(Buffer.from(sockets[0].sent[0]).toString("utf8"), /NSE_EQ\\|RELIANCE/);
+
+  context.window.NiftyScopeLive.stop();
+  context.window.NiftyScopeLive.start("TCS");
+  await wait(20);
+  assert.equal(sockets[0].readyState, 3, "Previous socket should close.");
+  assert.equal(sockets[1].readyState, 1, "Socket should reopen after refresh.");
+  assert.equal(sockets[1].sent.length, 1, "New symbol should be subscribed after refresh.");
+  assert.match(Buffer.from(sockets[1].sent[0]).toString("utf8"), /NSE_EQ\\|TCS/);
+  context.window.NiftyScopeLive.stop();
+  console.log("Original live-stream regression test passed: connect → stop/refresh → reconnect → resubscribe.");
+  console.log("Original refresh-failure guard and script isolation checks passed.");
+})().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,6 +1,5 @@
 let STOCKS=[["RELIANCE","Reliance Industries Ltd."],["HDFCBANK","HDFC Bank Ltd."],["ICICIBANK","ICICI Bank Ltd."],["INFY","Infosys Ltd."],["TCS","Tata Consultancy Services"],["SBIN","State Bank of India"],["BHARTIARTL","Bharti Airtel Ltd."],["ITC","ITC Ltd."],["LT","Larsen & Toubro Ltd."],["AXISBANK","Axis Bank Ltd."],["TATAMOTORS","Tata Motors Ltd."],["MARUTI","Maruti Suzuki India Ltd."],["SUNPHARMA","Sun Pharmaceutical Industries"],["BAJFINANCE","Bajaj Finance Ltd."],["KOTAKBANK","Kotak Mahindra Bank Ltd."]];
-const SCANNER_SYMBOLS=["ONGC","COALINDIA","POWERGRID","NTPC","NHPC","SJVN","IRFC","RVNL","IRCON","NBCC","HUDCO","NMDC","NATIONALUM","SAIL","IOC","BPCL","GAIL","PETRONET","OIL","PFC","RECLTD","CANBK","BANKBARODA","PNB","UNIONBANK","IDBI","FEDERALBNK","IDFCFIRSTB","AUBANK","BANDHANBNK","INDIANB","BANKINDIA","UCOBANK","CENTRALBK","MAHABANK","IOB","YESBANK","RBLBANK","SOUTHBANK","KARURVYSYA","CUB","UJJIVANSFB","EQUITASBNK","J&KBANK","MOTHERSON","BHEL","BEL","CONCOR","GMRP&UI","ADANIPOWER","TATAPOWER","HINDALCO","VEDL","HINDZINC","TATASTEEL","CESC","SUZLON","INOXWIND","IDEA","INDUSTOWER","HFCL","IREDA","MANAPPURAM","IIFL","M&MFIN","LTF","HDFCLIFE","ICICIPRULI","LICI","DABUR","EMAMILTD","BIOCON","LAURUSLABS","NATCOPHARM","GRANULES","ASHOKLEY","AMBUJACEM","VGUARD","CROMPTON","VOLTAS","BLUESTARCO","DELHIVERY","VRLLOG","BSE","JIOFIN","TATAMOTORS","WIPRO","HCLTECH","ITC","HINDUNILVR","TATACONSUM","GODREJCP","MARICO","ZYDUSLIFE","AUROPHARMA","LUPIN","CIPLA","TORNTPHARM","APOLLOTYRE","MRF"]; // 100-stock lower-price candidate pool; current market price is checked before scoring.
-const ALIGNMENT_SYMBOLS=["RELIANCE","HDFCBANK","ICICIBANK","INFY","TCS","SBIN","BHARTIARTL","ITC","LT","AXISBANK","TATAMOTORS","MARUTI","SUNPHARMA","BAJFINANCE","KOTAKBANK","HINDUNILVR","HCLTECH","WIPRO","ASIANPAINT","NTPC"];
+const SCANNER_SYMBOLS=["RELIANCE","HDFCBANK","ICICIBANK","INFY","TCS","SBIN","BHARTIARTL","ITC","LT","AXISBANK","TATAMOTORS","MARUTI","SUNPHARMA","BAJFINANCE","KOTAKBANK","HINDUNILVR","HCLTECH","WIPRO","ASIANPAINT","NTPC","POWERGRID","ONGC","TATASTEEL","JSWSTEEL","COALINDIA","ADANIENT","ADANIPORTS","ULTRACEMCO","TITAN","TRENT"];
 const state={symbol:"RELIANCE",tf:"1m",filter:"all",bars:[],liveConnected:false,liveQuote:null};
 const $=id=>document.getElementById(id);
 function sma(a,n){return a.length<n?null:a.slice(-n).reduce((s,x)=>s+x,0)/n}
@@ -56,7 +55,7 @@ let modelStockSearchSequence=0,modelStockSearchTimer=null;
 function positionModelSuggestions(){const box=$("symbolSuggestions"),anchor=$("symbolInput");if(!box||!anchor||box.classList.contains("hidden"))return;const r=anchor.getBoundingClientRect(),vv=window.visualViewport,viewTop=vv?vv.offsetTop:0,viewHeight=vv?vv.height:window.innerHeight,viewBottom=viewTop+viewHeight,gap=8;const below=Math.max(0,viewBottom-r.bottom-gap),above=Math.max(0,r.top-viewTop-gap);const openAbove=below<180&&above>below;const maxHeight=Math.max(100,Math.min(420,(openAbove?above:below)-gap));box.style.position="fixed";box.style.left=Math.max(8,Math.min(r.left,window.innerWidth-Math.max(r.width,220)-8))+"px";box.style.width=Math.min(Math.max(r.width,220),window.innerWidth-16)+"px";box.style.right="auto";box.style.top=openAbove?"auto":(r.bottom+gap)+"px";box.style.bottom=openAbove?(window.innerHeight-r.top+gap)+"px":"auto";box.style.maxHeight=maxHeight+"px";box.style.overflowY="auto";box.style.zIndex="99999";}
 function paintModelSuggestions(list){const box=$("symbolSuggestions");box.innerHTML=list.map(x=>'<button data-symbol="'+x[0]+'"><b>'+x[0]+'</b><small>'+x[1]+' · '+(x[2]?"NIFTY 500":"NSE LISTED")+'</small></button>').join("");box.classList.toggle("hidden",!list.length);if(list.length)positionModelSuggestions();}
 async function suggestions(q){const query=String(q||"").trim(),seq=++modelStockSearchSequence;const local=STOCKS.filter(x=>x[0].includes(query.toUpperCase())||x[1].toLowerCase().includes(query.toLowerCase())).slice(0,10);paintModelSuggestions(local);if(query.length<2||!window.NiftyScopePrivate?.searchStocks)return;clearTimeout(modelStockSearchTimer);modelStockSearchTimer=setTimeout(async()=>{try{const remote=await window.NiftyScopePrivate.searchStocks(query);if(seq!==modelStockSearchSequence||$("symbolInput").value.trim()!==query)return;const members=new Set(STOCKS.filter(x=>x[2]).map(x=>x[0])),seen=new Set(local.map(x=>x[0]));paintModelSuggestions(local.concat(remote.filter(x=>!seen.has(x.symbol)).map(x=>[x.symbol,x.name,members.has(x.symbol)])).slice(0,12));}catch{}},250);}
-window.addEventListener("resize",positionModelSuggestions);window.addEventListener("scroll",positionModelSuggestions,true);window.visualViewport?.addEventListener("resize",positionModelSuggestions);window.visualViewport?.addEventListener("scroll",positionModelSuggestions);$("symbolInput").addEventListener("input",e=>suggestions(e.target.value));$("symbolInput").addEventListener("focus",e=>suggestions(e.target.value));$("symbolSuggestions").addEventListener("click",e=>{let b=e.target.closest("[data-symbol]");if(b)choose(b.dataset.symbol)});$("symbolDrop").onclick=()=>suggestions($("symbolInput").value);$("timeframes").addEventListener("click",e=>{let b=e.target.closest("[data-tf]");if(!b)return;state.tf=b.dataset.tf;document.querySelectorAll("[data-tf]").forEach(x=>x.classList.toggle("selected",x===b));state.bars=[];render();if(typeof modelLoadLatest==="function")modelLoadLatest();if(typeof restoreOpportunitySnapshot==="function")restoreOpportunitySnapshot(state.tf)});document.querySelectorAll(".filter").forEach(b=>b.onclick=()=>{state.filter=b.dataset.filter;document.querySelectorAll(".filter").forEach(x=>x.classList.toggle("active",x===b));render()});$("refreshBtn").onclick=()=>{state.bars=[];render()};window.addEventListener("resize",()=>{const x=calc();if(x)drawChart(x);});state.bars=[];render();
+window.addEventListener("resize",positionModelSuggestions);window.addEventListener("scroll",positionModelSuggestions,true);window.visualViewport?.addEventListener("resize",positionModelSuggestions);window.visualViewport?.addEventListener("scroll",positionModelSuggestions);$("symbolInput").addEventListener("input",e=>suggestions(e.target.value));$("symbolInput").addEventListener("focus",e=>suggestions(e.target.value));$("symbolSuggestions").addEventListener("click",e=>{let b=e.target.closest("[data-symbol]");if(b)choose(b.dataset.symbol)});$("symbolDrop").onclick=()=>suggestions($("symbolInput").value);$("timeframes").addEventListener("click",e=>{let b=e.target.closest("[data-tf]");if(!b)return;state.tf=b.dataset.tf;document.querySelectorAll("[data-tf]").forEach(x=>x.classList.toggle("selected",x===b));state.bars=[];render();if(typeof modelLoadLatest==="function")modelLoadLatest();if(typeof scanModelOpportunities==="function")scanModelOpportunities()});document.querySelectorAll(".filter").forEach(b=>b.onclick=()=>{state.filter=b.dataset.filter;document.querySelectorAll(".filter").forEach(x=>x.classList.toggle("active",x===b));render()});$("refreshBtn").onclick=()=>{state.bars=[];render()};window.addEventListener("resize",()=>{const x=calc();if(x)drawChart(x);});state.bars=[];render();
 
 
 async function loadModelStockDirectory(){try{const index=await window.NiftyScopePrivate.getUniverse();STOCKS=index.stocks.map(x=>[x.symbol,x.name||x.symbol,true]);const el=$("universeStatus");if(el)el.textContent=index.stocks.length+" official Nifty 500 constituents · type any other NSE stock to search Upstox";}catch(e){const el=$("universeStatus");if(el)el.textContent="Nifty 500 list unavailable: "+e.message;}}
@@ -65,38 +64,15 @@ loadModelStockDirectory();
 
 
 
-const ALIGNMENT_TFS=["5m","15m","30m","1h","2h","4h","1D","1W"];
-let alignmentRequest=0;
-const alignmentCache=new Map(),alignmentInflight=new Map();
-function independentTrend(bars){
- // Trend alignment is a trend-state reading, not a fresh breakout detector.
- if(!Array.isArray(bars))return {signal:"INSUFFICIENT",reason:"NO_CANDLES"};
- const clean=bars.filter(z=>[z.close,z.high,z.low].every(v=>Number.isFinite(Number(v))&&Number(v)>0)).sort((a,b)=>(Date.parse(a.time||a.timestamp)||0)-(Date.parse(b.time||b.timestamp)||0));
- if(clean.length<50)return {signal:"INSUFFICIENT",reason:"NEED_50_COMPLETED_CANDLES",count:clean.length};
- const c=clean.map(z=>Number(z.close)),last=c.at(-1),e20=emaSeries(c,20),e50=emaSeries(c,50),fast=e20.at(-1),slow=e50.at(-1),fastPrior=e20.at(-6),slowPrior=e50.at(-6);
- if(![last,fast,slow,fastPrior,slowPrior].every(Number.isFinite))return {signal:"INSUFFICIENT",reason:"INVALID_INDICATORS"};
- const rising=fast>fastPrior&&slow>=slowPrior,falling=fast<fastPrior&&slow<=slowPrior;
- const bullish=last>fast&&fast>slow&&rising;
- const bearish=last<fast&&fast<slow&&falling;
- return {signal:bullish?"BUY":bearish?"SELL":"MIXED",close:last,ema20:fast,ema50:slow,ema20Slope:fast-fastPrior,ema50Slope:slow-slowPrior,count:clean.length};
-}
-const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v1";
+const SCANNER_CACHE_KEY="niftyscope-model3-opportunities-v1";
 let scannerRunSequence=0;
 function scannerCacheKey(tf){return SCANNER_CACHE_KEY+"-"+String(tf||"1m");}
 function renderOpportunityResults(results,meta={}){
  const rows=$("opportunityRows"),count=$("scannerCount"),status=$("scannerStatus");
  if(!rows)return;
- const directionalScore=x=>x.signal==="SELL"?100-Number(x.score):Number(x.score);
- const sorted=[...(results||[])].filter(x=>x.signal==="BUY"||x.signal==="SELL").sort((a,b)=>directionalScore(b)-directionalScore(a)).slice(0,20);
- rows.innerHTML=sorted.length?sorted.map(x=>{
-  const f=x.factors||{},parts=[["Trend",f.trend],["Momentum",f.momentum],["Structure",f.structure],["Participation",f.participation],["Strength",f.trendStrength]];
-  const breakdown=parts.map(([name,value])=>name+" "+(Number.isFinite(Number(value))?Math.round(Number(value)):"—")).join(" · ");
-  const alignment=x.alignment||{};
-  const alignmentText=ALIGNMENT_TFS.map(tf=>tf+":"+((alignment[tf]&&alignment[tf].signal)||"UNAVAILABLE")).join(" · ");
-  const alignedCount=ALIGNMENT_TFS.filter(tf=>alignment[tf]?.signal===x.signal).length,unavailableCount=ALIGNMENT_TFS.filter(tf=>alignment[tf]?.signal==="UNAVAILABLE").length;
-  return '<tr><td><button class="scanner-symbol" data-symbol="'+x.symbol+'">'+x.symbol+'</button></td><td>₹'+Number(x.price).toLocaleString("en-IN",{maximumFractionDigits:2})+'</td><td class="'+(x.signal==="BUY"?"scanner-buy":"scanner-sell")+'">'+x.signal+'</td><td class="scanner-score">'+x.score+'/100</td><td>'+Number(x.rv||0).toFixed(2)+'×</td><td class="scanner-alignment"><b>'+alignedCount+'/8 aligned with '+x.signal+(unavailableCount?" · "+unavailableCount+" unavailable":"")+'</b><small>'+alignmentText+'</small></td><td>'+x.why+'<small class="scanner-factor-breakdown">'+breakdown+'</small></td></tr>';
- }).join(""):'<tr><td colspan="7">No saved BUY/SELL candidates for this timeframe. Press Scan stocks to run a fresh scan.</td></tr>';
- if(count){const buys=sorted.filter(x=>x.signal==="BUY").length,sells=sorted.filter(x=>x.signal==="SELL").length;count.textContent=sorted.length+" actionable · "+buys+" BUY / "+sells+" SELL"+(meta.unavailable!=null?" · "+meta.unavailable+" unavailable":"");}
+ const sorted=[...(results||[])].sort((a,b)=>b.score-a.score);
+ rows.innerHTML=sorted.length?sorted.map(x=>'<tr><td><button class="scanner-symbol" data-symbol="'+x.symbol+'">'+x.symbol+'</button></td><td>₹'+Number(x.price).toLocaleString("en-IN",{maximumFractionDigits:2})+'</td><td class="'+(x.signal==="BUY"?"scanner-buy":x.signal==="SELL"?"scanner-sell":"scanner-watch")+'">'+x.signal+'</td><td class="scanner-score">'+x.score+'/100</td><td>'+Number(x.rv||0).toFixed(2)+'×</td><td>'+x.why+'</td></tr>').join(""):'<tr><td colspan="6">No saved scan for this timeframe yet. Run a scan to rank stocks.</td></tr>';
+ if(count)count.textContent=sorted.length+" scored"+(meta.unavailable!=null?" · "+meta.unavailable+" unavailable":"");
  if(status)status.textContent=meta.status||"Last "+(meta.timeframe||state.tf)+" scan · "+(meta.savedAt?new Date(meta.savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"time unavailable");
 }
 function restoreOpportunitySnapshot(tf=state.tf){
@@ -105,7 +81,7 @@ function restoreOpportunitySnapshot(tf=state.tf){
 }
 
 // Opportunity ranking follows the timeframe currently selected above the chart.
-// Each timeframe has its own saved snapshot; switching timeframe restores the saved scan and never starts a new scan.
+// Each timeframe has its own saved snapshot; changing timeframe automatically starts a fresh scan.
 async function scannerEvaluate(symbol,data,scanTf){
  const response=await fetch("/api/model/scan",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({symbol,timeframe:scanTf,candles:data.candles||[]})});
  const result=await response.json().catch(()=>({error:"Invalid scoring response"}));
@@ -115,64 +91,29 @@ async function scannerEvaluate(symbol,data,scanTf){
 async function scanModelOpportunities(){
  const scanTf=state.tf,runId=++scannerRunSequence,btn=$("scanOpportunitiesBtn"),status=$("scannerStatus"),rows=$("opportunityRows");
  if(!window.NiftyScopePrivate){if(status)status.textContent="Market data module unavailable.";return;}
- if(btn){btn.disabled=true;btn.textContent="Preparing 100 stocks…";}
- if(rows)rows.innerHTML='<tr><td colspan="6">Preparing the 100-stock lower-price NSE candidate pool…</td></tr>';
- const results=[],failures=[],overCap=[];let done=0,eligible=0;
+ if(btn){btn.disabled=true;btn.textContent="Scanning "+scanTf+"…";}
+ if(rows)rows.innerHTML='<tr><td colspan="6">Fetching '+scanTf+' candles for the liquid watchlist…</td></tr>';
+ if(status)status.textContent="Scanning "+scanTf+" timeframe · 0/"+SCANNER_SYMBOLS.length;
+ const results=[],failures=[];let done=0;
+ const worker=async(symbol)=>{try{const data=await window.NiftyScopePrivate.getMarket(symbol,scanTf);results.push(await scannerEvaluate(symbol,data,scanTf));}catch(e){failures.push(symbol+": "+e.message);}finally{done++;if(runId===scannerRunSequence&&state.tf===scanTf&&status)status.textContent="Scanning "+scanTf+" timeframe · "+done+"/"+SCANNER_SYMBOLS.length;}};
  try{
-  const directory=await window.NiftyScopePrivate.getStockDirectory();
-  const listed=new Set((directory.stocks||[]).map(x=>x.symbol));
-  const stocks=SCANNER_SYMBOLS.filter(symbol=>listed.has(symbol));
-  if(stocks.length<50)throw new Error("Only "+stocks.length+" candidate symbols matched the current Nifty 500 directory. Scan stopped.");
-  if(status)status.textContent="Checking recent cached candles first; refreshing stale data · "+stocks.length+" candidates · 0/"+stocks.length;
-  const worker=async symbol=>{
-   try{
-    // Reuse a recent completed-candle cache on repeat scans. Calling Upstox for all 100 symbols on every click can exhaust the rate limit.
-    const cached=window.NiftyScopePrivate.getCachedMarket(symbol,scanTf);
-    const cacheAge=cached?.fetchedAt?Date.now()-Date.parse(cached.fetchedAt):Infinity;
-    const scanCacheTtl={"1m":60_000,"5m":5*60_000,"15m":15*60_000,"30m":30*60_000,"1h":60*60_000,"2h":2*60*60_000,"4h":4*60*60_000,"1D":24*60*60_000,"1W":7*24*60*60_000}[scanTf]||60_000;
-    const data=cached?.candles?.length>=50&&cacheAge<scanCacheTtl?cached:await window.NiftyScopePrivate.getMarket(symbol,scanTf);
-    const price=Number(data.candles?.at(-1)?.close);
-    if(!Number.isFinite(price)||price<=0)throw new Error("No valid latest price");
-    if(price>1000){overCap.push(symbol);return;}
-    eligible++;
-    const value=await scannerEvaluate(symbol,data,scanTf);
-    if(value&&value.symbol)results.push(value);else throw new Error("Invalid scoring response");
-   }catch(e){failures.push(symbol+": "+(e?.message||"data unavailable"));}
-   finally{done++;if(runId===scannerRunSequence){if(status)status.textContent="100-stock scan · "+done+"/"+stocks.length+" checked · "+eligible+" at ₹1,000 or below · "+results.length+" scored";if(btn)btn.textContent="Scanning "+done+"/"+stocks.length;}}
-  };
-  // Two concurrent historical-data requests keep pressure on Upstox low.
-  for(let i=0;i<stocks.length;i+=2)await Promise.all(stocks.slice(i,i+2).map(worker));
-  if(runId!==scannerRunSequence)return;
-  const buyCandidates=results.filter(x=>x.signal==="BUY").sort((a,b)=>Number(b.score)-Number(a.score)).slice(0,12);
-  const sellCandidates=results.filter(x=>x.signal==="SELL").sort((a,b)=>Number(a.score)-Number(b.score)).slice(0,8);
-  // Target a 6:4 BUY/SELL split (12 BUY, 8 SELL). Never relabel a signal to force the ratio.
-  const actionable=[...buyCandidates,...sellCandidates];
-  // Alignment is informational only; it never changes the score, signal or ranking.
-  if(status)status.textContent="Scoring complete · checking 8-timeframe alignment for top "+actionable.length+" opportunities…";
-  const alignOne=async item=>{
-   const readings={};
-   for(const tf of ALIGNMENT_TFS){
-    try{
-     const cached=window.NiftyScopePrivate.getCachedMarket(item.symbol,tf);
-     const age=cached?.fetchedAt?Date.now()-Date.parse(cached.fetchedAt):Infinity;
-     const ttl={"5m":5*60_000,"15m":15*60_000,"30m":30*60_000,"1h":60*60_000,"2h":2*60*60_000,"4h":4*60*60_000,"1D":24*60*60_000,"1W":7*24*60*60_000}[tf];
-     let data=cached;
-     // Reuse completed candles for their natural timeframe lifetime; refetch only missing/expired caches.
-     if(!cached?.candles||cached.candles.length<50||age>=ttl)data=await window.NiftyScopePrivate.getMarket(item.symbol,tf);
-     const trend=independentTrend(data?.candles);
-     readings[tf]=trend.signal==="INSUFFICIENT"?{signal:"INSUFFICIENT",reason:trend.reason||"NOT_ENOUGH_CANDLES"}:trend;
-    }catch(e){readings[tf]={signal:"UNAVAILABLE",reason:e?.message||"DATA_FETCH_FAILED"};}
+  for(let i=0;i<SCANNER_SYMBOLS.length;i+=3)await Promise.all(SCANNER_SYMBOLS.slice(i,i+3).map(worker));
+  results.sort((a,b)=>b.score-a.score);
+  if(results.length){
+   const snapshot={savedAt:new Date().toISOString(),timeframe:scanTf,results:results,unavailable:failures.length};
+   try{localStorage.setItem(scannerCacheKey(scanTf),JSON.stringify(snapshot));}catch{}
+   if(runId===scannerRunSequence&&state.tf===scanTf)renderOpportunityResults(results,{timeframe:scanTf,savedAt:snapshot.savedAt,unavailable:failures.length,status:failures.length?"Latest "+scanTf+" scan saved · partial coverage":"Latest "+scanTf+" scan saved · all watchlist stocks scored"});
+  }else{
+   const saved=(()=>{try{return JSON.parse(localStorage.getItem(scannerCacheKey(scanTf))||"null")}catch{return null}})();
+   if(runId===scannerRunSequence&&state.tf===scanTf){
+    if(saved&&saved.results&&saved.results.length)renderOpportunityResults(saved.results,{timeframe:scanTf,savedAt:saved.savedAt,status:"Fresh "+scanTf+" scan unavailable · showing last saved snapshot"});
+    else renderOpportunityResults([],{timeframe:scanTf,status:"No "+scanTf+" scan available · "+failures.slice(0,2).join(" | ")});
+    if(failures.length&&status)status.textContent="Latest "+scanTf+" scan unavailable: "+failures.slice(0,2).join(" | ");
    }
-   item.alignment=readings;
-  };
-  for(let i=0;i<actionable.length;i+=2){await Promise.all(actionable.slice(i,i+2).map(alignOne));if(runId!==scannerRunSequence)return;if(status)status.textContent="Trend alignment · "+Math.min(i+2,actionable.length)+"/"+actionable.length+" opportunities checked";}
-  const savedAt=new Date().toISOString(),snapshot={savedAt,timeframe:scanTf,universe:"NIFTY500_PRICE_CAPPED_CANDIDATE_100",candidateCount:stocks.length,priceCap:1000,eligible,scored:results.length,results:actionable,overCap:overCap.length,unavailable:failures.length};
-  try{localStorage.setItem(scannerCacheKey(scanTf),JSON.stringify(snapshot));}catch{}
-  const firstFailure=failures[0]||"";
-  renderOpportunityResults(actionable,{timeframe:scanTf,savedAt,unavailable:failures.length,status:"100-stock scan complete · "+eligible+" priced ≤ ₹1,000 · "+results.length+" scored · "+overCap.length+" above cap · "+failures.length+" unavailable · "+(firstFailure?"First error: "+firstFailure:"all requests completed")+" · target 12 BUY / 8 SELL (6:4)"});
- }catch(e){
-  if(runId===scannerRunSequence){if(status)status.textContent="100-stock scan stopped: "+e.message;if(rows)rows.innerHTML='<tr><td colspan="6">Scan not completed: '+e.message+'</td></tr>';}
- }finally{if(runId===scannerRunSequence&&btn){btn.disabled=false;btn.textContent="↻ Scan 100 stocks (≤ ₹1,000)";}}
+  }
+ }finally{
+  if(runId===scannerRunSequence&&btn){btn.disabled=false;btn.textContent="↻ Scan "+scanTf;}
+ }
 }
 const scanButton=$("scanOpportunitiesBtn");
 restoreOpportunitySnapshot(state.tf);

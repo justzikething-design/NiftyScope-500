@@ -179,11 +179,15 @@ function scannerCacheKey(tf){return SCANNER_CACHE_KEY+"-"+String(tf||"1m");}
 function renderOpportunityResults(results,meta={}){
  const rows=$("opportunityRows"),count=$("scannerCount"),status=$("scannerStatus");
  if(!rows)return;
- const sorted=[...(results||[])].filter(x=>x.signal==="BUY"||x.signal==="SELL").sort((a,b)=>b.score-a.score).slice(0,20);
+ const directionalScore=x=>x.signal==="SELL"?100-Number(x.score):Number(x.score);
+ const sorted=[...(results||[])].filter(x=>x.signal==="BUY"||x.signal==="SELL").sort((a,b)=>directionalScore(b)-directionalScore(a)).slice(0,20);
  rows.innerHTML=sorted.length?sorted.map(x=>{
   const f=x.factors||{},parts=[["Trend",f.trend],["Momentum",f.momentum],["Structure",f.structure],["Participation",f.participation],["Strength",f.trendStrength]];
   const breakdown=parts.map(([name,value])=>name+" "+(Number.isFinite(Number(value))?Math.round(Number(value)):"—")).join(" · ");
-  return '<tr><td><button class="scanner-symbol" data-symbol="'+x.symbol+'">'+x.symbol+'</button></td><td>₹'+Number(x.price).toLocaleString("en-IN",{maximumFractionDigits:2})+'</td><td class="'+(x.signal==="BUY"?"scanner-buy":"scanner-sell")+'">'+x.signal+'</td><td class="scanner-score">'+x.score+'/100</td><td>'+Number(x.rv||0).toFixed(2)+'×</td><td>'+x.why+'<small class="scanner-factor-breakdown">'+breakdown+'</small></td></tr>';
+  const alignment=x.alignment||{};
+  const alignmentText=ALIGNMENT_TFS.map(tf=>tf+":"+((alignment[tf]&&alignment[tf].signal)||"INSUFFICIENT")).join(" · ");
+  const alignedCount=ALIGNMENT_TFS.filter(tf=>alignment[tf]?.signal===x.signal).length;
+  return '<tr><td><button class="scanner-symbol" data-symbol="'+x.symbol+'">'+x.symbol+'</button></td><td>₹'+Number(x.price).toLocaleString("en-IN",{maximumFractionDigits:2})+'</td><td class="'+(x.signal==="BUY"?"scanner-buy":"scanner-sell")+'">'+x.signal+'</td><td class="scanner-score">'+x.score+'/100</td><td>'+Number(x.rv||0).toFixed(2)+'×</td><td class="scanner-alignment"><b>'+alignedCount+'/8 aligned with '+x.signal+'</b><small>'+alignmentText+'</small></td><td>'+x.why+'<small class="scanner-factor-breakdown">'+breakdown+'</small></td></tr>';
  }).join(""):'<tr><td colspan="6">No saved BUY/SELL candidates for this timeframe. Press Scan stocks to run a fresh scan.</td></tr>';
  if(count)count.textContent=sorted.length+" actionable BUY/SELL"+(meta.unavailable!=null?" · "+meta.unavailable+" unavailable":"");
  if(status)status.textContent=meta.status||"Last "+(meta.timeframe||state.tf)+" scan · "+(meta.savedAt?new Date(meta.savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"time unavailable");
@@ -229,6 +233,10 @@ async function scanModelOpportunities(){
   for(let i=0;i<stocks.length;i+=2)await Promise.all(stocks.slice(i,i+2).map(worker));
   if(runId!==scannerRunSequence)return;
   const actionable=results.filter(x=>x.signal==="BUY"||x.signal==="SELL").sort((x,y)=>(y.signal==="SELL"?100-y.score:y.score)-(x.signal==="SELL"?100-x.score:x.score)).slice(0,20);
+  // Alignment is informational only; it never changes the score, signal or ranking.
+  if(status)status.textContent="Scoring complete · checking 8-timeframe alignment for top "+actionable.length+" opportunities…";
+  const alignOne=async item=>{const readings={};for(const tf of ALIGNMENT_TFS){try{const cached=window.NiftyScopePrivate.getCachedMarket(item.symbol,tf);const age=cached?.fetchedAt?Date.now()-Date.parse(cached.fetchedAt):Infinity;const data=cached?.candles?.length&&age<900000?cached:await window.NiftyScopePrivate.getMarket(item.symbol,tf);readings[tf]=independentTrend(data.candles);}catch{readings[tf]={signal:"INSUFFICIENT"};}}item.alignment=readings;};
+  for(let i=0;i<actionable.length;i+=2){await Promise.all(actionable.slice(i,i+2).map(alignOne));if(runId!==scannerRunSequence)return;if(status)status.textContent="Trend alignment · "+Math.min(i+2,actionable.length)+"/"+actionable.length+" opportunities checked";}
   const savedAt=new Date().toISOString(),snapshot={savedAt,timeframe:scanTf,universe:"NIFTY500_PRICE_CAPPED_CANDIDATE_100",candidateCount:stocks.length,priceCap:1000,eligible,scored:results.length,results:actionable,overCap:overCap.length,unavailable:failures.length};
   try{localStorage.setItem(scannerCacheKey(scanTf),JSON.stringify(snapshot));}catch{}
   renderOpportunityResults(actionable,{timeframe:scanTf,savedAt,unavailable:failures.length,status:"100-stock scan complete · "+eligible+" priced ≤ ₹1,000 · "+results.length+" scored · "+overCap.length+" above cap · "+failures.length+" unavailable · top 20 BUY/SELL"});

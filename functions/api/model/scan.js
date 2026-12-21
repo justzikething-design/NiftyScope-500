@@ -4,14 +4,20 @@ const clamp=(x,a=0,b=100)=>Math.max(a,Math.min(b,x));
 const mean=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:0;
 function ema(a,n){if(!a.length)return 0;const k=2/(n+1);let v=a[0];for(let i=1;i<a.length;i++)v=a[i]*k+v*(1-k);return v;}
 function rsi(a,n=14){if(a.length<n+1)return 50;let g=0,l=0;for(let i=a.length-n;i<a.length;i++){const d=a[i]-a[i-1];g+=Math.max(0,d);l+=Math.max(0,-d);}const ag=g/n,al=l/n;return al===0?100:100-100/(1+ag/al);}
-function adx(bars,n=14){\n const rows=bars.slice(-(n+1));if(rows.length<n+1)return {adx:0,plus:0,minus:0};let tr=0,p=0,m=0;for(let i=1;i<rows.length;i++){const c=rows[i],q=rows[i-1],up=c.high-q.high,down=q.low-c.low;tr+=Math.max(c.high-c.low,Math.abs(c.high-q.close),Math.abs(c.low-q.close));p+=up>down&&up>0?up:0;m+=down>up&&down>0?down:0;}const plus=tr?100*p/tr:0,minus=tr?100*m/tr:0;return {adx:100*Math.abs(plus-minus)/(plus+minus||1),plus,minus};\n}\nfunction analyse(bars,mode="intraday"){
+function adx(bars,n=14){
+ const rows=bars.slice(-(n+1));if(rows.length<n+1)return {adx:0,plus:0,minus:0};let tr=0,p=0,m=0;for(let i=1;i<rows.length;i++){const c=rows[i],q=rows[i-1],up=c.high-q.high,down=q.low-c.low;tr+=Math.max(c.high-c.low,Math.abs(c.high-q.close),Math.abs(c.low-q.close));p+=up>down&&up>0?up:0;m+=down>up&&down>0?down:0;}const plus=tr?100*p/tr:0,minus=tr?100*m/tr:0;return {adx:100*Math.abs(plus-minus)/(plus+minus||1),plus,minus};
+}
+function analyse(bars,mode="intraday"){
  const c=bars.map(x=>x.close),last=bars.at(-1),prev=bars.at(-2),prior=bars.slice(-21,-1);
  const e9=ema(c.slice(-80),9),e20=ema(c.slice(-100),20),e50=ema(c.slice(-150),50),e100=ema(c.slice(-200),100);
  const r=rsi(c),fast=ema(c.slice(-100),12),slow=ema(c.slice(-100),26),macd=fast-slow,macdSignal=ema(c.slice(-80).map((v,i)=>i?0:0),9); // replaced below with MACD series
  const macdSeries=[];for(let i=0;i<c.length;i++)macdSeries.push(ema(c.slice(0,i+1),12)-ema(c.slice(0,i+1),26));
  const hist=macdSeries.at(-1)-ema(macdSeries.slice(-80),9),prevHist=macdSeries.at(-2)-ema(macdSeries.slice(-81,-1),9);
  const tr=bars.slice(-14).map((x,i)=>{const p=bars[bars.length-14+i-1]||x;return Math.max(x.high-x.low,Math.abs(x.high-p.close),Math.abs(x.low-p.close));});
- const atr=mean(tr),atrPct=atr/last.close*100;\n const directional=adx(bars),window=bars.slice(-14),stochLow=Math.min(...window.map(x=>x.low)),stochHigh=Math.max(...window.map(x=>x.high)),stoch=stochHigh===stochLow?50:100*(last.close-stochLow)/(stochHigh-stochLow);\n const bbMid=mean(c.slice(-20)),bbStd=Math.sqrt(mean(c.slice(-20).map(x=>(x-bbMid)**2))),bbPercent=bbStd?((last.close-(bbMid-2*bbStd))/(4*bbStd)):0.5;\n let obv=0;for(let i=Math.max(1,bars.length-20);i<bars.length;i++)obv+=Math.sign(bars[i].close-bars[i-1].close)*bars[i].volume;
+ const atr=mean(tr),atrPct=atr/last.close*100;
+ const directional=adx(bars),window=bars.slice(-14),stochLow=Math.min(...window.map(x=>x.low)),stochHigh=Math.max(...window.map(x=>x.high)),stoch=stochHigh===stochLow?50:100*(last.close-stochLow)/(stochHigh-stochLow);
+ const bbMid=mean(c.slice(-20)),bbStd=Math.sqrt(mean(c.slice(-20).map(x=>(x-bbMid)**2))),bbPercent=bbStd?((last.close-(bbMid-2*bbStd))/(4*bbStd)):0.5;
+ let obv=0;for(let i=Math.max(1,bars.length-20);i<bars.length;i++)obv+=Math.sign(bars[i].close-bars[i-1].close)*bars[i].volume;
  const avgVol=mean(prior.map(x=>x.volume).filter(x=>x>0)),rv=avgVol>0?last.volume/avgVol:0;
  const high=Math.max(...prior.map(x=>x.high)),low=Math.min(...prior.map(x=>x.low));
  const typical=bars.slice(-20),vsum=typical.reduce((s,x)=>s+(x.volume||0),0),vwap=vsum?typical.reduce((s,x)=>s+((x.high+x.low+x.close)/3)*(x.volume||0),0)/vsum:null;
@@ -33,7 +39,9 @@ function adx(bars,n=14){\n const rows=bars.slice(-(n+1));if(rows.length<n+1)retu
  if(rv>=1.5)positives.push("volume is "+rv.toFixed(2)+" times its recent average");else if(rv<.8)risks.push("participation is below its recent average");
  if(last.close>high)positives.push("price has closed above the recent 20-candle high");else if(last.close<low)risks.push("price has broken below the recent 20-candle low");
  if(vwap!=null&&last.close>vwap)positives.push("price is above the recent volume-weighted reference");else if(vwap!=null)risks.push("price is below the recent volume-weighted reference");
- if(r>=70)risks.push("RSI is elevated; chasing may expose the entry to a pullback");else if(r<40)risks.push("RSI is weak and momentum needs to recover");\n if(stoch>=85)risks.push("Stochastic is in an overbought zone");else if(stoch<=15)risks.push("Stochastic is deeply oversold; wait for a reversal rather than assuming a bounce");\n if(bbPercent>1)risks.push("Price is above the upper Bollinger Band, so volatility expansion may be overextended");
+ if(r>=70)risks.push("RSI is elevated; chasing may expose the entry to a pullback");else if(r<40)risks.push("RSI is weak and momentum needs to recover");
+ if(stoch>=85)risks.push("Stochastic is in an overbought zone");else if(stoch<=15)risks.push("Stochastic is deeply oversold; wait for a reversal rather than assuming a bounce");
+ if(bbPercent>1)risks.push("Price is above the upper Bollinger Band, so volatility expansion may be overextended");
  if(stretched)risks.push("price is extended more than 1.8 ATR from EMA20");
  const side=signal==="BUY"?"BUY":signal==="SELL"?"SELL":"WAIT";
  let action=mode==="swing"?"For a 3–5 session equity idea, consider only a fresh BUY after the price holds its support or confirms the breakout.":side==="BUY"?"A long setup is forming; prefer entry on a controlled pullback or a confirmed continuation candle.":side==="SELL"?"This is an intraday bearish setup only; do not treat it as a delivery short.":"No clean entry is confirmed. Wait for trend, momentum and participation to agree.";

@@ -254,3 +254,20 @@ td,th{border-color:#e5eaf1!important}th{color:#64748b!important}td{color:#26364d
 .score-difference{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px;padding:11px;border:1px solid var(--line);border-radius:9px;background:var(--surface2)}.score-difference>div{display:flex;flex-direction:column;gap:5px}.score-difference span{font:9px "DM Mono";color:var(--muted);letter-spacing:.4px}.score-difference b{font-size:13px}.score-difference .score-diff-net{grid-column:1/-1;padding-top:8px;border-top:1px solid var(--line)}.score-difference small{grid-column:1/-1;color:var(--muted);font-size:10px;line-height:1.45}
 
 .score-explainer{margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface2)}.score-explainer h3{margin:0 0 8px;font-size:13px}.score-explainer p{margin:6px 0;font-size:11px;line-height:1.5;color:var(--muted)}.score-explainer p b{color:var(--text)}
+
+/* Original-only actionable scanner and live stock intelligence */
+.scanner-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.scanner-actions select{min-height:38px;border:1px solid var(--line);border-radius:8px;background:var(--surface2);color:var(--text);padding:0 10px;font:500 11px 'DM Mono'}
+.opportunity-scanner .scanner-summary{display:flex;justify-content:flex-start;gap:10px;margin-top:14px;color:var(--muted);font-size:10px}
+.opportunity-scanner table{min-width:520px}
+.stock-intelligence{margin-top:18px;padding:15px;border:1px solid var(--line);border-radius:10px;background:#0c1522}
+.intelligence-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.stock-intelligence h3{font-size:15px;margin:13px 0 7px}
+.stock-intelligence>p{color:#c2cedd;font-size:11px;line-height:1.6;margin:0}
+.intelligence-columns{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.intelligence-columns>div{min-width:0;border-top:1px solid var(--line);padding-top:10px}
+.intelligence-columns b{font-size:10px;color:#c7d5e6}
+.intelligence-columns ul{padding-left:16px;margin:8px 0 0;color:var(--muted);font-size:10px;line-height:1.6}
+.intelligence-columns li{margin:4px 0}
+.stock-intelligence .intelligence-action{margin-top:13px;padding:10px;border-left:2px solid var(--cyan);background:#112131;color:var(--text)}
+@media(max-width:560px){.scanner-actions{width:100%}.scanner-actions select,.scanner-actions button{flex:1;min-width:0}.intelligence-columns{grid-template-columns:1fr}}

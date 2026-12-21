@@ -85,7 +85,6 @@ function modelStartStream(){
 }
 async function modelLoadLatest(){
   const requestId=++modelLoadRequestId;
-  window.NiftyScopeLive?.stop();
   modelReplayBusy=true;
   const button=model$("loadLatestBtn"),top=model$("refreshBtn");
   if(top){top.disabled=true;top.querySelector(".refresh-symbol")?.classList.add("is-refreshing");}
@@ -97,6 +96,9 @@ async function modelLoadLatest(){
     const data=await window.NiftyScopePrivate.getMarket(requestedSymbol,requestedTf);
     if(requestId!==modelLoadRequestId)return;
     if(data.symbol)state.symbol=data.symbol;
+    // Replace the existing socket only after the refresh request succeeds.
+    // A failed candle request must not kill an otherwise healthy live feed.
+    window.NiftyScopeLive?.stop();
     state.liveQuote=data.quote||null;
     modelShowCandles(data.candles,"live");
     modelStartStream();
@@ -105,7 +107,7 @@ async function modelLoadLatest(){
     const connection=model$("connectionText");if(connection)connection.textContent=source+" · "+data.candles.length+" candles loaded";
     const priceStatus=model$("priceDataStatus");if(priceStatus)priceStatus.textContent=source;
     const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(data.cached?"CACHED DATA":"UPSTOX CONNECTED");
-  }catch(e){if(requestId===modelLoadRequestId){state.bars=[];render();modelSetStatus("Live data unavailable: "+e.message,true);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> UPSTOX UNAVAILABLE";const priceStatus=model$("priceDataStatus");if(priceStatus)priceStatus.textContent="DATA UNAVAILABLE";const connection=model$("connectionText");if(connection)connection.textContent=e.message;}}
+  }catch(e){if(requestId===modelLoadRequestId){const hasExistingCandles=modelReplayCandles.length>0;if(!hasExistingCandles){state.bars=[];render();}modelSetStatus((hasExistingCandles?"Refresh failed; retaining existing chart and live connection: ":"Live data unavailable: ")+e.message,true);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(hasExistingCandles?"LIVE FEED RETAINED":"UPSTOX UNAVAILABLE");const priceStatus=model$("priceDataStatus");if(priceStatus&&!hasExistingCandles)priceStatus.textContent="DATA UNAVAILABLE";const connection=model$("connectionText");if(connection)connection.textContent=e.message;}}
   finally{if(requestId===modelLoadRequestId){modelReplayBusy=false;if(button){button.disabled=false;button.textContent="Refresh live data";}if(top){top.disabled=false;top.querySelector(".refresh-symbol")?.classList.remove("is-refreshing");}}}
 }
 async function modelLoadHistorical(){

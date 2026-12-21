@@ -52,7 +52,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   await wait(20);
   assert.equal(sockets[0].readyState, 1, "Initial socket should open.");
   assert.equal(sockets[0].sent.length, 1, "Initial symbol should be subscribed.");
-  assert.match(Buffer.from(sockets[0].sent[0]).toString("utf8"), /NSE_EQ\\|RELIANCE/);
+  assert.match(Buffer.from(sockets[0].sent[0]).toString("utf8"), /NSE_EQ\|RELIANCE/);
 
   context.window.NiftyScopeLive.stop();
   context.window.NiftyScopeLive.start("TCS");
@@ -60,7 +60,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   assert.equal(sockets[0].readyState, 3, "Previous socket should close.");
   assert.equal(sockets[1].readyState, 1, "Socket should reopen after refresh.");
   assert.equal(sockets[1].sent.length, 1, "New symbol should be subscribed after refresh.");
-  assert.match(Buffer.from(sockets[1].sent[0]).toString("utf8"), /NSE_EQ\\|TCS/);
+  assert.match(Buffer.from(sockets[1].sent[0]).toString("utf8"), /NSE_EQ\|TCS/);
   context.window.NiftyScopeLive.stop();
   console.log("Original live-stream regression test passed: connect → stop/refresh → reconnect → resubscribe.");
   console.log("Original refresh-failure guard and script isolation checks passed.");

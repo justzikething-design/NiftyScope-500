@@ -141,7 +141,7 @@ async function scannerEvaluateMultiTimeframe(symbol,mode){
  const frames=["5m","15m","1h","4h","1D"],evaluations={},errors=[];
  for(const tf of frames){
   try{
-   const data=await window.NiftyScopePrivate.getMarket(symbol,tf);
+   const data=await window.NiftyScopePrivate.getMarket(symbol,tf,{candlesOnly:true});
    if(!Array.isArray(data?.candles)||data.candles.length<50)throw new Error(tf+" has only "+(data?.candles?.length||0)+" valid candles");
    evaluations[tf]=await scannerEvaluate(symbol,data,tf,mode);
    evaluations[tf].state=classifyScannerTimeframe(evaluations[tf]);

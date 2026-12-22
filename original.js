@@ -153,25 +153,33 @@ async function scannerEvaluateMultiTimeframe(symbol,mode){
  const low5=evaluations["5m"].state,low15=evaluations["15m"].state;
  const high=[evaluations["1h"],evaluations["4h"],evaluations["1D"]];
  const highBuys=high.filter(x=>x.state==="BUY").length;
- const lowMixed=[low5,low15].filter(x=>x==="MIXED").length;
- const lowSells=[low5,low15].filter(x=>x==="SELL").length;
- const lowBuys=[low5,low15].filter(x=>x==="BUY").length;
+ const highSells=high.filter(x=>x.state==="SELL").length;
+ const lowPullbacks=[low5,low15].filter(x=>x==="MIXED"||x==="SELL").length;
  const highScore=high.reduce((s,x)=>s+x.score,0)/high.length;
- let signal="WATCH",why="";
+ const baseScore=highScore*.65+evaluations["15m"].score*.2+evaluations["5m"].score*.15;
+ let signal="WATCH",score=0,why="";
  if(mode==="intraday"){
-  const aligned=low15==="BUY"&&highBuys>=2&&low5!=="SELL";
-  if(aligned)signal="BUY";
+  const buyAligned=(low5==="MIXED"||low5==="BUY")&&low15==="BUY"&&highBuys>=2;
+  const sellAligned=(low5==="MIXED"||low5==="SELL")&&low15==="SELL"&&highSells>=2;
+  if(buyAligned){
+   signal="BUY";
+   score=Math.round(Math.min(100,Math.max(0,baseScore+10+(low5==="MIXED"?8:5)+highBuys*7)));
+  }else if(sellAligned){
+   signal="SELL";
+   score=Math.round(Math.min(100,Math.max(0,(100-baseScore)+10+(low5==="MIXED"?8:5)+highSells*7)));
+  }
   why="5m "+low5+" · 15m "+low15+" · 1H "+high[0].state+" · 4H "+high[1].state+" · 1D "+high[2].state;
  }else{
-  const aligned=highBuys===3&&(lowMixed+lowSells>=1);
-  if(aligned)signal="BUY";
+  const aligned=highBuys===3&&lowPullbacks>=1;
+  if(aligned){
+   signal="BUY";
+   score=Math.round(Math.min(100,Math.max(0,baseScore+lowPullbacks*8+highBuys*8)));
+  }
   why="Pullback: 5m "+low5+" / 15m "+low15+" · Higher trend: 1H "+high[0].state+" · 4H "+high[1].state+" · 1D "+high[2].state;
  }
- const alignmentBonus=mode==="intraday"?(low5==="MIXED"?10:low5==="BUY"?5:0)+(low15==="BUY"?15:0)+(highBuys*8):(lowMixed*8+lowSells*10)+(highBuys*12);
- const score=Math.round(Math.min(100,Math.max(0,highScore*.65+evaluations["15m"].score*.2+evaluations["5m"].score*.15+alignmentBonus)));
  const price=Number(evaluations["5m"].price||evaluations["15m"].price);
  const primary=mode==="intraday"?evaluations["15m"]:evaluations["1h"];
- return {symbol,signal,score,price,why,mode,timeframes:Object.fromEntries(required.map(tf=>[tf,{state:evaluations[tf].state,score:evaluations[tf].score,price:evaluations[tf].price}])),analysis:{summary:why,highTimeframeBuys:highBuys,lowTimeframeMixed:lowMixed,lowTimeframeSells:lowSells},primary};
+ return {symbol,signal,score,price,why,mode,timeframes:Object.fromEntries(required.map(tf=>[tf,{state:evaluations[tf].state,score:evaluations[tf].score,price:evaluations[tf].price}])),analysis:{summary:why,highTimeframeBuys:highBuys,highTimeframeSells:highSells,lowTimeframePullbacks:lowPullbacks},primary};
 }
 async function scanModelOpportunities(){
  const mode=scannerMode(),scanTf="5m+15m+1h+4h+1D",runId=++scannerRunSequence,btn=$("scanOpportunitiesBtn"),status=$("scannerStatus"),rows=$("opportunityRows");

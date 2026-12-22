@@ -113,12 +113,12 @@
     const instrument = await getInstrument(normalized);
     return { ...await getQuoteByKey(instrument.instrument_key), instrumentKey:instrument.instrument_key, symbol:instrument.trading_symbol, source:"Upstox" };
   }
-  async function getMarket(symbol, timeframe) {
+  async function getMarket(symbol, timeframe, options = {}) {
     const normalized=String(symbol||"").trim().toUpperCase();
     const tf = TIMEFRAMES[timeframe];
     if (!tf) throw new Error("Unsupported timeframe: " + timeframe);
     // Historical candles remain available after NSE hours. Do not block the first load merely because the market is closed.
-    const sessionOpen=marketSession();
+    const sessionOpen=marketSession();\n    const candlesOnly=options?.candlesOnly===true;
     const instrument = await getInstrument(normalized);
     const [unit, interval, days, duration] = tf;
     const now = new Date(), to = istDate(now), from = istDate(new Date(now.getTime() - days * 86_400_000));
@@ -134,9 +134,13 @@
       .sort((a,b)=>a.timestamp-b.timestamp);
     if(cachedMarket?.candles?.length && ["minutes","hours","days"].includes(unit)) {
       // Refresh from Upstox, but keep the last verified local data if either endpoint is rate-limited.
-      const [liveResult,quoteResult]=await Promise.allSettled([
-        requestJson(url+"&intraday=true"),getQuoteByKey(instrument.instrument_key)
-      ]);
+      let liveResult,quoteResult;
+      if(candlesOnly){
+        [liveResult]=await Promise.allSettled([requestJson(url+"&intraday=true")]);
+        quoteResult={status:"rejected"};
+      }else{
+        [liveResult,quoteResult]=await Promise.allSettled([requestJson(url+"&intraday=true"),getQuoteByKey(instrument.instrument_key)]);
+      }
       const live=liveResult.status==="fulfilled"?liveResult.value:null;
       const latestQuote=quoteResult.status==="fulfilled"?quoteResult.value:null;
       const prior=cachedMarket.candles.filter(c=>istDate(new Date(c.timestamp))!==to);
@@ -146,14 +150,18 @@
       quote=latestQuote||cachedMarket.quote||null;
       if(!live||!latestQuote||!fresh.length){dataQuality="CACHED FALLBACK";} 
     } else if(cachedMarket?.candles?.length) {
-      const quoteResult=await Promise.allSettled([getQuoteByKey(instrument.instrument_key)]);
-      quote=quoteResult[0].status==="fulfilled"?quoteResult[0].value:cachedMarket.quote||null;
+      const quoteResult=candlesOnly?null:await Promise.allSettled([getQuoteByKey(instrument.instrument_key)]);
+      quote=candlesOnly?(cachedMarket.quote||null):(quoteResult[0].status==="fulfilled"?quoteResult[0].value:cachedMarket.quote||null);
       candles=cachedMarket.candles;
-      if(quoteResult[0].status!=="fulfilled")dataQuality="CACHED FALLBACK";
+      if(!candlesOnly&&quoteResult[0].status!=="fulfilled")dataQuality="CACHED FALLBACK";
     } else {
-      const [historyResult,quoteResult]=await Promise.allSettled([
-        requestJson(url),getQuoteByKey(instrument.instrument_key)
-      ]);
+      let historyResult,quoteResult;
+      if(candlesOnly){
+        [historyResult]=await Promise.allSettled([requestJson(url)]);
+        quoteResult={status:"rejected"};
+      }else{
+        [historyResult,quoteResult]=await Promise.allSettled([requestJson(url),getQuoteByKey(instrument.instrument_key)]);
+      }
       if(historyResult.status!=="fulfilled")throw historyResult.reason;
       candles=mapCandles(historyResult.value?.data?.candles);
       quote=quoteResult.status==="fulfilled"?quoteResult.value:null;

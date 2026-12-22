@@ -45,7 +45,7 @@ function analyse(bars,mode="intraday"){
  const strength=clamp(directional.adx*1.8+(rv>1.2?8:0));
  const score=Math.round(trend*.30+momentum*.22+structure*.18+participation*.12+vwapScore*.10+strength*.08);
  const stretched=atr>0&&Math.abs(last.close-e20)>atr*1.8;
- const signal=mode==="swing"?(score>=62&&up&&r>=48&&r<=76&&!stretched?"BUY":"WATCH"):(score>=60&&up&&r<78&&!stretched?"BUY":score<=35&&down&&r>22?"SELL":"WATCH");
+ const signal=mode==="swing"?(score>=58&&up&&r>=45&&r<=78&&!stretched?"BUY":"WATCH"):(score>=55&&up&&r<82&&!stretched?"BUY":score<=42&&down&&r>18?"SELL":"WATCH");
  const factors={trend:Math.round(trend),momentum:Math.round(momentum),structure:Math.round(structure),participation:Math.round(participation),vwap:Math.round(vwapScore),trendStrength:Math.round(strength)};
  const positives=[],risks=[];
  if(up)positives.push("price is above EMA20 and EMA20 is above EMA50");else if(down)positives.push("price is below EMA20 and EMA20 is below EMA50");else risks.push("short- and medium-term EMA trend is not aligned");

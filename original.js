@@ -183,10 +183,9 @@ async function scanModelOpportunities(){
  const candidates=SCANNER_SYMBOLS.slice(0,SCANNER_TARGET);
  const worker=async symbol=>{
   try{
-   const data=await window.NiftyScopePrivate.getMarket(symbol,scanTf);
-   if(!Array.isArray(data?.candles)||data.candles.length<50)throw new Error("Only "+(data?.candles?.length||0)+" completed candles; 50 required");
+   const scored=await scannerEvaluateMultiTimeframe(symbol,mode);
+   if(scored.error)throw new Error(scored.error);
    validData++;
-   const scored=await scannerEvaluate(symbol,data,scanTf,mode);
    if(Number(scored.price)>0&&Number(scored.price)<=SCANNER_PRICE_CEILING)results.push(scored);
    else if(Number(scored.price)>SCANNER_PRICE_CEILING)failures.push(symbol+": above ₹"+SCANNER_PRICE_CEILING+" price limit");
   }catch(e){failures.push(symbol+": "+(e?.message||"unknown data error"));}

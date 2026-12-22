@@ -132,25 +132,45 @@ async function scannerEvaluate(symbol,data,scanTf,mode){
 }
 async function scanModelOpportunities(){
  const mode=scannerMode(),scanTf=mode==="swing"?"1D":state.tf,runId=++scannerRunSequence,btn=$("scanOpportunitiesBtn"),status=$("scannerStatus"),rows=$("opportunityRows");
- if(!window.NiftyScopePrivate){if(status)status.textContent="Market data module unavailable.";return;}
+ if(!window.NiftyScopePrivate){if(status)status.textContent="Scanner stopped: market-data module is unavailable.";return;}
  if(btn){btn.disabled=true;btn.textContent="Scanning…";}
- if(rows)rows.innerHTML='<tr><td colspan="5">Analysing live candles and ranking actionable setups…</td></tr>';
- if(status)status.textContent="Analysing the liquid NSE watchlist · displaying confirmed signals only…";
- const results=[],failures=[];let done=0;
- const worker=async symbol=>{try{
-  const data=await window.NiftyScopePrivate.getMarket(symbol,scanTf);
-  const scored=await scannerEvaluate(symbol,data,scanTf,mode);
-  if(Number(scored.price)>0&&Number(scored.price)<=SCANNER_PRICE_CEILING)results.push(scored);
- }catch(e){failures.push(symbol+": "+e.message);}finally{done++;}};
+ if(rows)rows.innerHTML='<tr><td colspan="5">Checking up to 100 NSE stocks and evaluating technical conditions…</td></tr>';
+ if(status)status.textContent="Starting scan · "+scanTf+" · checking market data and technical indicators…";
+ const results=[],failures=[];let completed=0,validData=0;
+ const candidates=SCANNER_SYMBOLS.slice(0,SCANNER_TARGET);
+ const worker=async symbol=>{
+  try{
+   const data=await window.NiftyScopePrivate.getMarket(symbol,scanTf);
+   if(!Array.isArray(data?.candles)||data.candles.length<50)throw new Error("Only "+(data?.candles?.length||0)+" completed candles; 50 required");
+   validData++;
+   const scored=await scannerEvaluate(symbol,data,scanTf,mode);
+   if(Number(scored.price)>0&&Number(scored.price)<=SCANNER_PRICE_CEILING)results.push(scored);
+   else if(Number(scored.price)>SCANNER_PRICE_CEILING)failures.push(symbol+": above ₹"+SCANNER_PRICE_CEILING+" price limit");
+  }catch(e){failures.push(symbol+": "+(e?.message||"unknown data error"));}
+  finally{
+   completed++;
+   if(runId===scannerRunSequence&&status)status.textContent="Scanning "+completed+"/"+candidates.length+" · "+validData+" stocks have enough candles · checking signals…";
+  }
+ };
  try{
-  for(let i=0;i<SCANNER_SYMBOLS.length&&results.length<SCANNER_TARGET;i+=3)await Promise.all(SCANNER_SYMBOLS.slice(i,i+3).map(worker));
+  for(let i=0;i<candidates.length;i+=2){
+   await Promise.all(candidates.slice(i,i+2).map(worker));
+   if(i+2<candidates.length)await new Promise(resolve=>setTimeout(resolve,250));
+  }
   const actionable=results.filter(x=>x.signal==="BUY"||(mode==="intraday"&&x.signal==="SELL"));
-  const snapshot={savedAt:new Date().toISOString(),timeframe:scanTf,mode,results:actionable,unavailable:failures.length,analysed:done};
+  const snapshot={savedAt:new Date().toISOString(),timeframe:scanTf,mode,results:actionable,unavailable:failures.length,analysed:completed,validData};
   try{localStorage.setItem(scannerCacheKey(scanTf,mode),JSON.stringify(snapshot));}catch{}
   if(runId===scannerRunSequence&&scannerMode()===mode&&(mode==="swing"||state.tf===scanTf)){
-   renderOpportunityResults(actionable,{timeframe:scanTf,mode,savedAt:snapshot.savedAt,status:actionable.length?"Actionable signals updated · "+new Date(snapshot.savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST":"No confirmed setup met the quality filters · try another timeframe"});
-   if(!actionable.length&&failures.length&&status)status.textContent="No confirmed signals · some symbols could not be evaluated due to market-data availability.";
+   let finalStatus;
+   if(actionable.length)finalStatus="Scan complete · "+validData+" stocks evaluated · "+actionable.length+" actionable signals · "+new Date(snapshot.savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST";
+   else if(validData===0)finalStatus="Scan failed · no usable candle data received. "+(failures[0]||"Check Upstox connection, token and API limits.");
+   else finalStatus="Scan complete · "+validData+" stocks evaluated · no setup passed the current filters"+(failures.length?" · "+failures.length+" stocks unavailable":"")+".";
+   renderOpportunityResults(actionable,{timeframe:scanTf,mode,savedAt:snapshot.savedAt,status:finalStatus});
+   if(!actionable.length&&failures.length&&status)status.textContent=finalStatus+" First issue: "+failures.slice(0,2).join(" | ");
   }
+ }catch(e){
+  if(runId===scannerRunSequence&&status)status.textContent="Scanner error: "+(e?.message||"Unknown error");
+  if(rows)rows.innerHTML='<tr><td colspan="5">Scanner error: '+String(e?.message||"Unknown error").replace(/[<>]/g,"")+'</td></tr>';
  }finally{if(runId===scannerRunSequence&&btn){btn.disabled=false;btn.textContent="↻ Scan opportunities";}}
 }
 const scanButton=$("scanOpportunitiesBtn");

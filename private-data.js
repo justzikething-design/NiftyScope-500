@@ -118,7 +118,8 @@
     const tf = TIMEFRAMES[timeframe];
     if (!tf) throw new Error("Unsupported timeframe: " + timeframe);
     // Historical candles remain available after NSE hours. Do not block the first load merely because the market is closed.
-    const sessionOpen=marketSession();\n    const candlesOnly=options?.candlesOnly===true;
+    const sessionOpen=marketSession();
+    const candlesOnly=options?.candlesOnly===true;
     const instrument = await getInstrument(normalized);
     const [unit, interval, days, duration] = tf;
     const now = new Date(), to = istDate(now), from = istDate(new Date(now.getTime() - days * 86_400_000));

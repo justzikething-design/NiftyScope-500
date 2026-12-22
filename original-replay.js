@@ -84,6 +84,15 @@ function modelStartStream(){
  });
 }
 async function modelLoadLatest(){
+  // Re-read the per-browser preference immediately before the first data request.
+  // This also covers returning to the page after the browser restored an old tab.
+  try{
+    const saved=JSON.parse(localStorage.getItem("niftyscope.original.last-selection.v1")||"null");
+    if(saved&&typeof saved.symbol==="string"&&/^[A-Z0-9&_-]{1,30}$/.test(saved.symbol))state.symbol=saved.symbol;
+    if(saved&&["1m","5m","15m","30m","1h","2h","4h","1D","1W"].includes(saved.tf))state.tf=saved.tf;
+  }catch{}
+  const symbolInput=model$("symbolInput");if(symbolInput)symbolInput.value=state.symbol;
+  document.querySelectorAll("[data-tf]").forEach(b=>b.classList.toggle("selected",b.dataset.tf===state.tf));
   const requestId=++modelLoadRequestId;
   modelReplayBusy=true;
   const button=model$("loadLatestBtn"),top=model$("refreshBtn");

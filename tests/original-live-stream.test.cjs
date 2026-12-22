@@ -6,9 +6,9 @@ const streamSource = fs.readFileSync("original-live-stream.js", "utf8");
 const replaySource = fs.readFileSync("original-replay.js", "utf8");
 const html = fs.readFileSync("original.html", "utf8");
 
-assert.match(html, /src="\.\/original-live-stream\.js"/);
-assert.match(html, /src="\.\/original-replay\.js"/);
-assert.match(html, /src="\.\/original\.js"/);
+assert.match(html, /src="\.\/original-live-stream\.js(?:\?[^"]*)?"/);
+assert.match(html, /src="\.\/original-replay\.js(?:\?[^"]*)?"/);
+assert.match(html, /src="\.\/original\.js(?:\?[^"]*)?"/);
 assert.doesNotMatch(html, /src="\.\/live-stream\.js"|src="\.\/replay\.js"|src="\.\/live\.js"/);
 
 const getMarketAt = replaySource.indexOf("window.NiftyScopePrivate.getMarket(requestedSymbol,requestedTf)");

@@ -50,18 +50,24 @@ export async function onRequestGet({ request, env }) {
         return reply(history.body,history.status);
       }
       const prior=previousDate(today);
-      let historicalCandles=[];
+      // Historical backfill and today's intraday feed are independent sources.
+      // A failure in either source must not discard valid candles from the other.
+      let historicalCandles=[],historyIssue=null,liveCandles=[],liveIssue=null;
       if(!from||from<=prior) {
         const historicalUrl=base+encodeURIComponent(key)+"/"+unit+"/"+interval+"/"+prior+(from?"/"+from:"");
         const history=await upstream(historicalUrl,env.UPSTOX_ACCESS_TOKEN);
-        if(!history.ok)return reply(history.body,history.status);
-        historicalCandles=history.body?.data?.candles||[];
+        if(history.ok) historicalCandles=history.body?.data?.candles||[];
+        else historyIssue={status:history.status,message:history.body?.errors?.[0]?.message||history.body?.error||"Historical backfill unavailable"};
       }
       const live=await upstream(intradayUrl,env.UPSTOX_ACCESS_TOKEN);
-      if(!live.ok)return reply(live.body,live.status);
-      const merged=[...historicalCandles,...(live.body?.data?.candles||[])];
+      if(live.ok) liveCandles=live.body?.data?.candles||[];
+      else liveIssue={status:live.status,message:live.body?.errors?.[0]?.message||live.body?.error||"Current-session candles unavailable"};
+      if(historyIssue&&liveIssue) {
+        return reply({error:"Both historical backfill and current-session candle requests failed.",details:{historical:historyIssue,live:liveIssue}},liveIssue.status||historyIssue.status||502);
+      }
+      const merged=[...historicalCandles,...liveCandles];
       const unique=[...new Map(merged.map(c=>[String(c[0]),c])).values()].sort((a,b)=>Date.parse(a[0])-Date.parse(b[0]));
-      return reply({status:"success",data:{candles:unique}});
+      return reply({status:"success",data:{candles:unique},partial:Boolean(historyIssue||liveIssue),warnings:[historyIssue?.message,liveIssue?.message].filter(Boolean)});
     }
     const historicalUrl=base+encodeURIComponent(key)+"/"+unit+"/"+interval+"/"+to+(from?"/"+from:"");
     const history=await upstream(historicalUrl,env.UPSTOX_ACCESS_TOKEN);

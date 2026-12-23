@@ -1,6 +1,8 @@
 (() => {
   const instrumentCache = new Map();
   let universeCache = null;
+  let universeFailureUntil = 0;
+  let universeFailureMessage = "";
   let stockDirectoryCache = null;
   let stockDirectoryPromise = null;
   let connected = false;
@@ -49,10 +51,19 @@
   }
   async function getUniverse(force=false) {
     if(universeCache && !force) return universeCache;
-    const body=await requestJson("/api/universe");
-    if(!Array.isArray(body.stocks) || body.stocks.length<450) throw new Error("Official NSE constituent list did not return the expected Nifty 500 universe.");
-    universeCache=body;
-    return body;
+    if(!force && Date.now()<universeFailureUntil) throw new Error(universeFailureMessage || "NSE constituent list is temporarily unavailable.");
+    try {
+      const body=await requestJson("/api/universe");
+      if(!Array.isArray(body.stocks) || body.stocks.length<450) throw new Error("Official NSE constituent list did not return the expected Nifty 500 universe.");
+      universeCache=body;
+      universeFailureUntil=0;
+      universeFailureMessage="";
+      return body;
+    } catch(e) {
+      universeFailureMessage=e?.message || "NSE constituent list is temporarily unavailable.";
+      universeFailureUntil=Date.now()+300000;
+      throw e;
+    }
   }
   async function getStockDirectory(force=false) {
     if(stockDirectoryCache && !force) return stockDirectoryCache;
@@ -74,8 +85,15 @@
     const normalized=String(symbol||"").trim().toUpperCase();
     if(!normalized)throw new Error("Enter an NSE trading symbol or company name.");
     if(instrumentCache.has(normalized))return instrumentCache.get(normalized);
-    const directory=await getStockDirectory();
-    const local=directory.stocks.find(x=>x.symbol===normalized);
+    // The NSE constituent CSV is supplementary. It must never block market data
+    // when NSE temporarily rejects the request or its edge cache is unavailable.
+    let local=null;
+    try {
+      const directory=await getStockDirectory();
+      local=directory.stocks.find(x=>x.symbol===normalized)||null;
+    } catch(e) {
+      // Fall through to Upstox's instrument search for the requested symbol.
+    }
     if(local?.instrumentKey){const match={segment:"NSE_EQ",instrument_type:"EQ",trading_symbol:local.symbol,name:local.name,instrument_key:local.instrumentKey,isin:local.isin};instrumentCache.set(normalized,match);return match;}
     const rows=await searchStocks(normalized);
     const match=rows.find(x=>x.symbol===normalized)||rows.find(x=>x.name.toUpperCase()===normalized)||rows.find(x=>x.name.toUpperCase().includes(normalized));

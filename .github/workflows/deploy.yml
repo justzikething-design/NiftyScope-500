@@ -139,6 +139,35 @@ jobs:
             echo "UPSTOX_ACCESS_TOKEN secret not configured; Upstox API will return a clear configuration error."
           fi
 
+      - name: Verify Upstox instrument search and live candles
+        env:
+          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${UPSTOX_ACCESS_TOKEN:-}" ]; then echo "UPSTOX_ACCESS_TOKEN is missing from GitHub Actions secrets."; exit 1; fi
+          IST_WEEKDAY=$(TZ=Asia/Kolkata date +%u)
+          IST_HHMM=$(TZ=Asia/Kolkata date +%H%M)
+          if [ "$IST_WEEKDAY" -lt 1 ] || [ "$IST_WEEKDAY" -gt 5 ] || [ "$IST_HHMM" -lt 0915 ] || [ "$IST_HHMM" -ge 1530 ]; then
+            echo "Outside NSE trading hours; live Upstox candle verification skipped to preserve quota."
+            exit 0
+          fi
+          SEARCH_CODE=$(curl -sS -o /tmp/upstox-search.json -w "%{http_code}" "https://api.upstox.com/v2/instruments/search?query=RELIANCE&exchanges=NSE&segments=EQ&page_number=1&records=30" -H "Accept: application/json" -H "Authorization: Bearer $UPSTOX_ACCESS_TOKEN")
+          if [ "$SEARCH_CODE" != "200" ]; then echo "Upstox instrument search failed: HTTP $SEARCH_CODE"; cat /tmp/upstox-search.json; exit 1; fi
+          INSTRUMENT_KEY=$(node - /tmp/upstox-search.json <<'NODE'
+          const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[2],"utf8"));
+          const x=(j.data||[]).find(v=>v.segment==="NSE_EQ"&&v.trading_symbol==="RELIANCE"&&v.instrument_type==="EQ");
+          if(!x?.instrument_key)throw new Error("Upstox search returned no NSE_EQ RELIANCE instrument: "+JSON.stringify(j.errors||j));
+          process.stdout.write(x.instrument_key);
+          NODE
+          )
+          CANDLE_CODE=$(curl -sS -o /tmp/upstox-live-candles.json -w "%{http_code}" "https://api.upstox.com/v3/historical-candle/intraday/$(printf '%s' "$INSTRUMENT_KEY" | jq -sRr @uri)/minutes/1" -H "Accept: application/json" -H "Authorization: Bearer $UPSTOX_ACCESS_TOKEN")
+          if [ "$CANDLE_CODE" != "200" ]; then echo "Upstox live 1m candle request failed: HTTP $CANDLE_CODE"; cat /tmp/upstox-live-candles.json; exit 1; fi
+          node - /tmp/upstox-live-candles.json <<'NODE'
+          const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[2],"utf8"));const candles=j.data?.candles||[];
+          if(j.status!=="success"||!candles.length||!Number.isFinite(Number(candles.at(-1)?.[4])))throw new Error("Upstox returned no valid live 1m candles: "+JSON.stringify(j.errors||j));
+          console.log("Upstox credentials and live candle feed verified · RELIANCE · "+candles.length+" candles · latest close ₹"+candles.at(-1)[4]);
+          NODE
+
       - name: Deploy dashboard and Pages Functions
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

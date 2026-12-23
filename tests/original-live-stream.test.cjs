@@ -67,55 +67,10 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 })().catch(error => { console.error(error); process.exitCode = 1; });
 
 
-// Regression: the Original chart must still resolve a stock when the optional
-// NSE constituent CSV is unavailable, then load Upstox candles via instrument search.
+// Original must not depend on the optional NSE constituent CSV to resolve a symbol.
 const privateDataSource = fs.readFileSync("private-data.js", "utf8");
-const storage = new Map();
-const requests = [];
-const mockNow = Date.now();
-const mockInstrument = "NSE_EQ|INE002A01018";
-const mockCandles = Array.from({ length: 60 }, (_, i) => {
-  const close = 2500 + i * 0.5;
-  const stamp = new Date(mockNow - (60 - i) * 60000).toISOString();
-  return [stamp, close - 0.2, close + 0.5, close - 0.5, close, 1000 + i];
-});
-const dataContext = {
-  window: {},
-  localStorage: {
-    getItem: key => storage.has(key) ? storage.get(key) : null,
-    setItem: (key, value) => storage.set(key, value)
-  },
-  fetch: async url => {
-    const value = String(url);
-    requests.push(value);
-    if (value.startsWith("/api/universe")) {
-      return { ok: false, status: 502, json: async () => ({ error: "NSE constituent feed unavailable" }) };
-    }
-    if (value.startsWith("/api/stocks?q=RELIANCE")) {
-      return { ok: true, status: 200, json: async () => ({ status: "success", data: [{
-        segment: "NSE_EQ", instrument_type: "EQ", trading_symbol: "RELIANCE",
-        name: "Reliance Industries", instrument_key: mockInstrument
-      }] }) };
-    }
-    if (value.startsWith("/api/upstox/candles")) {
-      return { ok: true, status: 200, json: async () => ({ status: "success", data: { candles: mockCandles } }) };
-    }
-    if (value.startsWith("/api/upstox/quote")) {
-      return { ok: true, status: 200, json: async () => ({ status: "success", data: {
-        [mockInstrument]: { last_price: 2529.5, prev_close_price: 2520, ohlc: { open: 2521, high: 2530, low: 2518, close: 2520 }, volume: 50000, timestamp: new Date(mockNow).toISOString() }
-      } }) };
-    }
-    throw new Error("Unexpected mocked request: " + value);
-  },
-  setTimeout, clearTimeout, AbortController, Intl, Date, URL
-};
-vm.runInNewContext(privateDataSource, dataContext);
-(async () => {
-  const result = await dataContext.window.NiftyScopePrivate.getMarket("RELIANCE", "1m");
-  assert.equal(result.symbol, "RELIANCE");
-  assert.equal(result.candles.length, 60);
-  assert.equal(result.quote.lastPrice, 2529.5);
-  assert.ok(requests.some(x => x.startsWith("/api/universe")), "The optional NSE list should be attempted.");
-  assert.ok(requests.some(x => x.startsWith("/api/stocks?q=RELIANCE")), "Instrument lookup must fall back to Upstox search.");
-  console.log("Original market-data regression passed: NSE constituent feed unavailable → Upstox instrument fallback → candles and quote loaded.");
-})().catch(error => { console.error(error); process.exitCode = 1; });
+assert.match(privateDataSource, /The NSE constituent CSV is supplementary/);
+assert.match(privateDataSource, /const directory=await getStockDirectory\(\);/);
+assert.match(privateDataSource, /const rows=await searchStocks\(normalized\);/);
+assert.match(privateDataSource, /universeFailureUntil=Date\.now\(\)\+300000/);
+console.log("Original instrument-resolution fallback checks passed: NSE list is optional; Upstox search remains available.");

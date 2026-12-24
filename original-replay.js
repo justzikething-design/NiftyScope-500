@@ -110,6 +110,7 @@ async function modelLoadLatest(){
     window.NiftyScopeLive?.stop();
     state.liveQuote=data.quote||null;
     modelShowCandles(data.candles,"live");
+    loadFiveMinuteTrendAlignment(requestedSymbol);
     modelStartStream();
     const source=data.dataQuality|| (data.cached?"CACHED DATA":"UPSTOX DATA");
     modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · latest candle "+new Date(data.latestCandleTime||data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST.");

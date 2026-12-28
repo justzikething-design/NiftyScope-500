@@ -192,8 +192,10 @@ model$("replayPrev").addEventListener("click",()=>{modelPauseLiveForReplay();mod
 model$("replayNext").addEventListener("click",()=>{modelPauseLiveForReplay();modelSetIndex(Number(model$("replaySlider").value)+1);});
 model$("replayDate").addEventListener("change",async e=>{
  const selected=e.target.value,group=modelReplayGroups[selected];
+ const isToday=selected===modelIstDate(Date.now());
  modelPauseLiveForReplay();
- if(group?.length){modelShowCandles(group,"replay");return;}
+ // TODAY must always be refreshed from Upstox; local groups may contain stale/partial live candles.
+ if(group?.length&&!isToday){modelShowCandles(group,"replay");return;}
  if(modelReplayBusy)return;
  const requestId=++modelLoadRequestId;modelReplayBusy=true;
  const dateSelect=model$("replayDate");dateSelect.disabled=true;

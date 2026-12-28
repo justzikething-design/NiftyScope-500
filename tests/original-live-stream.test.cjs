@@ -9,6 +9,8 @@ const html = fs.readFileSync("original.html", "utf8");
 assert.match(html, /src="\.\/original-live-stream\.js(?:\?[^"]*)?"/);
 assert.match(html, /src="\.\/original-replay\.js(?:\?[^"]*)?"/);
 assert.match(html, /src="\.\/original\.js(?:\?[^"]*)?"/);
+assert.doesNotMatch(streamSource, /!opening&&/, "Watchdog must use the generation-safe openingRun guard.");
+assert.match(streamSource, /else if\(openingRun!==generation&&\(!socket\|\|socket\.readyState>1\)\)\{open\(\);\}/);
 assert.doesNotMatch(html, /src="\.\/live-stream\.js"|src="\.\/replay\.js"|src="\.\/live\.js"/);
 
 const getMarketAt = replaySource.indexOf("window.NiftyScopePrivate.getMarket(requestedSymbol,requestedTf)");

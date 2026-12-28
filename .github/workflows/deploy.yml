@@ -35,6 +35,8 @@ jobs:
           node tests/trade-plan.test.cjs
           node --check tests/replay-today.test.cjs
           node tests/replay-today.test.cjs
+          node --check tests/after-close-candles.test.cjs
+          node tests/after-close-candles.test.cjs
           node --check original-replay.js
           node --check original-live-stream.js
           node --check tests/original-live-stream.test.cjs

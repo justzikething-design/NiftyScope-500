@@ -162,6 +162,7 @@ async function modelLoadLatest(){
     modelStartStream();
     const data=await window.NiftyScopePrivate.getMarket(requestedSymbol,requestedTf);
     if(requestId!==modelLoadRequestId)return;
+    state.marketAsOf=Number(data.marketAsOf)||Date.now();
     let todayRefreshIssue="";
     const today=modelIstDate(Date.now());
     const hasToday=(data.candles||[]).some(c=>modelIstDate(c.timestamp||Date.parse(c.time))===today);
@@ -172,6 +173,13 @@ async function modelLoadLatest(){
         if(requestId!==modelLoadRequestId)return;
         const merged=new Map([...(data.candles||[]),...(todaysHistory.candles||[])].map(c=>[Number(c.timestamp||Date.parse(c.time)),c]));
         data.candles=[...merged.values()].sort((a,b)=>Number(a.timestamp||Date.parse(a.time))-Number(b.timestamp||Date.parse(b.time)));
+        const marketOpen=window.NiftyScopePrivate.isMarketOpen();
+        const duration=modelDuration[requestedTf]||60000;
+        data.candles=data.candles.filter(c=>{
+          const stamp=Number(c.timestamp)||Date.parse(c.time);
+          return stamp+duration<=state.marketAsOf||(requestedTf==="1D"&&!marketOpen&&modelIstDate(stamp)===today);
+        });
+        data.latestCandleTime=data.candles.at(-1)?.time||data.latestCandleTime;
         const confirmedToday=data.candles.some(c=>modelIstDate(Number(c.timestamp||Date.parse(c.time)))===today);
         if(confirmedToday){data.dataQuality="UPSTOX TODAY HISTORICAL REFRESH";data.latestCandleTime=data.candles.at(-1)?.time||data.latestCandleTime;data.cached=false;}
         else todayRefreshIssue="Upstox historical request returned no candles dated "+today+".";

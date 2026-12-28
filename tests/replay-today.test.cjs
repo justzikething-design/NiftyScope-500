@@ -15,12 +15,12 @@ assert.ok(candleApi.includes("if(beforeOpen)"),"pre-open requests should avoid t
 assert.ok(candleApi.includes("During the session AND after the close"),"after-close current-session candles must use the intraday endpoint");
 assert.ok(candleApi.includes('const live=forceFresh\n        ? await upstream(intradayUrl,env.UPSTOX_ACCESS_TOKEN)\n        : await upstreamCached(intradayUrl,env.UPSTOX_ACCESS_TOKEN,5);'),"fresh requests should bypass the intraday upstream cache");
 assert.ok(replay.includes('d===today?" · TODAY":"'));
-assert.ok(replay.includes("getHistoricalMarket(requestedSymbol,requestedTf,today,{forceRefresh:true})"));
+assert.ok(replay.includes("getHistoricalMarket(requestedSymbol,requestedTf,today,{signal:loadController.signal})"));
 assert.ok(replay.includes("getHistoricalMarket(state.symbol,state.tf,selected,{forceRefresh:true})"));
 assert.ok(replay.includes("if(group?.length&&!isToday){modelShowCandles(group,\"replay\");return;}"));
 assert.ok(replay.includes('Could not load "+selected'));
 assert.ok(!replay.includes("dateSelect.value=Object.keys(modelReplayGroups)"));
-assert.ok(html.includes("original-replay.js?v=automatic-session-recovery-v3-20261228"));
+assert.ok(html.includes("original-replay.js?v=request-cancellation-v1-20261228"));
 
 const original=fs.readFileSync("original.js","utf8");
 assert.ok(original.includes('ALIGNMENT_TIMEFRAMES=["1m","5m","15m","30m","1h","2h","4h","1D","1W"]'),"alignment must independently cover every supported chart timeframe");
@@ -43,9 +43,9 @@ assert.ok(original.includes('if(b.length<50)return null'),"main chart and alignm
 assert.ok(original.includes('async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({forceLive:true}))'),"scanner must accept one shared scan timestamp");
 assert.ok(original.includes('const reading=alignmentSignalForBars(bars)'),"scanner must use the exact alignment scoring pipeline");
 assert.ok(!original.includes('/api/model/scan'),"scanner must not use a separate server-side approximation");
-assert.ok(original.includes('niftyscope-original-opportunities-v5-exact-alignment'),"old scanner snapshots must not be reused after scoring logic changes");
-assert.ok(original.includes('scanAsOf=Date.now()'),"all symbols in a scan must share one as-of timestamp");
-assert.ok(original.includes('scannerEvaluateMultiTimeframe(symbol,mode,scanAsOf)'),"all scanned symbols must use the same scan cutoff");
+assert.ok(original.includes('niftyscope-original-opportunities-v6-retracement-research'),"old scanner snapshots must not be reused after scoring logic changes");
+assert.ok(original.includes('scanAsOf=alignmentAsOf({forceLive:true})'),"all symbols in a scan must share one as-of timestamp");
+assert.ok(original.includes('scannerEvaluateMultiTimeframe(item.symbol,mode,scanAsOf,item)'),"all scanned symbols must use the same scan cutoff");
 assert.ok(!original.includes('state.bars=[];render();if(typeof modelLoadLatest==="function")modelLoadLatest();restoreOpportunitySnapshot'),"timeframe switching must not clear and collapse the current page before loading");
 assert.ok(!original.includes('function choose(sym){state.symbol=sym;saveOriginalPreferences();state.bars=[];'),"stock switching must preserve the current page layout while loading");
 const replaySource=fs.readFileSync("original-replay.js","utf8");
@@ -63,3 +63,16 @@ assert.ok(!replaySource.includes("loadFiveMinuteTrendAlignment(requestedSymbol)"
 
 
 console.log("Today's date rollback checks passed: TODAY is selectable, manual date loads bypass caches, and fetch errors remain visible.");
+
+
+assert.ok(original.includes('const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v6-retracement-research"'),"retracement research results must not reuse old scanner snapshots");
+assert.ok(original.includes('frames=["1m","5m","15m","1h","4h","1D"]'),"detailed scanner must include 1m and 5m divergence alongside higher timeframes");
+assert.ok(original.includes('async function scannerPrefilterSymbol(symbol,asOf)'),"broad scan must prefilter 100 symbols using one timeframe before deeper analysis");
+assert.ok(original.includes('const shortlist=prefiltered.slice(0,12)'),"full multi-timeframe requests must be limited to a small shortlist");
+assert.ok(original.includes('signal:"RETRACE WATCH"'),"lower-timeframe divergence must be presented as research, not an actionable order signal");
+assert.ok(original.includes('lowPullbacks>=1'),"a retracement watch requires at least one opposing or neutral 1m/5m reading");
+assert.ok(original.includes('id="retracementRows"')===false,"research table markup belongs in HTML rather than JavaScript");
+assert.ok(html.includes('id="retracementRows"'),"the dashboard must show a separate retracement research table");
+assert.ok(html.includes("RESEARCH LIST · NOT AN ENTRY SIGNAL"),"research candidates must be clearly separated from actionable signals");
+assert.ok(original.includes('const pendingAlignment=alignmentInFlight.get(requestKey)'),"superseded alignment requests must be replaceable");
+assert.ok(privateData.includes("const API_MAX_CONCURRENT=3"),"Upstox requests must have bounded concurrency");

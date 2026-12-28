@@ -121,41 +121,33 @@ function render(){let x=calc();if(!x){$("lastPrice").textContent="—";$("priceC
 // pipeline used by the main selected-timeframe panel, so a timeframe's signal is invariant
 // when the user switches the chart timeframe.
 const ALIGNMENT_TIMEFRAMES=["1m","5m","15m","30m","1h","2h","4h","1D","1W"];
-const alignmentDataCache=new Map();
 const alignmentInFlight=new Map();
 let alignmentRequestSequence=0;
 const ALIGNMENT_DURATION={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"2h":7200000,"4h":14400000,"1D":86400000,"1W":604800000};
-function alignmentAsOf(){
+// Live alignment always uses one shared wall-clock cutoff, never the currently selected chart's last candle.
+// Historical replay uses the close of the selected replay candle as its common as-of point.
+function alignmentAsOf(options={}){
+ if(options.forceLive||state.replayMode==="live")return Date.now();
  const last=state.bars?.at(-1);
  if(!last)return Date.now();
- const stamp=last.timestamp||Date.parse(last.time),date=alignmentDate(stamp);
- if(state.tf==="1D")return Date.parse(date+"T15:30:00+05:30");
- if(state.tf==="1W"){
-  const base=Date.parse(date+"T00:00:00Z"),weekday=new Date(base).getUTCDay(),offset=(5-weekday+7)%7;
-  const friday=new Date(base+offset*86400000).toISOString().slice(0,10);
-  return Date.parse(friday+"T15:30:00+05:30");
- }
- return stamp+(ALIGNMENT_DURATION[state.tf]||0);
-}
-function alignmentCompletedBars(bars,tf,asOf){
- return (bars||[]).filter(b=>{
-  const stamp=b.timestamp||Date.parse(b.time);
-  if(!Number.isFinite(stamp))return false;
-  if(tf==="1D"||tf==="1W"){
-   const date=alignmentDate(stamp);
-   let closeDate=date;
-   if(tf==="1W"){
-    const base=Date.parse(date+"T00:00:00Z"),weekday=new Date(base).getUTCDay();
-    const offset=(5-weekday+7)%7;
-    closeDate=new Date(base+offset*86400000).toISOString().slice(0,10);
-   }
-   return Date.parse(closeDate+"T15:30:00+05:30")<=asOf;
-  }
-  return stamp+(ALIGNMENT_DURATION[tf]||0)<=asOf;
- });
+ const stamp=Number(last.timestamp)||Date.parse(last.time);
+ return stamp+(ALIGNMENT_DURATION[state.tf]||60000);
 }
 function alignmentDate(ts){
  return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(ts));
+}
+function alignmentCompletedBars(bars,tf,asOf){
+ return (bars||[]).filter(c=>{
+  const stamp=Number(c.timestamp)||Date.parse(c.time);
+  if(!Number.isFinite(stamp))return false;
+  // Match the main market-data module's completed-candle policy for NSE daily candles.
+  if(tf==="1D"){
+   const date=alignmentDate(stamp);
+   const sessionClose=Date.parse(date+"T15:30:00+05:30");
+   return sessionClose<=asOf;
+  }
+  return stamp+(ALIGNMENT_DURATION[tf]||60000)<=asOf;
+ });
 }
 function alignmentSignalForBars(bars){
  const previous=state.bars;
@@ -164,59 +156,50 @@ function alignmentSignalForBars(bars){
   const x=calc();
   if(!x)return {signal:"N/A",score:null,count:0};
   const s=score(x);
-  return {signal:signal(s.overall),score:s.overall,count:state.bars.length};
+  return {signal:signal(s.overall),score:s.overall,count:state.bars.length,overall:s.overall};
  }finally{state.bars=previous;}
 }
-async function getAlignmentBars(symbol,tf,asOf,selectedBars){
- if(tf===state.tf)return selectedBars;
- const historical=state.replayMode!=="live";
+async function getAlignmentBars(symbol,tf,asOf,selectedBars=null,forceLive=false){
+ if(!forceLive&&symbol===state.symbol&&tf===state.tf&&Array.isArray(selectedBars)&&selectedBars.length)return selectedBars;
+ const historical=!forceLive&&state.replayMode!=="live";
  const date=alignmentDate(asOf);
  const key=symbol+"|"+tf+"|"+(historical?date:"LIVE");
- const now=Date.now(),cached=alignmentDataCache.get(key);
- const ttl=historical?6*60*60*1000:(tf==="1m"||tf==="5m"?30000:60000);
- if(cached&&now-cached.at<ttl)return alignmentCompletedBars(cached.bars,tf,asOf);
- if(alignmentInFlight.has(key)){
-  const pending=await alignmentInFlight.get(key);
-  return alignmentCompletedBars(pending,tf,asOf);
- }
+ if(alignmentInFlight.has(key))return alignmentInFlight.get(key);
  const task=(async()=>{
   const data=historical
    ? await window.NiftyScopePrivate.getHistoricalMarket(symbol,tf,date)
    : await window.NiftyScopePrivate.getMarket(symbol,tf,{candlesOnly:true});
-  const bars=(data?.candles||[]).filter(b=>Number.isFinite(Number(b.timestamp||Date.parse(b.time))));
-  if(!bars.length)throw new Error("No candles returned");
-  alignmentDataCache.set(key,{at:Date.now(),bars});
+  const raw=Array.isArray(data?.candles)?data.candles:[];
+  const bars=alignmentCompletedBars(raw,tf,asOf);
+  if(!bars.length)throw new Error("No completed "+tf+" candles available at the common as-of time");
   return bars;
  })();
  alignmentInFlight.set(key,task);
- try{return alignmentCompletedBars(await task,tf,asOf);}
+ try{return await task;}
  finally{alignmentInFlight.delete(key);}
 }
 function renderBaseTrendAlignment(){
  const panel=$("alignment");if(!panel)return;
- panel.innerHTML=ALIGNMENT_TIMEFRAMES.map(tf=>'<div class="align-cell" data-align-tf="'+tf+'"><span>'+tf.toUpperCase()+'</span><b class="align-loading">LOADING</b><small class="align-score">Independent calculation</small></div>').join("");
+ panel.innerHTML=ALIGNMENT_TIMEFRAMES.map(tf=>'<div class="align-cell" data-align-tf="'+tf+'"><span>'+tf.toUpperCase()+'</span><b class="align-loading">LOADING</b><small class="align-score">Waiting for shared as-of snapshot</small></div>').join("");
 }
 async function loadMultiTimeframeTrendAlignment(){
  const panel=$("alignment");
  if(!panel||!window.NiftyScopePrivate?.getMarket||!state.symbol)return;
  const sequence=++alignmentRequestSequence,symbol=state.symbol,selectedTf=state.tf;
- const asOf=alignmentAsOf(),selectedBars=(state.bars||[]).map(b=>({...b}));
+ const asOf=alignmentAsOf(),selectedBars=(state.bars||[]).map(c=>({...c}));
  const historical=state.replayMode!=="live";
  const results=await Promise.all(ALIGNMENT_TIMEFRAMES.map(async tf=>{
   try{
-   const bars=await getAlignmentBars(symbol,tf,asOf,selectedBars);
-   if(!bars||bars.length<2)return {tf,signal:"N/A",score:null,count:bars?.length||0,reason:"Insufficient candles"};
-   const result=alignmentSignalForBars(bars);
-   return {...result,tf};
+   const bars=await getAlignmentBars(symbol,tf,asOf,selectedBars,false);
+   if(!bars||bars.length<50)return {tf,signal:"N/A",score:null,count:bars?.length||0,reason:"Need at least 50 completed candles"};
+   return {tf,...alignmentSignalForBars(bars)};
   }catch(e){return {tf,signal:"N/A",score:null,count:0,reason:e?.message||"Data unavailable"};}
  }));
  if(sequence!==alignmentRequestSequence||symbol!==state.symbol||selectedTf!==state.tf)return;
  const selected=results.find(x=>x.tf===selectedTf);
- // The selected row must always equal the main panel's current signal; both use the same
- // current state.bars and identical score/signal functions.
- if(selected){
+ if(selected&&selectedBars.length>=50){
   const main=calc();
-  if(main)Object.assign(selected,{...alignmentSignalForBars(selectedBars)});
+  if(main)Object.assign(selected,alignmentSignalForBars(selectedBars));
  }
  panel.innerHTML=results.map(x=>{
   const cls=x.signal.includes("BUY")?"align-buy":x.signal.includes("SELL")?"align-sell":"align-neutral";
@@ -224,14 +207,14 @@ async function loadMultiTimeframeTrendAlignment(){
   return '<div class="align-cell" data-align-tf="'+x.tf+'"><span>'+x.tf.toUpperCase()+'</span><b class="'+cls+'">'+x.signal+'</b><small class="align-score">'+detail+'</small></div>';
  }).join("");
  const note=$("alignmentStatus");
- if(note)note.textContent=(historical?"Historical as-of "+new Date(asOf).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"Latest available candles")+" · each timeframe calculated independently"+(results.some(x=>x.signal==="N/A")?" · some timeframe data unavailable":"");
+ if(note)note.textContent=(historical?"Historical as-of ":"Common live as-of ")+new Date(asOf).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST · all nine signals use the same cutoff and the chart's exact calculation"+(results.some(x=>x.signal==="N/A")?" · unavailable timeframes are not scored":"");
 }
-function choose(sym){state.symbol=sym;saveOriginalPreferences();state.bars=[];$("symbolInput").value=sym;$("symbolSuggestions").classList.add("hidden");render();if(typeof modelLoadLatest==="function")modelLoadLatest()}
+function choose(sym){state.symbol=sym;saveOriginalPreferences();$("symbolInput").value=sym;$("symbolSuggestions").classList.add("hidden");if(typeof modelLoadLatest==="function")modelLoadLatest()}
 let modelStockSearchSequence=0,modelStockSearchTimer=null;
 function positionModelSuggestions(){const box=$("symbolSuggestions"),anchor=$("symbolInput");if(!box||!anchor||box.classList.contains("hidden"))return;const r=anchor.getBoundingClientRect(),vv=window.visualViewport,viewTop=vv?vv.offsetTop:0,viewHeight=vv?vv.height:window.innerHeight,viewBottom=viewTop+viewHeight,gap=8;const below=Math.max(0,viewBottom-r.bottom-gap),above=Math.max(0,r.top-viewTop-gap);const openAbove=below<180&&above>below;const maxHeight=Math.max(100,Math.min(420,(openAbove?above:below)-gap));box.style.position="fixed";box.style.left=Math.max(8,Math.min(r.left,window.innerWidth-Math.max(r.width,220)-8))+"px";box.style.width=Math.min(Math.max(r.width,220),window.innerWidth-16)+"px";box.style.right="auto";box.style.top=openAbove?"auto":(r.bottom+gap)+"px";box.style.bottom=openAbove?(window.innerHeight-r.top+gap)+"px":"auto";box.style.maxHeight=maxHeight+"px";box.style.overflowY="auto";box.style.zIndex="99999";}
 function paintModelSuggestions(list){const box=$("symbolSuggestions");box.innerHTML=list.map(x=>'<button data-symbol="'+x[0]+'"><b>'+x[0]+'</b><small>'+x[1]+' · '+(x[2]?"NIFTY 500":"NSE LISTED")+'</small></button>').join("");box.classList.toggle("hidden",!list.length);if(list.length)positionModelSuggestions();}
 async function suggestions(q){const query=String(q||"").trim(),seq=++modelStockSearchSequence;const local=STOCKS.filter(x=>x[0].includes(query.toUpperCase())||x[1].toLowerCase().includes(query.toLowerCase())).slice(0,10);paintModelSuggestions(local);if(query.length<2||!window.NiftyScopePrivate?.searchStocks)return;clearTimeout(modelStockSearchTimer);modelStockSearchTimer=setTimeout(async()=>{try{const remote=await window.NiftyScopePrivate.searchStocks(query);if(seq!==modelStockSearchSequence||$("symbolInput").value.trim()!==query)return;const members=new Set(STOCKS.filter(x=>x[2]).map(x=>x[0])),seen=new Set(local.map(x=>x[0]));paintModelSuggestions(local.concat(remote.filter(x=>!seen.has(x.symbol)).map(x=>[x.symbol,x.name,members.has(x.symbol)])).slice(0,12));}catch{}},250);}
-window.addEventListener("resize",positionModelSuggestions);window.addEventListener("scroll",positionModelSuggestions,true);window.visualViewport?.addEventListener("resize",positionModelSuggestions);window.visualViewport?.addEventListener("scroll",positionModelSuggestions);$("symbolInput").addEventListener("input",e=>suggestions(e.target.value));$("symbolInput").addEventListener("focus",e=>suggestions(e.target.value));$("symbolSuggestions").addEventListener("click",e=>{let b=e.target.closest("[data-symbol]");if(b)choose(b.dataset.symbol)});$("symbolDrop").onclick=()=>suggestions($("symbolInput").value);$("timeframes").addEventListener("click",e=>{let b=e.target.closest("[data-tf]");if(!b)return;state.tf=b.dataset.tf;saveOriginalPreferences();document.querySelectorAll("[data-tf]").forEach(x=>x.classList.toggle("selected",x===b));state.bars=[];render();if(typeof modelLoadLatest==="function")modelLoadLatest();restoreOpportunitySnapshot("5m+15m+1h+4h+1D",scannerMode())});document.querySelectorAll(".filter").forEach(b=>b.onclick=()=>{state.filter=b.dataset.filter;document.querySelectorAll(".filter").forEach(x=>x.classList.toggle("active",x===b));render()});$("refreshBtn").onclick=()=>{state.bars=[];render()};window.addEventListener("resize",()=>{const x=calc();if(x)drawChart(x);});$("symbolInput").addEventListener("change",e=>{const sym=e.target.value.trim().toUpperCase();if(sym){state.symbol=sym;saveOriginalPreferences();}});$("symbolInput").addEventListener("keydown",e=>{if(e.key==="Enter"){const sym=e.target.value.trim().toUpperCase();if(sym){state.symbol=sym;saveOriginalPreferences();}}});document.querySelectorAll("[data-tf]").forEach(b=>b.classList.toggle("selected",b.dataset.tf===state.tf));$("symbolInput").value=state.symbol;saveOriginalPreferences();state.bars=[];render();
+window.addEventListener("resize",positionModelSuggestions);window.addEventListener("scroll",positionModelSuggestions,true);window.visualViewport?.addEventListener("resize",positionModelSuggestions);window.visualViewport?.addEventListener("scroll",positionModelSuggestions);$("symbolInput").addEventListener("input",e=>suggestions(e.target.value));$("symbolInput").addEventListener("focus",e=>suggestions(e.target.value));$("symbolSuggestions").addEventListener("click",e=>{let b=e.target.closest("[data-symbol]");if(b)choose(b.dataset.symbol)});$("symbolDrop").onclick=()=>suggestions($("symbolInput").value);$("timeframes").addEventListener("click",e=>{let b=e.target.closest("[data-tf]");if(!b)return;state.tf=b.dataset.tf;saveOriginalPreferences();document.querySelectorAll("[data-tf]").forEach(x=>x.classList.toggle("selected",x===b));if(typeof modelLoadLatest==="function")modelLoadLatest();restoreOpportunitySnapshot("5m+15m+1h+4h+1D",scannerMode())});document.querySelectorAll(".filter").forEach(b=>b.onclick=()=>{state.filter=b.dataset.filter;document.querySelectorAll(".filter").forEach(x=>x.classList.toggle("active",x===b));render()});$("refreshBtn").onclick=()=>{state.bars=[];render()};window.addEventListener("resize",()=>{const x=calc();if(x)drawChart(x);});$("symbolInput").addEventListener("change",e=>{const sym=e.target.value.trim().toUpperCase();if(sym){state.symbol=sym;saveOriginalPreferences();}});$("symbolInput").addEventListener("keydown",e=>{if(e.key==="Enter"){const sym=e.target.value.trim().toUpperCase();if(sym){state.symbol=sym;saveOriginalPreferences();}}});document.querySelectorAll("[data-tf]").forEach(b=>b.classList.toggle("selected",b.dataset.tf===state.tf));$("symbolInput").value=state.symbol;saveOriginalPreferences();state.bars=[];render();
 
 
 async function loadModelStockDirectory(){try{const index=await window.NiftyScopePrivate.getUniverse();STOCKS=index.stocks.map(x=>[x.symbol,x.name||x.symbol,true]);const el=$("universeStatus");if(el)el.textContent=index.stocks.length+" official Nifty 500 constituents · type any other NSE stock to search Upstox";}catch(e){const el=$("universeStatus");if(el)el.textContent="Nifty 500 list unavailable: "+e.message;}}

@@ -188,7 +188,6 @@ function modelStartMarketLifecycle(){
 }
 
 async function modelLoadLatest(){
-  if(modelReplayBusy)return;
   const scrollAnchor=modelCaptureScrollAnchor();
   let tradePlanPromise=Promise.resolve();
   // Re-read the per-browser preference immediately before the first data request.

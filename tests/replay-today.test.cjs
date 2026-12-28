@@ -20,7 +20,7 @@ assert.ok(replay.includes("getHistoricalMarket(state.symbol,state.tf,selected,{f
 assert.ok(replay.includes("if(group?.length&&!isToday){modelShowCandles(group,\"replay\");return;}"));
 assert.ok(replay.includes('Could not load "+selected'));
 assert.ok(!replay.includes("dateSelect.value=Object.keys(modelReplayGroups)"));
-assert.ok(html.includes("original-replay.js?v=scroll-anchor-preservation-v4-20261228"));
+assert.ok(html.includes("original-replay.js?v=scroll-anchor-preservation-v5-20261228"));
 
 const original=fs.readFileSync("original.js","utf8");
 assert.ok(original.includes('ALIGNMENT_TIMEFRAMES=["1m","5m","15m","30m","1h","2h","4h","1D","1W"]'),"alignment must independently cover every supported chart timeframe");
@@ -50,8 +50,8 @@ assert.ok(!original.includes('state.bars=[];render();if(typeof modelLoadLatest==
 assert.ok(!original.includes('function choose(sym){state.symbol=sym;saveOriginalPreferences();state.bars=[];'),"stock switching must preserve the current page layout while loading");
 const replaySource=fs.readFileSync("original-replay.js","utf8");
 assert.ok(replaySource.includes("function modelCaptureScrollAnchor()"),"refresh must capture the visible page anchor");
-assert.ok(replaySource.includes("state.marketAsOf=Math.max(Number(state.marketAsOf)||0,Number(data.marketAsOf)||Date.now())"),"REST refresh must preserve the common market snapshot without moving it backwards");
-assert.ok(replaySource.includes("state.marketAsOf=Math.max(Number(state.marketAsOf)||0,Number(tick.lastTradeTime)||Number(tick.receivedAt)||Date.now())"),"new exchange ticks must advance the shared live snapshot");
+assert.ok(replaySource.includes("state.marketAsOf=Number(data.marketAsOf)||Date.now()"),"REST refresh must preserve the common market snapshot without moving it backwards");
+assert.ok(replaySource.includes("if(modelReplayBusy||modelReplaySymbol!==state.symbol||modelReplayTimeframe!==state.tf||tick.symbol!==state.symbol)return;state.marketAsOf=Math.max(Number(state.marketAsOf)||0,Number(tick.lastTradeTime)||Number(tick.receivedAt)||Date.now())"),"new exchange ticks must advance the shared live snapshot");
 assert.ok(replaySource.includes("function modelRestoreScrollAnchor(anchor)"),"refresh must restore the visible page anchor");
 assert.ok(replaySource.includes("modelReplaySymbol=state.symbol;modelReplayTimeframe=state.tf"),"loaded candle history must be tagged with its stock and timeframe");
 assert.ok(replaySource.includes("modelReplaySymbol!==state.symbol||modelReplayTimeframe!==state.tf||tick.symbol!==state.symbol"),"ticks must not be applied to another stock or timeframe");

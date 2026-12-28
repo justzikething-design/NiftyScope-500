@@ -77,8 +77,8 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Live instrument resolution must not wait for the NSE constituent CSV:
 // that file does not contain Upstox instrument_key values.
-const resolverStart=privateDataSource.indexOf("async function resolveInstrument(symbol)");
-const resolverEnd=privateDataSource.indexOf("function getInstrument(symbol)",resolverStart);
+const resolverStart=privateDataSource.indexOf("async function resolveInstrument(symbol,options={})");
+const resolverEnd=privateDataSource.indexOf("function getInstrument(symbol,options={})",resolverStart);
 assert.ok(resolverStart>=0&&resolverEnd>resolverStart,"Upstox instrument resolver must exist.");
 const resolverSource=privateDataSource.slice(resolverStart,resolverEnd);
 assert.match(resolverSource,/const rows=await searchStocks\(normalized\);/);

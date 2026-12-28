@@ -58,8 +58,8 @@ function buildRealisticPlan(rawBars,mode){
  const levels=[...new Set(pivots)].sort((a,b)=>isLong?a-b:b-a);
  const sign=isLong?1:-1;
  const project=(rr)=>entry+sign*risk*rr;
- const first=levels.find(v=>Math.abs(v-entry)>=risk*.85);
- const second=levels.find(v=>Math.abs(v-entry)>=risk*1.45&&(!first||Math.abs(v-first)>=risk*.35));
+ const first=levels.find(v=>Math.abs(v-entry)>=risk*.85&&Math.abs(v-entry)<=risk*1.6);
+ const second=levels.find(v=>Math.abs(v-entry)>=risk*1.45&&Math.abs(v-entry)<=risk*2.8&&(!first||Math.abs(v-first)>=risk*.35));
  const target1=first||project(mode==="intraday"?1.2:1.5);
  const target2=second||project(mode==="intraday"?2:2.2);
  if((target1-entry)*sign<risk*.8||(target2-entry)*sign<risk*1.3)return {state:"NO TRADE",reason:"Nearby supply/demand leaves insufficient room for a realistic reward relative to the stop."};

@@ -12,7 +12,7 @@ assert.match(candleApi,/const forceFresh=q\.get\("fresh"\)==="true"/);
 assert.match(candleApi,/if\(edgeCache&&!forceFresh\)/);
 assert.match(candleApi,/forceFresh\s*\? await upstream\(historicalUrl,env\.UPSTOX_ACCESS_TOKEN\)/);
 assert.match(replay,/d===today\?" · TODAY":""/);
-assert.match(replay,/getHistoricalMarket\(requestedSymbol,requestedTf,today,\{forceRefresh:true\}\)/);
+assert.match(replay,/getHistoricalMarket\(requestedSymbol,requestedTf,today,\{forceRefresh:true\}\)/);\nassert.match(replay,/getHistoricalMarket\(state\.symbol,state\.tf,selected,\{forceRefresh:true\}\)/);\nassert.match(replay,/Could not load \"\+selected/);\nassert.doesNotMatch(replay,/dateSelect\.value=Object\.keys\(modelReplayGroups\)/);
 assert.match(replay,/No exchange candles exist for/);
 assert.match(html,/original-replay\.js\?v=force-today-refresh-20261228/);
 console.log("Today's date rollback checks passed: today is always selectable and missing session candles are fetched on demand.");

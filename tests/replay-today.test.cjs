@@ -54,7 +54,7 @@ assert.ok(replaySource.includes("state.marketAsOf=Number(data.marketAsOf)||Date.
 assert.ok(replaySource.includes("if(modelReplayBusy||modelReplaySymbol!==state.symbol||modelReplayTimeframe!==state.tf||tick.symbol!==state.symbol)return;state.marketAsOf=Math.max(Number(state.marketAsOf)||0,Number(tick.lastTradeTime)||Number(tick.receivedAt)||Date.now())"),"new exchange ticks must advance the shared live snapshot");
 assert.ok(replaySource.includes("function modelRestoreScrollAnchor(anchor)"),"refresh must restore the visible page anchor");
 assert.ok(replaySource.includes("modelReplaySymbol=state.symbol;modelReplayTimeframe=state.tf"),"loaded candle history must be tagged with its stock and timeframe");
-assert.ok(replaySource.includes("if(!meta.newTick&&!modelReplayBusy&&state.replayMode==="+"\\\"live\\\""),"old live pulses must not render a previous selection while new data is loading");
+assert.ok(replaySource.includes('if(!meta.newTick&&!modelReplayBusy&&state.replayMode==="live"&&modelReplayCandles.length)'),"old live pulses must not render a previous selection while new data is loading");
 assert.ok(replaySource.includes("modelReplaySymbol!==state.symbol||modelReplayTimeframe!==state.tf||tick.symbol!==state.symbol"),"ticks must not be applied to another stock or timeframe");
 assert.ok(replaySource.includes("modelReplaySymbol===state.symbol&&modelReplayTimeframe===state.tf"),"failed refresh must not retain candles belonging to another selection");
 assert.ok(replaySource.includes("MODEL_SCROLL_KEY"),"browser refresh must restore the previous scroll position");

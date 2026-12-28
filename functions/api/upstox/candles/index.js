@@ -26,6 +26,26 @@ async function upstream(url,token) {
   if(!response.ok)return {ok:false,status:response.status,body};
   return {ok:true,status:response.status,body};
 }
+async function upstreamCached(url,token,ttlSeconds) {
+  const cache=typeof caches!=="undefined"?caches.default:null;
+  const key=new Request(url,{method:"GET"});
+  if(cache) {
+    try {
+      const hit=await cache.match(key);
+      if(hit)return {ok:true,status:200,body:await hit.json(),cached:true};
+    } catch {}
+  }
+  const result=await upstream(url,token);
+  if(result.ok&&cache) {
+    try {
+      await cache.put(key,new Response(JSON.stringify(result.body),{status:200,headers:{
+        "content-type":"application/json; charset=utf-8",
+        "cache-control":"public, max-age="+ttlSeconds
+      }}));
+    } catch {}
+  }
+  return result;
+}
 export async function onRequestGet({ request, env }) {
   const q=new URL(request.url).searchParams;
   const key=q.get("instrument_key")||"";
@@ -48,7 +68,7 @@ export async function onRequestGet({ request, env }) {
   const intradayUrl=base+"intraday/"+encodeURIComponent(key)+"/"+unit+"/"+interval;
   try {
     if(intradayOnly) {
-      const live=await upstream(intradayUrl,env.UPSTOX_ACCESS_TOKEN);
+      const live=await upstreamCached(intradayUrl,env.UPSTOX_ACCESS_TOKEN,5);
       if(!live.ok)return reply(live.body,live.status);
       return await cachedReply(request,live.body,200,10);
     }
@@ -65,7 +85,7 @@ export async function onRequestGet({ request, env }) {
         // After the close, today's completed candles are available from historical-candle.
         const historicalTo=beforeOpen?previousDate(today):today;
         const historicalUrl=base+encodeURIComponent(key)+"/"+unit+"/"+interval+"/"+historicalTo+(from&&from<=historicalTo?"/"+from:"");
-        const history=await upstream(historicalUrl,env.UPSTOX_ACCESS_TOKEN);
+        const history=await upstreamCached(historicalUrl,env.UPSTOX_ACCESS_TOKEN,21600);
         return history.ok?await cachedReply(request,history.body,200,300):reply(history.body,history.status);
       }
       const prior=previousDate(today);

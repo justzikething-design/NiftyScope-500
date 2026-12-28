@@ -243,26 +243,24 @@ function restoreOpportunitySnapshot(tf=state.tf,mode=scannerMode()){
   else renderOpportunityResults([],{timeframe:tf,mode,status:"Ready · run a manual "+(mode==="swing"?"3–5 day BUY":"intraday BUY / SELL")+" scan"});
  }catch{renderOpportunityResults([],{timeframe:tf,mode,status:"No saved actionable signals for this setup yet"});}
 }
-async function scannerEvaluate(symbol,data,scanTf,mode){
- const response=await fetch("/api/model/scan",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({symbol,timeframe:scanTf,mode:"intraday",candles:data.candles||[]})});
- const result=await response.json().catch(()=>({error:"Invalid scoring response"}));
- if(!response.ok)throw new Error(result.error||"Server-side scoring failed");return result;
-}
 function classifyScannerTimeframe(result){
- const i=result?.indicators||{},score=Number(result?.score)||0;
- if(!Number.isFinite(i.ema20)||!Number.isFinite(i.ema50))return "UNKNOWN";
- if(i.ema20>i.ema50&&score>=52&&Number(i.rsi)>=38&&Number(i.rsi)<=82)return "BUY";
- if(i.ema20<i.ema50&&score<=48)return "SELL";
- return "MIXED";
+ const signal=String(result?.signal||"");
+ if(signal.includes("BUY"))return "BUY";
+ if(signal.includes("SELL"))return "SELL";
+ return signal==="N/A"?"UNKNOWN":"MIXED";
 }
+// The scanner consumes the exact same candles, cutoff, calc(), score() and signal() as the
+// visible Trend Alignment panel. It deliberately does not call the separate server scorer.
 async function scannerEvaluateMultiTimeframe(symbol,mode){
  const frames=["5m","15m","1h","4h","1D"],evaluations={},errors=[];
+ const asOf=alignmentAsOf({forceLive:true});
  for(const tf of frames){
   try{
-   const data=await window.NiftyScopePrivate.getMarket(symbol,tf,{candlesOnly:true});
-   if(!Array.isArray(data?.candles)||data.candles.length<50)throw new Error(tf+" has only "+(data?.candles?.length||0)+" valid candles");
-   evaluations[tf]=await scannerEvaluate(symbol,data,tf,mode);
-   evaluations[tf].state=classifyScannerTimeframe(evaluations[tf]);
+   const bars=await getAlignmentBars(symbol,tf,asOf,null,true);
+   if(!Array.isArray(bars)||bars.length<50)throw new Error(tf+" has only "+(bars?.length||0)+" completed candles");
+   const reading=alignmentSignalForBars(bars);
+   if(reading.signal==="N/A")throw new Error(tf+" calculation unavailable");
+   evaluations[tf]={...reading,state:classifyScannerTimeframe(reading),price:Number(bars.at(-1).close),bars:bars.length};
   }catch(e){errors.push(tf+": "+(e?.message||"data unavailable"));}
  }
  const required=["5m","15m","1h","4h","1D"];
@@ -273,31 +271,22 @@ async function scannerEvaluateMultiTimeframe(symbol,mode){
  const highBuys=high.filter(x=>x.state==="BUY").length;
  const highSells=high.filter(x=>x.state==="SELL").length;
  const lowPullbacks=[low5,low15].filter(x=>x==="MIXED"||x==="SELL").length;
- const highScore=high.reduce((s,x)=>s+x.score,0)/high.length;
+ const highScore=high.reduce((sum,x)=>sum+x.score,0)/high.length;
  const baseScore=highScore*.65+evaluations["15m"].score*.2+evaluations["5m"].score*.15;
- let signal="WATCH",score=0,why="";
+ let signal="WATCH",score=0;
  if(mode==="intraday"){
   const buyAligned=(low5==="MIXED"||low5==="BUY")&&low15==="BUY"&&highBuys>=2;
   const sellAligned=(low5==="MIXED"||low5==="SELL")&&low15==="SELL"&&highSells>=2;
-  if(buyAligned){
-   signal="BUY";
-   score=Math.round(Math.min(100,Math.max(0,baseScore+10+(low5==="MIXED"?8:5)+highBuys*7)));
-  }else if(sellAligned){
-   signal="SELL";
-   score=Math.round(Math.min(100,Math.max(0,(100-baseScore)+10+(low5==="MIXED"?8:5)+highSells*7)));
-  }
-  why="5m "+low5+" · 15m "+low15+" · 1H "+high[0].state+" · 4H "+high[1].state+" · 1D "+high[2].state;
+  if(buyAligned){signal="BUY";score=Math.round(Math.min(100,Math.max(0,baseScore+10+(low5==="MIXED"?8:5)+highBuys*7)));}
+  else if(sellAligned){signal="SELL";score=Math.round(Math.min(100,Math.max(0,(100-baseScore)+10+(low5==="MIXED"?8:5)+highSells*7)));}
  }else{
   const aligned=highBuys===3&&lowPullbacks>=1;
-  if(aligned){
-   signal="BUY";
-   score=Math.round(Math.min(100,Math.max(0,baseScore+lowPullbacks*8+highBuys*8)));
-  }
-  why="Pullback: 5m "+low5+" / 15m "+low15+" · Higher trend: 1H "+high[0].state+" · 4H "+high[1].state+" · 1D "+high[2].state;
+  if(aligned){signal="BUY";score=Math.round(Math.min(100,Math.max(0,baseScore+lowPullbacks*8+highBuys*8)));}
  }
+ const why="5m "+evaluations["5m"].signal+" · 15m "+evaluations["15m"].signal+" · 1H "+evaluations["1h"].signal+" · 4H "+evaluations["4h"].signal+" · 1D "+evaluations["1D"].signal;
  const price=Number(evaluations["5m"].price||evaluations["15m"].price);
  const primary=mode==="intraday"?evaluations["15m"]:evaluations["1h"];
- return {symbol,signal,score,price,why,mode,timeframes:Object.fromEntries(required.map(tf=>[tf,{state:evaluations[tf].state,score:evaluations[tf].score,price:evaluations[tf].price}])),analysis:{summary:why,highTimeframeBuys:highBuys,highTimeframeSells:highSells,lowTimeframePullbacks:lowPullbacks},primary};
+ return {symbol,signal,score,price,why,mode,asOf,timeframes:Object.fromEntries(required.map(tf=>[tf,{state:evaluations[tf].state,signal:evaluations[tf].signal,score:evaluations[tf].score,price:evaluations[tf].price,bars:evaluations[tf].bars}])),analysis:{summary:why,highTimeframeBuys:highBuys,highTimeframeSells:highSells,lowTimeframePullbacks:lowPullbacks},primary};
 }
 async function scanModelOpportunities(){
  const mode=scannerMode(),scanTf="5m+15m+1h+4h+1D",runId=++scannerRunSequence,btn=$("scanOpportunitiesBtn"),status=$("scannerStatus"),rows=$("opportunityRows");

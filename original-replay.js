@@ -137,7 +137,58 @@ function modelStartStream(){
   onPulse:(tick,meta)=>{if(!meta.newTick&&!modelReplayBusy&&state.replayMode==="live"&&modelReplayCandles.length)modelSetIndex(modelReplayCandles.length-1);const age=model$("tickAge");if(age)age.textContent="Last exchange tick "+Math.max(0,Math.floor((Date.now()-tick.receivedAt)/1000))+"s ago · 1s processing";}
  });
 }
+
+// Automatic NSE session lifecycle: data retry, pre-open refresh, live reconnect and post-close refresh.
+let modelLifecycleTimer=null,modelRetryTimer=null,modelRetryDelay=15000;
+let modelLastSuccessfulLoadAt=0,modelPreOpenRefreshDate="",modelAfterCloseRefreshDate="";
+function modelSessionClock(){
+ const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
+ const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));
+ return {date:modelIstDate(Date.now()),weekday:p.weekday,minute:Number(p.hour)*60+Number(p.minute)};
+}
+function modelIsTradingDay(clock){
+ const holidays=["2026-01-15","2026-01-26","2026-03-03","2026-03-26","2026-03-31","2026-04-03","2026-04-14","2026-05-01","2026-05-28","2026-06-26","2026-09-14","2026-10-02","2026-10-20","2026-11-10","2026-11-24","2026-12-25"];
+ return ["Mon","Tue","Wed","Thu","Fri"].includes(clock.weekday)&&!holidays.includes(clock.date);
+}
+function modelScheduleDataRetry(){
+ if(modelRetryTimer||state.replayMode!=="live")return;
+ const wait=Math.min(300000,modelRetryDelay);
+ modelRetryTimer=setTimeout(()=>{modelRetryTimer=null;if(!modelReplayBusy)modelLoadLatest();},wait);
+ modelRetryDelay=Math.min(300000,modelRetryDelay*2);
+ const detail=model$("liveStreamDetail");if(detail)detail.textContent="Candle request failed; automatic retry in "+Math.ceil(wait/1000)+" seconds.";
+}
+function modelAutoLifecycleTick(){
+ if(state.replayMode!=="live"||!window.NiftyScopeLive)return;
+ const now=Date.now(),clock=modelSessionClock(),tradingDay=modelIsTradingDay(clock);
+ if(window.NiftyScopePrivate.isMarketOpen()){
+  modelStartStream();
+  const feed=window.NiftyScopeLive.getStatus?.()||{};
+  const tickAge=feed.lastTickAt?now-feed.lastTickAt:Infinity;
+  if(!modelReplayCandles.length&&!modelReplayBusy&&!modelRetryTimer)modelLoadLatest();
+  else if(modelReplayCandles.length&&tickAge>120000&&now-modelLastSuccessfulLoadAt>180000&&!modelReplayBusy&&!modelRetryTimer)modelLoadLatest();
+  return;
+ }
+ if(feedStopNeeded()){
+  window.NiftyScopeLive.stop();
+ }
+ // Refresh the previous completed session before the open, then refresh the final
+ // current-session candles after the close. Each phase runs once per NSE trading day.
+ if(tradingDay&&clock.minute>=540&&clock.minute<555&&modelPreOpenRefreshDate!==clock.date&&!modelReplayBusy&&!modelRetryTimer){
+  modelPreOpenRefreshDate=clock.date;modelLoadLatest();
+ }else if(tradingDay&&clock.minute>=935&&modelAfterCloseRefreshDate!==clock.date&&!modelReplayBusy&&!modelRetryTimer){
+  modelAfterCloseRefreshDate=clock.date;modelLoadLatest();
+ }
+ function feedStopNeeded(){const s=window.NiftyScopeLive.getStatus?.();return !!s?.connected;}
+}
+function modelStartMarketLifecycle(){
+ if(modelLifecycleTimer)clearInterval(modelLifecycleTimer);
+ modelAutoLifecycleTick();
+ modelLifecycleTimer=setInterval(modelAutoLifecycleTick,15000);
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")modelAutoLifecycleTick();});
+}
+
 async function modelLoadLatest(){
+  if(modelReplayBusy)return;
   const scrollAnchor=modelCaptureScrollAnchor();
   let tradePlanPromise=Promise.resolve();
   // Re-read the per-browser preference immediately before the first data request.
@@ -164,6 +215,7 @@ async function modelLoadLatest(){
     modelStartStream();
     const data=await window.NiftyScopePrivate.getMarket(requestedSymbol,requestedTf);
     if(requestId!==modelLoadRequestId)return;
+    if(!Array.isArray(data.candles)||data.candles.length<2)throw new Error("Upstox returned no usable completed candles for "+requestedSymbol+" · "+requestedTf+". Automatic retry is enabled.");
     state.marketAsOf=Number(data.marketAsOf)||Date.now();
     let todayRefreshIssue="";
     const today=modelIstDate(Date.now());
@@ -196,8 +248,10 @@ async function modelLoadLatest(){
     const latestCandle=data.candles.at(-1);const latestDate=latestCandle?modelIstDate(latestCandle.timestamp||Date.parse(latestCandle.time)):"unknown";modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · latest candle "+new Date(data.latestCandleTime||latestCandle?.time||data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST."+(latestDate!==today?" · TODAY DATA NOT CONFIRMED"+(todayRefreshIssue?" · "+todayRefreshIssue:""):""));
     const connection=model$("connectionText");if(connection)connection.textContent=source+" · "+data.candles.length+" candles loaded";
     const priceStatus=model$("priceDataStatus");if(priceStatus)priceStatus.textContent=source;
+    modelLastSuccessfulLoadAt=Date.now();modelRetryDelay=15000;if(modelRetryTimer){clearTimeout(modelRetryTimer);modelRetryTimer=null;}
+    const sessionClock=modelSessionClock();if(sessionClock.minute>=935)modelAfterCloseRefreshDate=sessionClock.date;if(sessionClock.minute>=540&&sessionClock.minute<555)modelPreOpenRefreshDate=sessionClock.date;
     // WebSocket status is owned by modelStartStream onStatus; do not overwrite it with a generic HTTP-data status.
-  }catch(e){if(requestId===modelLoadRequestId){const hasExistingCandles=modelReplayCandles.length>0&&modelReplaySymbol===state.symbol&&modelReplayTimeframe===state.tf;if(!hasExistingCandles){state.bars=[];render();}modelSetStatus((hasExistingCandles?"Refresh failed; retaining existing chart and live connection: ":"Live data unavailable: ")+e.message,!hasExistingCandles);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(hasExistingCandles?"LIVE FEED RETAINED":"UPSTOX UNAVAILABLE");const priceStatus=model$("priceDataStatus");if(priceStatus&&!hasExistingCandles)priceStatus.textContent="DATA UNAVAILABLE";const connection=model$("connectionText");if(connection)connection.textContent=e.message;}}
+  }catch(e){if(requestId===modelLoadRequestId){const hasExistingCandles=modelReplayCandles.length>0&&modelReplaySymbol===state.symbol&&modelReplayTimeframe===state.tf;if(!hasExistingCandles){state.bars=[];render();}modelSetStatus((hasExistingCandles?"Refresh failed; retaining existing chart and live connection: ":"Live data unavailable: ")+e.message,!hasExistingCandles);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(hasExistingCandles?"LIVE FEED RETAINED":"UPSTOX UNAVAILABLE");const priceStatus=model$("priceDataStatus");if(priceStatus&&!hasExistingCandles)priceStatus.textContent="DATA UNAVAILABLE";const connection=model$("connectionText");if(connection)connection.textContent=e.message;modelScheduleDataRetry();}}
   finally{if(requestId===modelLoadRequestId){modelReplayBusy=false;if(button){button.disabled=false;button.textContent="Refresh live data";}if(top){top.disabled=false;top.querySelector(".refresh-symbol")?.classList.remove("is-refreshing");}modelRestoreScrollAnchor(scrollAnchor);tradePlanPromise.finally(()=>modelRestoreScrollAnchor(scrollAnchor));}}
 }
 async function modelLoadHistorical(){
@@ -263,3 +317,4 @@ model$("replayPlay").onclick=()=>{
   modelReplayTimer=setInterval(()=>{const n=Number(model$("replaySlider").value)+1;if(n>=modelReplayCandles.length){clearInterval(modelReplayTimer);modelReplayTimer=null;model$("replayPlay").textContent="Play";return;}modelSetIndex(n);},500);
 };
 modelLoadLatest();
+modelStartMarketLifecycle();

@@ -5,6 +5,7 @@ let modelReplaySymbol="",modelReplayTimeframe="";
 let modelReplayGroups={};
 let modelReplayBusy=false;
 let modelLoadRequestId=0;
+let modelCurrentLoadController=null;
 let modelReplayTimer=null;
 let modelReplayAutoTimer=null;
 let modelLastSignal="";
@@ -106,7 +107,7 @@ function modelShowCandles(candles,mode){
   model$("replayDataStatus").textContent=mode==="historical"?"HISTORICAL UPSTOX DATA":"UPSTOX · LIVE / CACHED";
 }
 const modelTradePlanCache=new Map();
-async function modelLoadTradePlanVariants(symbol,requestId,mainTf,mainData){
+async function modelLoadTradePlanVariants(symbol,requestId,mainTf,mainData,signal){
  const stateRef=state;
  if(!stateRef.tradePlanBars)stateRef.tradePlanBars={intraday:[],swing:[]};
  stateRef.tradePlanBars={intraday:[],swing:[]};
@@ -118,7 +119,7 @@ async function modelLoadTradePlanVariants(symbol,requestId,mainTf,mainData){
   if(cached&&now-cached.at<ttl)return cached.data;
   const local=window.NiftyScopePrivate.getCachedMarket?.(symbol,tf);
   if(local?.candles?.length&&local.fetchedAt&&now-Date.parse(local.fetchedAt)<ttl){modelTradePlanCache.set(key,{at:Date.parse(local.fetchedAt),data:local});return local;}
-  const fresh=await window.NiftyScopePrivate.getMarket(symbol,tf,{candlesOnly:true});
+  const fresh=await window.NiftyScopePrivate.getMarket(symbol,tf,{candlesOnly:true,signal});
   modelTradePlanCache.set(key,{at:Date.now(),data:fresh});
   return fresh;
  }));
@@ -199,6 +200,8 @@ async function modelLoadLatest(){
   }catch{}
   const symbolInput=model$("symbolInput");if(symbolInput)symbolInput.value=state.symbol;
   document.querySelectorAll("[data-tf]").forEach(b=>b.classList.toggle("selected",b.dataset.tf===state.tf));
+  if(modelCurrentLoadController)modelCurrentLoadController.abort();
+  const loadController=new AbortController();modelCurrentLoadController=loadController;
   const requestId=++modelLoadRequestId;
   state.tradePlanBars={intraday:[],swing:[]};
   modelReplayBusy=true;
@@ -212,7 +215,7 @@ async function modelLoadLatest(){
     // Start the independent WebSocket path before REST candle loading. A REST 429 must not prevent live ticks.
     state.replayMode="live";
     modelStartStream();
-    const data=await window.NiftyScopePrivate.getMarket(requestedSymbol,requestedTf);
+    const data=await window.NiftyScopePrivate.getMarket(requestedSymbol,requestedTf,{signal:loadController.signal});
     if(requestId!==modelLoadRequestId)return;
     if(!Array.isArray(data.candles)||data.candles.length<2)throw new Error("Upstox returned no usable completed candles for "+requestedSymbol+" · "+requestedTf+". Automatic retry is enabled.");
     state.marketAsOf=Number(data.marketAsOf)||Date.now();
@@ -222,7 +225,7 @@ async function modelLoadLatest(){
     // If cache/history stops before today, make a date-pinned request for today's completed session.
     if(!hasToday){
       try{
-        const todaysHistory=await window.NiftyScopePrivate.getHistoricalMarket(requestedSymbol,requestedTf,today,{forceRefresh:true});
+        const todaysHistory=await window.NiftyScopePrivate.getHistoricalMarket(requestedSymbol,requestedTf,today,{signal:loadController.signal});
         if(requestId!==modelLoadRequestId)return;
         const merged=new Map([...(data.candles||[]),...(todaysHistory.candles||[])].map(c=>[Number(c.timestamp||Date.parse(c.time)),c]));
         data.candles=[...merged.values()].sort((a,b)=>Number(a.timestamp||Date.parse(a.time))-Number(b.timestamp||Date.parse(b.time)));
@@ -238,7 +241,7 @@ async function modelLoadLatest(){
         else todayRefreshIssue="Upstox historical request returned no candles dated "+today+".";
       }catch(refreshError){todayRefreshIssue=refreshError?.message||"Today's historical refresh failed.";}
     }
-    tradePlanPromise=modelLoadTradePlanVariants(requestedSymbol,requestId,requestedTf,data).catch(e=>console.warn("Trade plan data unavailable:",e?.message||e));
+    tradePlanPromise=modelLoadTradePlanVariants(requestedSymbol,requestId,requestedTf,data,loadController.signal).catch(e=>console.warn("Trade plan data unavailable:",e?.message||e));
     if(data.symbol)state.symbol=data.symbol;
     // Keep the independently running live stream while candles and indicators refresh.
     state.liveQuote=data.quote||null;
@@ -250,8 +253,8 @@ async function modelLoadLatest(){
     modelLastSuccessfulLoadAt=Date.now();modelRetryDelay=15000;if(modelRetryTimer){clearTimeout(modelRetryTimer);modelRetryTimer=null;}
     const sessionClock=modelSessionClock();if(sessionClock.minute>=935&&modelIsTradingDay(sessionClock)&&requestedTf!=="1W"&&latestDate!==sessionClock.date){modelAfterCloseRefreshDate="";modelScheduleDataRetry();const detail=model$("liveStreamDetail");if(detail)detail.textContent="Waiting for Upstox to publish today’s completed candles; automatic retry is active.";}else if(sessionClock.minute>=935)modelAfterCloseRefreshDate=sessionClock.date;if(sessionClock.minute>=540&&sessionClock.minute<555)modelPreOpenRefreshDate=sessionClock.date;
     // WebSocket status is owned by modelStartStream onStatus; do not overwrite it with a generic HTTP-data status.
-  }catch(e){if(requestId===modelLoadRequestId){const hasExistingCandles=modelReplayCandles.length>0&&modelReplaySymbol===state.symbol&&modelReplayTimeframe===state.tf;if(!hasExistingCandles){state.bars=[];render();}modelSetStatus((hasExistingCandles?"Refresh failed; retaining existing chart and live connection: ":"Live data unavailable: ")+e.message,!hasExistingCandles);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(hasExistingCandles?"LIVE FEED RETAINED":"UPSTOX UNAVAILABLE");const priceStatus=model$("priceDataStatus");if(priceStatus&&!hasExistingCandles)priceStatus.textContent="DATA UNAVAILABLE";const connection=model$("connectionText");if(connection)connection.textContent=e.message;modelScheduleDataRetry();}}
-  finally{if(requestId===modelLoadRequestId){modelReplayBusy=false;if(button){button.disabled=false;button.textContent="Refresh live data";}if(top){top.disabled=false;top.querySelector(".refresh-symbol")?.classList.remove("is-refreshing");}modelRestoreScrollAnchor(scrollAnchor);tradePlanPromise.finally(()=>modelRestoreScrollAnchor(scrollAnchor));}}
+  }catch(e){if(requestId===modelLoadRequestId&&e?.name!=="AbortError"){const hasExistingCandles=modelReplayCandles.length>0&&modelReplaySymbol===state.symbol&&modelReplayTimeframe===state.tf;if(!hasExistingCandles){state.bars=[];render();}modelSetStatus((hasExistingCandles?"Refresh failed; retaining existing chart and live connection: ":"Live data unavailable: ")+e.message,!hasExistingCandles);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(hasExistingCandles?"LIVE FEED RETAINED":"UPSTOX UNAVAILABLE");const priceStatus=model$("priceDataStatus");if(priceStatus&&!hasExistingCandles)priceStatus.textContent="DATA UNAVAILABLE";const connection=model$("connectionText");if(connection)connection.textContent=e.message;modelScheduleDataRetry();}}
+  finally{if(requestId===modelLoadRequestId){modelCurrentLoadController=null;modelReplayBusy=false;if(button){button.disabled=false;button.textContent="Refresh live data";}if(top){top.disabled=false;top.querySelector(".refresh-symbol")?.classList.remove("is-refreshing");}modelRestoreScrollAnchor(scrollAnchor);tradePlanPromise.finally(()=>modelRestoreScrollAnchor(scrollAnchor));}}
 }
 async function modelLoadHistorical(){
   if(modelReplayBusy)return;

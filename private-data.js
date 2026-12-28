@@ -69,7 +69,8 @@
     if(signal?.aborted)throw apiAbortError();
     const cached=ttl?apiResponseCache.get(key):null;
     if(cached&&cached.expires>now)return JSON.parse(cached.json);
-    if(apiInflight.has(key))return apiInflight.get(key).then(body=>JSON.parse(JSON.stringify(body)));
+    const existingRequest=apiInflight.get(key);
+    if(existingRequest&&!existingRequest.signal?.aborted)return existingRequest.promise.then(body=>JSON.parse(JSON.stringify(body)));
     const task=enqueueApi(async()=>{
       if(signal?.aborted)throw apiAbortError();
       const controller=new AbortController();
@@ -98,9 +99,9 @@
         return body;
       }finally{clearTimeout(timeout);signal?.removeEventListener("abort",abort);}
     },signal);
-    apiInflight.set(key,task);
+    const requestEntry={promise:task,signal};apiInflight.set(key,requestEntry);
     try{return await task;}
-    finally{if(apiInflight.get(key)===task)apiInflight.delete(key);}
+    finally{if(apiInflight.get(key)===requestEntry)apiInflight.delete(key);}
   }
   async function getUniverse(force=false) {
     if(universeCache && !force) return universeCache;
@@ -151,10 +152,12 @@
   function getInstrument(symbol,options={}) {
     const normalized=String(symbol||"").trim().toUpperCase();
     if(instrumentCache.has(normalized))return Promise.resolve(instrumentCache.get(normalized));
-    if(instrumentPromises.has(normalized))return instrumentPromises.get(normalized);
-    const pending=resolveInstrument(normalized,options).finally(()=>instrumentPromises.delete(normalized));
-    instrumentPromises.set(normalized,pending);
-    return pending;
+    const existing=instrumentPromises.get(normalized);
+    if(existing&&!existing.signal?.aborted)return existing.promise;
+    const entry={signal:options.signal||null,promise:null};
+    entry.promise=resolveInstrument(normalized,options).finally(()=>{if(instrumentPromises.get(normalized)===entry)instrumentPromises.delete(normalized);});
+    instrumentPromises.set(normalized,entry);
+    return entry.promise;
   }
   function normalizeQuote(body, instrumentKey) {
     const rows = body?.data || {};

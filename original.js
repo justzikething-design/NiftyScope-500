@@ -121,6 +121,7 @@ function render(){let x=calc();if(!x){$("lastPrice").textContent="—";$("priceC
 // pipeline used by the main selected-timeframe panel, so a timeframe's signal is invariant
 // when the user switches the chart timeframe.
 const ALIGNMENT_TIMEFRAMES=["1m","5m","15m","30m","1h","2h","4h","1D","1W"];
+const alignmentDataCache=new Map();
 const alignmentInFlight=new Map();
 let alignmentRequestSequence=0;
 const ALIGNMENT_DURATION={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"2h":7200000,"4h":14400000,"1D":86400000,"1W":604800000};
@@ -135,6 +136,18 @@ function alignmentAsOf(options={}){
 }
 function alignmentDate(ts){
  return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(ts));
+}
+function alignmentBucketKey(tf,asOf){
+ const date=alignmentDate(asOf),midnight=Date.parse(date+"T00:00:00+05:30"),sessionStart=midnight+555*60000,sessionClose=midnight+930*60000;
+ if(tf==="1D")return date+(asOf>=sessionClose?"|CLOSED":"|PRE-CLOSE");
+ if(tf==="1W"){
+  const day=new Date(midnight).getUTCDay(),mondayOffset=(day+6)%7;
+  return "WEEK|"+new Date(midnight-mondayOffset*86400000).toISOString().slice(0,10);
+ }
+ const minutes=({"1m":1,"5m":5,"15m":15,"30m":30,"1h":60,"2h":120,"4h":240})[tf]||1;
+ if(asOf<sessionStart)return date+"|PRE-OPEN";
+ const elapsed=Math.min(375,Math.max(0,(asOf-sessionStart)/60000));
+ return date+"|"+Math.floor(elapsed/minutes);
 }
 function alignmentCompletedBars(bars,tf,asOf,liveMode=state.replayMode==="live"){
  return (bars||[]).filter(c=>{
@@ -163,20 +176,27 @@ async function getAlignmentBars(symbol,tf,asOf,selectedBars=null,forceLive=false
  if(!forceLive&&symbol===state.symbol&&tf===state.tf&&Array.isArray(selectedBars)&&selectedBars.length)return selectedBars;
  const historical=!forceLive&&state.replayMode!=="live";
  const date=alignmentDate(asOf);
- const key=symbol+"|"+tf+"|"+(historical?date:"LIVE")+"|"+Math.floor(asOf/60000);
- if(alignmentInFlight.has(key))return alignmentInFlight.get(key);
+ const cacheKey=symbol+"|"+tf+"|"+(historical?date:"LIVE");
+ const bucket=historical?date:alignmentBucketKey(tf,asOf);
+ const cached=alignmentDataCache.get(cacheKey);
+ if(cached?.bucket===bucket)return alignmentCompletedBars(cached.bars,tf,asOf,!historical);
+ const requestKey=cacheKey+"|"+bucket;
+ if(alignmentInFlight.has(requestKey))return alignmentInFlight.get(requestKey);
  const task=(async()=>{
   const data=historical
    ? await window.NiftyScopePrivate.getHistoricalMarket(symbol,tf,date)
    : await window.NiftyScopePrivate.getMarket(symbol,tf,{candlesOnly:true});
   const raw=Array.isArray(data?.candles)?data.candles:[];
+  if(!raw.length)throw new Error("No "+tf+" candles returned");
+  alignmentDataCache.set(cacheKey,{bucket,bars:raw});
+  while(alignmentDataCache.size>600)alignmentDataCache.delete(alignmentDataCache.keys().next().value);
   const bars=alignmentCompletedBars(raw,tf,asOf,!historical);
   if(!bars.length)throw new Error("No completed "+tf+" candles available at the common as-of time");
   return bars;
  })();
- alignmentInFlight.set(key,task);
+ alignmentInFlight.set(requestKey,task);
  try{return await task;}
- finally{alignmentInFlight.delete(key);}
+ finally{alignmentInFlight.delete(requestKey);}
 }
 function renderBaseTrendAlignment(){
  const panel=$("alignment");if(!panel)return;

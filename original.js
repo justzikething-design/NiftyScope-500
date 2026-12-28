@@ -14,7 +14,7 @@ function rsi(a,n=14){if(a.length<=n)return null;let g=0,l=0;for(let i=a.length-n
 function atr(b,n=14){if(b.length<=n)return null;let tr=[];for(let i=1;i<b.length;i++)tr.push(Math.max(b[i].high-b[i].low,Math.abs(b[i].high-b[i-1].close),Math.abs(b[i].low-b[i-1].close)));return sma(tr,n)}
 function macd(a){let f=emaSeries(a,12),s=emaSeries(a,26),m=f.map((v,i)=>v-s[i]),sig=emaSeries(m.slice(25),9);return {line:m.at(-1),signal:sig.at(-1),hist:m.at(-1)-sig.at(-1)}}
 function adx(b,n=14){if(b.length<2*n+2)return null;let trs=[],pdm=[],mdm=[];for(let i=1;i<b.length;i++){let up=b[i].high-b[i-1].high,down=b[i-1].low-b[i].low;trs.push(Math.max(b[i].high-b[i].low,Math.abs(b[i].high-b[i-1].close),Math.abs(b[i].low-b[i-1].close)));pdm.push(up>down&&up>0?up:0);mdm.push(down>up&&down>0?down:0)}let tr=sma(trs,n),p=sma(pdm,n),m=sma(mdm,n);if(!tr)return null;let dx=100*Math.abs(100*p/tr-100*m/tr)/(100*p/tr+100*m/tr||1);return dx}
-function calc(){const b=state.bars;if(!Array.isArray(b)||b.length<2)return null;const c=b.map(x=>x.close),last=b.at(-1),prev=b.at(-2),e20=emaSeries(c,20),e50=emaSeries(c,50),r=rsi(c),a=atr(b),m=macd(c),d=adx(b),avgVol=sma(b.map(x=>x.volume),20),rv=last.volume/avgVol,mid=sma(c,20),sd=Math.sqrt(c.slice(-20).reduce((s,x)=>s+(x-mid)**2,0)/20),upper=mid+2*sd,lower=mid-2*sd;
+function calc(){const b=(Array.isArray(state.bars)?state.bars:[]).filter(c=>!c.forming);if(b.length<50)return null;const c=b.map(x=>x.close),last=b.at(-1),prev=b.at(-2),e20=emaSeries(c,20),e50=emaSeries(c,50),r=rsi(c),a=atr(b),m=macd(c),d=adx(b),avgVol=sma(b.map(x=>x.volume),20),rv=last.volume/avgVol,mid=sma(c,20),sd=Math.sqrt(c.slice(-20).reduce((s,x)=>s+(x-mid)**2,0)/20),upper=mid+2*sd,lower=mid-2*sd;
 const indicators=[
 {name:"EMA 20",value:e20.at(-1),cat:"trend",reading:last.close>e20.at(-1)?"Buy":"Sell",desc:"Price relative to short-term trend"},
 {name:"EMA 50",value:e50.at(-1),cat:"trend",reading:last.close>e50.at(-1)?"Buy":"Sell",desc:"Price relative to medium-term trend"},
@@ -141,7 +141,7 @@ function alignmentCompletedBars(bars,tf,asOf){
   const stamp=Number(c.timestamp)||Date.parse(c.time);
   if(!Number.isFinite(stamp))return false;
   // Match the main market-data module's completed-candle policy for NSE daily candles.
-  if(tf==="1D"){
+  if(tf==="1D"&&state.replayMode==="live"){
    const date=alignmentDate(stamp);
    const sessionClose=Date.parse(date+"T15:30:00+05:30");
    return sessionClose<=asOf;
@@ -163,7 +163,7 @@ async function getAlignmentBars(symbol,tf,asOf,selectedBars=null,forceLive=false
  if(!forceLive&&symbol===state.symbol&&tf===state.tf&&Array.isArray(selectedBars)&&selectedBars.length)return selectedBars;
  const historical=!forceLive&&state.replayMode!=="live";
  const date=alignmentDate(asOf);
- const key=symbol+"|"+tf+"|"+(historical?date:"LIVE");
+ const key=symbol+"|"+tf+"|"+(historical?date:"LIVE")+"|"+Math.floor(asOf/60000);
  if(alignmentInFlight.has(key))return alignmentInFlight.get(key);
  const task=(async()=>{
   const data=historical
@@ -223,7 +223,7 @@ loadModelStockDirectory();
 
 
 
-const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v4-mtf";
+const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v5-exact-alignment";
 let scannerRunSequence=0;
 function scannerMode(){return $("scannerMode")?.value==="swing"?"swing":"intraday";}
 function scannerCacheKey(tf=state.tf,mode=scannerMode()){return SCANNER_CACHE_KEY+"-"+mode+"-"+String(tf||"1m");}
@@ -251,9 +251,8 @@ function classifyScannerTimeframe(result){
 }
 // The scanner consumes the exact same candles, cutoff, calc(), score() and signal() as the
 // visible Trend Alignment panel. It deliberately does not call the separate server scorer.
-async function scannerEvaluateMultiTimeframe(symbol,mode){
+async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({forceLive:true})){
  const frames=["5m","15m","1h","4h","1D"],evaluations={},errors=[];
- const asOf=alignmentAsOf({forceLive:true});
  for(const tf of frames){
   try{
    const bars=await getAlignmentBars(symbol,tf,asOf,null,true);
@@ -289,7 +288,7 @@ async function scannerEvaluateMultiTimeframe(symbol,mode){
  return {symbol,signal,score,price,why,mode,asOf,timeframes:Object.fromEntries(required.map(tf=>[tf,{state:evaluations[tf].state,signal:evaluations[tf].signal,score:evaluations[tf].score,price:evaluations[tf].price,bars:evaluations[tf].bars}])),analysis:{summary:why,highTimeframeBuys:highBuys,highTimeframeSells:highSells,lowTimeframePullbacks:lowPullbacks},primary};
 }
 async function scanModelOpportunities(){
- const mode=scannerMode(),scanTf="5m+15m+1h+4h+1D",runId=++scannerRunSequence,btn=$("scanOpportunitiesBtn"),status=$("scannerStatus"),rows=$("opportunityRows");
+ const mode=scannerMode(),scanTf="5m+15m+1h+4h+1D",scanAsOf=Date.now(),runId=++scannerRunSequence,btn=$("scanOpportunitiesBtn"),status=$("scannerStatus"),rows=$("opportunityRows");
  if(!window.NiftyScopePrivate){if(status)status.textContent="Scanner stopped: market-data module is unavailable.";return;}
  if(btn){btn.disabled=true;btn.textContent="Scanning…";}
  if(rows)rows.innerHTML='<tr><td colspan="5">Checking up to 100 NSE stocks and evaluating technical conditions…</td></tr>';
@@ -298,7 +297,7 @@ async function scanModelOpportunities(){
  const candidates=SCANNER_SYMBOLS.slice(0,SCANNER_TARGET);
  const worker=async symbol=>{
   try{
-   const scored=await scannerEvaluateMultiTimeframe(symbol,mode);
+   const scored=await scannerEvaluateMultiTimeframe(symbol,mode,scanAsOf);
    if(scored.error)throw new Error(scored.error);
    validData++;
    if(Number(scored.price)>0&&Number(scored.price)<=SCANNER_PRICE_CEILING)results.push(scored);
@@ -315,7 +314,7 @@ async function scanModelOpportunities(){
    if(i+2<candidates.length)await new Promise(resolve=>setTimeout(resolve,250));
   }
   const actionable=results.filter(x=>x.signal==="BUY"||(mode==="intraday"&&x.signal==="SELL"));
-  const snapshot={savedAt:new Date().toISOString(),timeframe:scanTf,mode,results:actionable,unavailable:failures.length,analysed:completed,validData};
+  const snapshot={savedAt:new Date().toISOString(),asOf:new Date(scanAsOf).toISOString(),timeframe:scanTf,mode,results:actionable,unavailable:failures.length,analysed:completed,validData};
   try{localStorage.setItem(scannerCacheKey(scanTf,mode),JSON.stringify(snapshot));}catch{}
   if(runId===scannerRunSequence&&scannerMode()===mode){
    let finalStatus;

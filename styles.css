@@ -271,3 +271,5 @@ td,th{border-color:#e5eaf1!important}th{color:#64748b!important}td{color:#26364d
 .intelligence-columns li{margin:4px 0}
 .stock-intelligence .intelligence-action{margin-top:13px;padding:10px;border-left:2px solid var(--cyan);background:#112131;color:var(--text)}
 @media(max-width:560px){.scanner-actions{width:100%}.scanner-actions select,.scanner-actions button{flex:1;min-width:0}.intelligence-columns{grid-template-columns:1fr}}
+
+.trade-plan-variants{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.trade-plan-variant{min-width:0;border:1px solid var(--line);border-radius:10px;padding:12px;background:#0d1624}.trade-plan-variant h3{margin:0 0 10px;font:600 11px "DM Mono";letter-spacing:.5px;color:var(--cyan)}.trade-plan-variant .trade-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.trade-plan-variant .trade-plan-note{font-size:10px}@media(max-width:620px){.trade-plan-variants{grid-template-columns:1fr}}

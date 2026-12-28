@@ -102,16 +102,16 @@ async function modelLoadLatest(){
   const connection=model$("connectionText");if(connection)connection.textContent="Loading latest market candles";
   try{
     const requestedSymbol=state.symbol, requestedTf=state.tf;
+    // Start the independent WebSocket path before REST candle loading. A REST 429 must not prevent live ticks.
+    state.replayMode="live";
+    modelStartStream();
     const data=await window.NiftyScopePrivate.getMarket(requestedSymbol,requestedTf);
     if(requestId!==modelLoadRequestId)return;
     if(data.symbol)state.symbol=data.symbol;
-    // Replace the existing socket only after the refresh request succeeds.
-    // A failed candle request must not kill an otherwise healthy live feed.
-    window.NiftyScopeLive?.stop();
+    // Keep the independently running live stream while candles and indicators refresh.
     state.liveQuote=data.quote||null;
     modelShowCandles(data.candles,"live");
     loadFiveMinuteTrendAlignment(requestedSymbol);
-    modelStartStream();
     const source=data.dataQuality|| (data.cached?"CACHED DATA":"UPSTOX DATA");
     modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · latest candle "+new Date(data.latestCandleTime||data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST.");
     const connection=model$("connectionText");if(connection)connection.textContent=source+" · "+data.candles.length+" candles loaded";

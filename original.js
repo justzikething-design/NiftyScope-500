@@ -5,7 +5,7 @@ const SCANNER_SYMBOLS=["BANKBARODA","PNB","CANBK","UNIONBANK","INDIANB","BANKIND
 const ORIGINAL_PREFERENCE_KEY="niftyscope.original.last-selection.v1";
 function readOriginalPreferences(){try{const v=JSON.parse(localStorage.getItem(ORIGINAL_PREFERENCE_KEY)||"null");const validTf=["1m","5m","15m","30m","1h","2h","4h","1D","1W"];return {symbol:typeof v?.symbol==="string"&&/^[A-Z0-9&_-]{1,30}$/.test(v.symbol)?v.symbol:"RELIANCE",tf:validTf.includes(v?.tf)?v.tf:"1m"};}catch{return {symbol:"RELIANCE",tf:"1m"};}}
 const originalPreferences=readOriginalPreferences();
-const state={symbol:originalPreferences.symbol,tf:originalPreferences.tf,filter:"all",bars:[],liveConnected:false,liveQuote:null};
+const state={symbol:originalPreferences.symbol,tf:originalPreferences.tf,filter:"all",bars:[],liveConnected:false,liveQuote:null,tradePlanBars:{intraday:[],swing:[]}};
 function saveOriginalPreferences(){try{localStorage.setItem(ORIGINAL_PREFERENCE_KEY,JSON.stringify({symbol:state.symbol,tf:state.tf,savedAt:Date.now()}));}catch{}}
 const $=id=>document.getElementById(id);
 function sma(a,n){return a.length<n?null:a.slice(-n).reduce((s,x)=>s+x,0)/n}
@@ -31,27 +31,53 @@ const indicators=[
 function obvSlope(b){let o=0,arr=[];for(let i=1;i<b.length;i++){o+=Math.sign(b[i].close-b[i-1].close)*b[i].volume;arr.push(o)}return arr.at(-1)-arr.at(-11)}
 function score(x){let groups={trend:0,momentum:0,participation:0,structure:0};let counts={trend:0,momentum:0,participation:0,structure:0};for(let q of x.indicators){let g=q.cat==="trend"?"trend":q.cat==="momentum"?"momentum":q.cat==="volume"?"participation":null;if(!g||!["Buy","Sell"].includes(q.reading))continue;groups[g]+=q.reading==="Buy"?1:-1;counts[g]++}let close=x.last.close,trend=50+(groups.trend/(counts.trend||1))*38,momentum=50+(groups.momentum/(counts.momentum||1))*35,participation=50+(groups.participation/(counts.participation||1))*28,structure=close>x.e50.at(-1)?68:38;let overall=Math.round(trend*.34+momentum*.25+participation*.18+structure*.23);return {trend:clamp(trend),momentum:clamp(momentum),participation:clamp(participation),structure,overall}}
 function clamp(n){return Math.max(0,Math.min(100,Math.round(n)))}
+function buildRealisticPlan(rawBars,mode){
+ const bars=(rawBars||[]).filter(b=>[b.open,b.high,b.low,b.close].every(v=>Number.isFinite(Number(v)))).slice(-160);
+ const minimum=mode==="intraday"?35:35;
+ if(bars.length<minimum)return {state:"NO DATA",reason:"Need at least 35 valid "+(mode==="intraday"?"15-minute":"daily")+" candles to calculate reliable levels."};
+ const closes=bars.map(b=>Number(b.close)),last=bars.at(-1),entry=Number(last.close),atrValue=atr(bars,14);
+ if(!(entry>0&&atrValue>0))return {state:"NO TRADE",reason:"Volatility or price data is invalid."};
+ const e20=emaSeries(closes,20).at(-1),e50=emaSeries(closes,50).at(-1),r=rsi(closes,14);
+ const bullish=entry>e20&&e20>e50&&r>=45&&r<=78;
+ const bearish=mode==="intraday"&&entry<e20&&e20<e50&&r>=22&&r<=58;
+ if(!bullish&&!bearish)return {state:"NO TRADE",reason:mode==="intraday"?"No aligned 15m trend and momentum. Wait for a confirmed long or intraday short.":"No aligned daily bullish trend. Delivery equity plan is BUY-only; no overnight short is suggested."};
+ const isLong=bullish,lookback=mode==="intraday"?10:12,prior=bars.slice(-lookback-1,-1);
+ const buffer=atrValue*(mode==="intraday"?.15:.20);
+ const swingLow=Math.min(...prior.map(b=>Number(b.low))),swingHigh=Math.max(...prior.map(b=>Number(b.high)));
+ const atrFloor=atrValue*(mode==="intraday"?1.1:1.5);
+ const stop=isLong?Math.min(entry-atrFloor,swingLow-buffer):Math.max(entry+atrFloor,swingHigh+buffer);
+ const risk=Math.abs(entry-stop),riskPct=risk/entry*100;
+ if(!Number.isFinite(risk)||risk<=0||risk>atrValue*(mode==="intraday"?2.5:3.0))return {state:"NO TRADE",reason:"The structural stop is too wide relative to current ATR. Skipping the setup is safer than forcing a target."};
+ const history=bars.slice(-(mode==="intraday"?40:35),-1);
+ const pivots=[];
+ for(let i=2;i<history.length-2;i++){
+  const b=history[i],prev=history[i-1],next=history[i+1];
+  if(isLong&&b.high>=prev.high&&b.high>=next.high&&b.high>entry+risk*.75)pivots.push(Number(b.high));
+  if(!isLong&&b.low<=prev.low&&b.low<=next.low&&b.low<entry-risk*.75)pivots.push(Number(b.low));
+ }
+ const levels=[...new Set(pivots)].sort((a,b)=>isLong?a-b:b-a);
+ const sign=isLong?1:-1;
+ const project=(rr)=>entry+sign*risk*rr;
+ const first=levels.find(v=>Math.abs(v-entry)>=risk*.85);
+ const second=levels.find(v=>Math.abs(v-entry)>=risk*1.45&&(!first||Math.abs(v-first)>=risk*.35));
+ const target1=first||project(mode==="intraday"?1.2:1.5);
+ const target2=second||project(mode==="intraday"?2:2.2);
+ if((target1-entry)*sign<risk*.8||(target2-entry)*sign<risk*1.3)return {state:"NO TRADE",reason:"Nearby supply/demand leaves insufficient room for a realistic reward relative to the stop."};
+ const rr1=Math.abs(target1-entry)/risk,rr2=Math.abs(target2-entry)/risk;
+ return {state:isLong?"BUY":"SELL",entry,stop,target1,target2,risk,riskPct,atr:atrValue,rr1,rr2,source:mode==="intraday"?"15m":"1D",mode,reason:mode==="intraday"?"15-minute ATR and the recent 10-bar swing structure; SELL is intraday-only.":"Daily ATR and recent 12-session structure; BUY-only for a 3–5 session equity hold."};
+}
 function updateTradePlan(x,s){
  const el=$("tradePlan");if(!el)return;
- if(!x||!s){el.innerHTML='<div class="trade-plan-empty"><b>AWAITING CANDLES</b><span>Stop-loss and target projections will appear when valid candle data is loaded.</span></div>';return;}
- const close=x.last.close,atrValue=x.a;
- const bullish=close>x.e20.at(-1)&&x.e20.at(-1)>x.e50.at(-1)&&s.overall>=60;
- const bearish=close<x.e20.at(-1)&&x.e20.at(-1)<x.e50.at(-1)&&s.overall<=40;
- if(!Number.isFinite(atrValue)||atrValue<=0||(!bullish&&!bearish)){
-  el.innerHTML='<div class="trade-plan-empty"><b>NO ACTIONABLE SETUP</b><span>Wait for clear EMA20/EMA50 alignment and a supporting composite score. SL/TP will appear when direction is confirmed.</span></div>';return;
- }
- const recent=x.b.slice(-11,-1),buffer=atrValue*.15;
- const swingLow=recent.length?Math.min(...recent.map(z=>z.low)):close-atrValue;
- const swingHigh=recent.length?Math.max(...recent.map(z=>z.high)):close+atrValue;
- const side=bullish?"BUY":"SELL";
- const stop=bullish?Math.min(close-1.2*atrValue,swingLow-buffer):Math.max(close+1.2*atrValue,swingHigh+buffer);
- const risk=Math.abs(close-stop);
- if(!Number.isFinite(risk)||risk<=0){el.innerHTML='<div class="trade-plan-empty">Unable to calculate a valid risk level from the available candles.</div>';return;}
- const target=r=>bullish?close+r*risk:close-r*risk;
- const pct=risk/close*100;
+ const plans=state.tradePlanBars||{};
  const money=v=>"₹"+Number(v).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
- el.innerHTML='<div class="trade-plan-head"><span class="trade-plan-side '+(bullish?"buy":"sell")+'">'+side+' BIAS</span><small>Illustrative levels · '+state.tf+'</small></div><div class="trade-plan-grid"><div><span>ENTRY REFERENCE</span><b>'+money(close)+'</b></div><div><span>STOP LOSS</span><b class="plan-stop">'+money(stop)+'</b></div><div><span>RISK / SHARE</span><b>'+money(risk)+'</b><small>'+pct.toFixed(2)+'% of entry</small></div><div><span>ATR(14)</span><b>'+money(atrValue)+'</b></div></div><div class="trade-targets"><div><span>TARGET 1 · 1R</span><b>'+money(target(1))+'</b></div><div><span>TARGET 2 · 2R</span><b>'+money(target(2))+'</b></div><div><span>TARGET 3 · 3R</span><b>'+money(target(3))+'</b></div></div><p class="trade-plan-note">Stop uses the wider of 1.2× ATR and the recent 10-candle swing extreme plus a 0.15× ATR buffer. Targets are risk-multiple projections, not forecasts. Recalculate after each completed candle; exclude costs, slippage and gaps.</p>';
+ const card=(title,p,mode)=>{
+  if(!p||p.state==="NO DATA"||p.state==="NO TRADE")return '<section class="trade-plan-variant"><h3>'+title+'</h3><div class="trade-plan-empty"><b>'+(p?.state||"AWAITING DATA")+'</b><span>'+(p?.reason||"Waiting for verified candles.")+'</span></div></section>';
+  return '<section class="trade-plan-variant"><h3>'+title+' · '+p.state+'</h3><div class="trade-plan-grid"><div><span>ENTRY REFERENCE</span><b>'+money(p.entry)+'</b></div><div><span>STOP LOSS</span><b class="plan-stop">'+money(p.stop)+'</b><small>'+p.riskPct.toFixed(2)+'% risk/share</small></div><div><span>TARGET 1 · STRUCTURE</span><b>'+money(p.target1)+'</b><small>'+p.rr1.toFixed(2)+'R</small></div><div><span>TARGET 2 · EXTENSION</span><b>'+money(p.target2)+'</b><small>'+p.rr2.toFixed(2)+'R</small></div></div><p class="trade-plan-note">Based on '+p.source+' candles · ATR(14) '+money(p.atr)+'. '+p.reason+' Levels are estimates, not guaranteed fills.</p></section>';
+ };
+ const intraday=buildRealisticPlan(plans.intraday,"intraday"),swing=buildRealisticPlan(plans.swing,"swing");
+ el.innerHTML='<div class="trade-plan-head"><span class="trade-plan-side">REALISTIC TRADE LEVELS</span><small>'+state.symbol+' · recalculated from dedicated timeframes</small></div><div class="trade-plan-variants">'+card("INTRADAY",intraday,"intraday")+card("3–5 DAY EQUITY",swing,"swing")+'</div><p class="trade-plan-note">Entry is the latest completed candle close, not a live executable order. Recalculate before entry; gaps, circuits, liquidity, brokerage, taxes and slippage can change actual risk. Never widen the stop to avoid a loss.</p>';
 }
+
 function signal(s){return s>=75?"STRONG BUY":s>=60?"BUY BIAS":s>=43?"NEUTRAL":s>=25?"SELL BIAS":"STRONG SELL"}
 function fmt(n){return n==null?"—":Number(n).toFixed(2)}
 function drawChart(x){let cv=$("priceChart"),ctx=cv.getContext("2d"),w=cv.clientWidth,h=190,dpr=window.devicePixelRatio||1;cv.width=w*dpr;cv.height=h*dpr;ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);let b=x.b.slice(-75),vals=b.map(z=>z.close),min=Math.min(...vals)*.995,max=Math.max(...vals)*1.005,py=v=>h-15-(v-min)/(max-min)*(h-30),px=i=>8+i*(w-16)/(b.length-1);ctx.strokeStyle="#243146";ctx.lineWidth=1;for(let j=0;j<4;j++){let y=12+j*(h-24)/3;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}let e20=emaSeries(x.b.map(z=>z.close),20).slice(-75),e50=emaSeries(x.b.map(z=>z.close),50).slice(-75);function line(arr,color,width){ctx.beginPath();arr.forEach((v,i)=>i?ctx.lineTo(px(i),py(v)):ctx.moveTo(px(i),py(v)));ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()}line(vals,"#d4e2f4",1.7);line(e20,"#5dd6e8",1.4);line(e50,"#b58aff",1.2);ctx.fillStyle="#8795aa";ctx.font="9px DM Mono";ctx.fillText("₹"+Math.round(max),4,10);ctx.fillText("₹"+Math.round(min),4,h-2)}

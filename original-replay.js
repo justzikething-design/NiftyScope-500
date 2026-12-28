@@ -75,6 +75,30 @@ function modelShowCandles(candles,mode){
   modelSetIndex(modelReplayCandles.length-1);
   model$("replayDataStatus").textContent=mode==="historical"?"HISTORICAL UPSTOX DATA":"UPSTOX · LIVE / CACHED";
 }
+const modelTradePlanCache=new Map();
+async function modelLoadTradePlanVariants(symbol,requestId,mainTf,mainData){
+ const stateRef=state;
+ if(!stateRef.tradePlanBars)stateRef.tradePlanBars={intraday:[],swing:[]};
+ stateRef.tradePlanBars={intraday:[],swing:[]};
+ const specs=[["intraday","15m"],["swing","1D"]];
+ const results=await Promise.allSettled(specs.map(async([kind,tf])=>{
+  if(mainTf===tf&&mainData?.candles?.length)return mainData;
+  const key=symbol+":"+tf,now=Date.now(),cached=modelTradePlanCache.get(key);
+  const ttl=tf==="1D"?6*60*60*1000:60*1000;
+  if(cached&&now-cached.at<ttl)return cached.data;
+  const local=window.NiftyScopePrivate.getCachedMarket?.(symbol,tf);
+  if(local?.candles?.length&&local.fetchedAt&&now-Date.parse(local.fetchedAt)<ttl){modelTradePlanCache.set(key,{at:Date.parse(local.fetchedAt),data:local});return local;}
+  const fresh=await window.NiftyScopePrivate.getMarket(symbol,tf,{candlesOnly:true});
+  modelTradePlanCache.set(key,{at:Date.now(),data:fresh});
+  return fresh;
+ }));
+ if(requestId!==modelLoadRequestId||stateRef.symbol!==symbol)return;
+ for(let i=0;i<specs.length;i++){
+  const [kind]=specs[i],result=results[i];
+  if(result.status==="fulfilled")stateRef.tradePlanBars[kind]=result.value.candles||[];
+ }
+ if(typeof window.updateTradePlan==="function")window.updateTradePlan(typeof window.calc==="function"?window.calc():null,typeof window.score==="function"&&typeof window.calc==="function"?window.score(window.calc()):null);
+}
 function modelStartStream(){
  if(state.replayMode!=="live"||!window.NiftyScopeLive)return;
  window.NiftyScopeLive.start(state.symbol,{
@@ -107,6 +131,7 @@ async function modelLoadLatest(){
     modelStartStream();
     const data=await window.NiftyScopePrivate.getMarket(requestedSymbol,requestedTf);
     if(requestId!==modelLoadRequestId)return;
+    modelLoadTradePlanVariants(requestedSymbol,requestId,requestedTf,data).catch(e=>console.warn("Trade plan data unavailable:",e?.message||e));
     if(data.symbol)state.symbol=data.symbol;
     // Keep the independently running live stream while candles and indicators refresh.
     state.liveQuote=data.quote||null;

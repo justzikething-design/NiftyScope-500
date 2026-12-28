@@ -4,6 +4,8 @@ const vm = require("node:vm");
 
 const streamSource = fs.readFileSync("original-live-stream.js", "utf8");
 const replaySource = fs.readFileSync("original-replay.js", "utf8");
+const originalSource = fs.readFileSync("original.js", "utf8");
+const privateDataSource = fs.readFileSync("private-data.js", "utf8");
 const html = fs.readFileSync("original.html", "utf8");
 
 assert.match(html, /src="\.\/original-live-stream\.js(?:\?[^"]*)?"/);
@@ -17,7 +19,7 @@ assert.match(streamSource, /if\(activeSymbol===sym&&!manual&&\(openingRun===gene
 assert.match(replaySource, /state\.replayMode="live";\s*modelStartStream\(\);\s*const data=await window\.NiftyScopePrivate\.getMarket/);
 assert.doesNotMatch(html, /src="\.\/live-stream\.js"|src="\.\/replay\.js"|src="\.\/live\.js"/);
 
-const getMarketAt = replaySource.indexOf("window.NiftyScopePrivate.getMarket(requestedSymbol,requestedTf)");
+const getMarketAt = replaySource.indexOf("window.NiftyScopePrivate.getMarket(requestedSymbol,requestedTf,{signal:loadController.signal})");
 const stopAt = replaySource.indexOf("window.NiftyScopeLive?.stop();", getMarketAt);
 assert.ok(getMarketAt >= 0 && stopAt > getMarketAt, "Refresh must fetch candles before replacing the current WebSocket.");
 assert.match(replaySource, /retaining existing chart and live connection/);
@@ -75,7 +77,6 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Live instrument resolution must not wait for the NSE constituent CSV:
 // that file does not contain Upstox instrument_key values.
-const privateDataSource = fs.readFileSync("private-data.js", "utf8");
 const resolverStart=privateDataSource.indexOf("async function resolveInstrument(symbol)");
 const resolverEnd=privateDataSource.indexOf("function getInstrument(symbol)",resolverStart);
 assert.ok(resolverStart>=0&&resolverEnd>resolverStart,"Upstox instrument resolver must exist.");
@@ -96,3 +97,13 @@ assert.match(replaySource, /if\(!Array\.isArray\(data\.candles\)\|\|data\.candle
 assert.match(replaySource, /modelStartMarketLifecycle\(\);\s*$/, "automatic lifecycle must start when the dashboard loads");
 assert.match(replaySource, /requestedTf!=="1W"&&latestDate!==sessionClock\.date/, "after-close refresh must retry until today's completed candle is present for intraday/daily timeframes");
 console.log("Automatic session lifecycle regression checks passed: REST retries, pre-open and post-close refresh, and periodic reconnect supervision.");
+
+
+assert.match(privateDataSource,/const API_MAX_CONCURRENT=3/,"Upstox REST requests must be concurrency-limited");
+assert.match(privateDataSource,/const apiResponseCache=new Map\(\),apiInflight=new Map\(\),apiQueue=\[\]/,"REST requests must be cached, deduplicated and queued");
+assert.match(privateDataSource,/apiCooldownUntil=Math\.max\(apiCooldownUntil,Date\.now\(\)\+wait\)/,"HTTP 429 must trigger a shared cooldown instead of immediate repeated retries");
+assert.match(privateDataSource,/if\(existingRequest&&!existingRequest\.signal\?\.aborted\)/,"an aborted request must not be reused by a newer refresh");
+assert.match(privateDataSource,/if\(existing&&!existing\.signal\?\.aborted\)return existing\.promise/,"an aborted instrument lookup must not poison a newer selection");
+assert.match(replaySource,/if\(modelCurrentLoadController\)modelCurrentLoadController\.abort\(\)/,"changing selection must cancel the previous main data request");
+assert.match(replaySource,/getHistoricalMarket\(requestedSymbol,requestedTf,today,\{signal:loadController\.signal\}\)/,"latest data confirmation must use cacheable requests rather than force-bypass every refresh");
+assert.match(originalSource,/const pendingAlignment=alignmentInFlight\.get\(requestKey\)/,"alignment must replace aborted in-flight requests");

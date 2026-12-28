@@ -68,14 +68,13 @@ assert.ok(!replaySource.includes("loadFiveMinuteTrendAlignment(requestedSymbol)"
 console.log("Today's date rollback checks passed: TODAY is selectable, manual date loads bypass caches, and fetch errors remain visible.");
 
 
-assert.ok(original.includes('const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v6-retracement-research"'),"retracement research results must not reuse old scanner snapshots");
-assert.ok(original.includes('frames=["1m","5m","15m","1h","4h","1D"]'),"detailed scanner must include 1m and 5m divergence alongside higher timeframes");
+assert.ok(original.includes('const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v7-dual-setup"'),"new dual-setup scanner must not reuse older snapshots");
+assert.ok(original.includes('frames=["1m","5m","15m","30m","1h","2h","4h","1D","1W"]'),"scanner must calculate all nine timeframes");
 assert.ok(original.includes('async function scannerPrefilterSymbol(symbol,asOf)'),"broad scan must prefilter 100 symbols using one timeframe before deeper analysis");
 assert.ok(original.includes('const shortlist=prefiltered.slice(0,12)'),"full multi-timeframe requests must be limited to a small shortlist");
-assert.ok(original.includes('signal:"RETRACE WATCH"'),"lower-timeframe divergence must be presented as research, not an actionable order signal");
-assert.ok(original.includes('lowPullbacks>=1'),"a retracement watch requires at least one opposing or neutral 1m/5m reading");
-assert.ok(original.includes('id="retracementRows"')===false,"research table markup belongs in HTML rather than JavaScript");
-assert.ok(html.includes('id="retracementRows"'),"the dashboard must show a separate retracement research table");
-assert.ok(html.includes("RESEARCH LIST · NOT AN ENTRY SIGNAL"),"research candidates must be clearly separated from actionable signals");
+assert.ok(original.includes('pullbackResults.slice(0,5)')&&original.includes('alignmentResults.slice(0,5)'),"scanner must allocate up to five candidates to each setup family");
+assert.ok(original.includes('allFrames.every(tf=>evaluations[tf].state===evaluations[allFrames[0]].state'),"full-alignment candidates must agree across every timeframe");
+assert.ok(html.includes('id="retracementRows"'),"the dashboard must show the separate full-alignment table");
+assert.ok(html.includes("RETRACEMENT SETUPS · 50%")&&html.includes("FULL ALIGNMENT · CONTINUATION SETUPS"),"the two scanner groups must be clearly identified and split equally");
 assert.ok(original.includes('const pendingAlignment=alignmentInFlight.get(requestKey)'),"superseded alignment requests must be replaceable");
 assert.ok(privateData.includes("const API_MAX_CONCURRENT=3"),"Upstox requests must have bounded concurrency");

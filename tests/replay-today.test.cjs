@@ -40,7 +40,7 @@ assert.ok(original.includes('if(options.forceLive)return Date.now();\n if(state.
 assert.ok(privateData.includes("marketAsOf:now.getTime()"),"market data must expose the exact timestamp used to filter its candles");
 assert.ok(original.includes('filter(c=>!c.forming)'),"live calculations must exclude unfinished websocket candles");
 assert.ok(original.includes('if(b.length<50)return null'),"main chart and alignment must require the same minimum indicator history");
-assert.ok(original.includes('async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({forceLive:true}))'),"scanner must accept one shared scan timestamp");
+assert.ok(original.includes('async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({forceLive:true}),prefilter=null)'),"scanner must accept one shared scan timestamp");
 assert.ok(original.includes('const reading=alignmentSignalForBars(bars)'),"scanner must use the exact alignment scoring pipeline");
 assert.ok(!original.includes('/api/model/scan'),"scanner must not use a separate server-side approximation");
 assert.ok(original.includes('niftyscope-original-opportunities-v6-retracement-research'),"old scanner snapshots must not be reused after scoring logic changes");

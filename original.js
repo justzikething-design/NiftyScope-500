@@ -116,45 +116,90 @@ function updateStockIntelligence(x,s){
  action.textContent=advice;
  confidence.textContent=s.overall>=75?"STRONG ALIGNMENT":s.overall>=60?"MODERATE ALIGNMENT":"MIXED / DEVELOPING";
 }
-function render(){let x=calc();if(!x){$("lastPrice").textContent="—";$("priceChange").textContent="Select cached candles";$("scoreValue").textContent="—";$("overallSignal").textContent="AWAITING REPLAY";$("outlookTitle").textContent="No replay data loaded";$("outlookText").textContent="Choose a cached date and candle position below to calculate a historical snapshot.";["trend","momentum","participation","structure"].forEach(k=>{$(k+"Score").textContent="—";$(k+"Bar").style.width="0%";});$("indicatorRows").innerHTML="";$("contributionList").innerHTML="";$("levels").innerHTML="";$("alignment").innerHTML="";updateTradePlan(null,null);updateStockIntelligence(null,null);return;}let s=score(x),sig=signal(s.overall),positive=x.last.close>=x.prev.close;updateTradePlan(x,s);updateStockIntelligence(x,s); $("companyName").textContent=(STOCKS.find(z=>z[0]===state.symbol)||[state.symbol,state.symbol])[1];$("priceTitle").textContent=state.symbol+" · "+state.tf.toUpperCase();$("lastPrice").textContent="₹"+fmt(x.last.close);$("priceChange").innerHTML=(positive?"+":"")+(((x.last.close/x.prev.close)-1)*100).toFixed(2)+"% <small>replay</small>";$("priceChange").className=positive?"positive":"negative";$("scoreValue").textContent=s.overall;$("scoreRing").style.background="conic-gradient("+(s.overall>=60?"var(--green)":s.overall>=43?"var(--amber)":"var(--red)")+" 0 "+s.overall+"%,#263348 "+s.overall+"% 100%)";$("overallSignal").textContent=sig;$("overallSignal").className="signal-pill "+(s.overall>=60?"buy":s.overall<43?"sell":"neutral");$("outlookTitle").textContent=s.overall>=60?"Constructive technical backdrop":s.overall<43?"Weak technical backdrop":"Mixed / consolidating";$("outlookText").textContent="Composite built from trend, momentum, participation and price-structure modules. Not a probability forecast.";for(let [k,v] of Object.entries({trend:s.trend,momentum:s.momentum,participation:s.participation,structure:s.structure})){ $(k+"Score").textContent=v;$(k+"Bar").style.width=v+"%";$(k+"Bar").style.background=v>=60?"var(--green)":v<43?"var(--red)":"var(--amber)"}$("rsiValue").textContent=fmt(x.r);$("rsiState").textContent=x.r>70?"Momentum: overbought":x.r<30?"Momentum: oversold":x.r>=50?"Momentum: positive":"Momentum: negative";$("adxValue").textContent=fmt(x.d);$("adxState").textContent=x.d>25?"Trend strength: elevated":"Trend strength: not established";$("atrValue").textContent="ATR(14) · ₹"+fmt(x.a);$("volRegime").textContent=x.a/x.last.close>.025?"HIGH":x.a/x.last.close<.01?"LOW":"NORMAL";$("relVolume").textContent=fmt(x.rv)+"×";$("contributionList").innerHTML=[["Trend",s.trend],["Momentum",s.momentum],["Participation",s.participation],["Structure",s.structure]].map(([n,v])=>'<div class="contribution"><span>'+n+'</span><div class="bar"><i style="width:'+v+'%;background:'+(v>=60?"var(--green)":v<43?"var(--red)":"var(--amber)")+'"></i></div><b>'+v+'</b></div>').join("");$("indicatorRows").innerHTML=x.indicators.filter(q=>state.filter==="all"||q.cat===state.filter).map(q=>'<tr><td>'+q.name+'</td><td>'+fmt(q.value)+'</td><td><span class="reading '+(q.reading==="Buy"?"buy":q.reading==="Sell"?"sell":"neutral")+'">'+q.reading+'</span></td><td>'+q.desc+'</td></tr>').join("");let hi=Math.max(...x.b.slice(-25).map(z=>z.high)),lo=Math.min(...x.b.slice(-25).map(z=>z.low)),p=(hi+lo+x.last.close)/3;$("levels").innerHTML=[["R2",p+(hi-lo)*.5],["R1",2*p-lo],["PIVOT",p],["S1",2*p-hi],["S2",p-(hi-lo)*.5]].map(([n,v])=>'<div class="level"><span>'+n+'</span><b>₹'+fmt(v)+'</b></div>').join("");renderBaseTrendAlignment(s,sig);drawChart(x)}
-let fiveMinuteAlignmentSequence=0;
-let fiveMinuteAlignmentInFlight=null;
-let fiveMinuteAlignmentCache={symbol:null,state:"LOADING",at:0};
-function renderBaseTrendAlignment(s,sig,fiveMinute="LOADING"){
- const cells=[["5m",fiveMinute],["15m",s.overall>55?"BUY":s.overall<43?"SELL":"MIXED"],["1H",sig.replace(" BIAS","")],["4H",s.trend>55?"BUY":s.trend<43?"SELL":"MIXED"],["1D",s.structure>55?"BUY":"MIXED"],["1W",s.structure>60?"BUY":"MIXED"]];
- $("alignment").innerHTML=cells.map(([t,v])=>'<div class="align-cell"><span>'+t+'</span><b>'+v+'</b></div>').join("");
+function render(){let x=calc();if(!x){$("lastPrice").textContent="—";$("priceChange").textContent="Select cached candles";$("scoreValue").textContent="—";$("overallSignal").textContent="AWAITING REPLAY";$("outlookTitle").textContent="No replay data loaded";$("outlookText").textContent="Choose a cached date and candle position below to calculate a historical snapshot.";["trend","momentum","participation","structure"].forEach(k=>{$(k+"Score").textContent="—";$(k+"Bar").style.width="0%";});$("indicatorRows").innerHTML="";$("contributionList").innerHTML="";$("levels").innerHTML="";$("alignment").innerHTML="";updateTradePlan(null,null);updateStockIntelligence(null,null);return;}let s=score(x),sig=signal(s.overall),positive=x.last.close>=x.prev.close;updateTradePlan(x,s);updateStockIntelligence(x,s); $("companyName").textContent=(STOCKS.find(z=>z[0]===state.symbol)||[state.symbol,state.symbol])[1];$("priceTitle").textContent=state.symbol+" · "+state.tf.toUpperCase();$("lastPrice").textContent="₹"+fmt(x.last.close);$("priceChange").innerHTML=(positive?"+":"")+(((x.last.close/x.prev.close)-1)*100).toFixed(2)+"% <small>replay</small>";$("priceChange").className=positive?"positive":"negative";$("scoreValue").textContent=s.overall;$("scoreRing").style.background="conic-gradient("+(s.overall>=60?"var(--green)":s.overall>=43?"var(--amber)":"var(--red)")+" 0 "+s.overall+"%,#263348 "+s.overall+"% 100%)";$("overallSignal").textContent=sig;$("overallSignal").className="signal-pill "+(s.overall>=60?"buy":s.overall<43?"sell":"neutral");$("outlookTitle").textContent=s.overall>=60?"Constructive technical backdrop":s.overall<43?"Weak technical backdrop":"Mixed / consolidating";$("outlookText").textContent="Composite built from trend, momentum, participation and price-structure modules. Not a probability forecast.";for(let [k,v] of Object.entries({trend:s.trend,momentum:s.momentum,participation:s.participation,structure:s.structure})){ $(k+"Score").textContent=v;$(k+"Bar").style.width=v+"%";$(k+"Bar").style.background=v>=60?"var(--green)":v<43?"var(--red)":"var(--amber)"}$("rsiValue").textContent=fmt(x.r);$("rsiState").textContent=x.r>70?"Momentum: overbought":x.r<30?"Momentum: oversold":x.r>=50?"Momentum: positive":"Momentum: negative";$("adxValue").textContent=fmt(x.d);$("adxState").textContent=x.d>25?"Trend strength: elevated":"Trend strength: not established";$("atrValue").textContent="ATR(14) · ₹"+fmt(x.a);$("volRegime").textContent=x.a/x.last.close>.025?"HIGH":x.a/x.last.close<.01?"LOW":"NORMAL";$("relVolume").textContent=fmt(x.rv)+"×";$("contributionList").innerHTML=[["Trend",s.trend],["Momentum",s.momentum],["Participation",s.participation],["Structure",s.structure]].map(([n,v])=>'<div class="contribution"><span>'+n+'</span><div class="bar"><i style="width:'+v+'%;background:'+(v>=60?"var(--green)":v<43?"var(--red)":"var(--amber)")+'"></i></div><b>'+v+'</b></div>').join("");$("indicatorRows").innerHTML=x.indicators.filter(q=>state.filter==="all"||q.cat===state.filter).map(q=>'<tr><td>'+q.name+'</td><td>'+fmt(q.value)+'</td><td><span class="reading '+(q.reading==="Buy"?"buy":q.reading==="Sell"?"sell":"neutral")+'">'+q.reading+'</span></td><td>'+q.desc+'</td></tr>').join("");let hi=Math.max(...x.b.slice(-25).map(z=>z.high)),lo=Math.min(...x.b.slice(-25).map(z=>z.low)),p=(hi+lo+x.last.close)/3;$("levels").innerHTML=[["R2",p+(hi-lo)*.5],["R1",2*p-lo],["PIVOT",p],["S1",2*p-hi],["S2",p-(hi-lo)*.5]].map(([n,v])=>'<div class="level"><span>'+n+'</span><b>₹'+fmt(v)+'</b></div>').join("");renderBaseTrendAlignment();loadMultiTimeframeTrendAlignment();drawChart(x)}
+// Independent multi-timeframe alignment. Every timeframe runs the same calc()/score()/signal()
+// pipeline used by the main selected-timeframe panel, so a timeframe's signal is invariant
+// when the user switches the chart timeframe.
+const ALIGNMENT_TIMEFRAMES=["1m","5m","15m","30m","1h","2h","4h","1D","1W"];
+const alignmentDataCache=new Map();
+const alignmentInFlight=new Map();
+let alignmentRequestSequence=0;
+function alignmentAsOf(){
+ const last=state.bars?.at(-1);
+ return last?(last.timestamp||Date.parse(last.time)):Date.now();
 }
-async function loadFiveMinuteTrendAlignment(symbol){
- const panel=$("alignment");
- if(!panel||!window.NiftyScopePrivate?.getMarket)return;
- const paint=value=>{const cells=panel.querySelectorAll(".align-cell");if(cells.length)cells[0].querySelector("b").textContent=value;};
- // This panel is not tick-driven. Reuse its result for 60 seconds and never
- // start a second 5m REST request while the first one is still running.
- if(fiveMinuteAlignmentCache.symbol===symbol&&Date.now()-fiveMinuteAlignmentCache.at<60000){
-  paint(fiveMinuteAlignmentCache.state);return;
+function alignmentDate(ts){
+ return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(ts));
+}
+function alignmentSignalForBars(bars){
+ const previous=state.bars;
+ try{
+  state.bars=Array.isArray(bars)?bars:[];
+  const x=calc();
+  if(!x)return {signal:"N/A",score:null,count:0};
+  const s=score(x);
+  return {signal:signal(s.overall),score:s.overall,count:state.bars.length};
+ }finally{state.bars=previous;}
+}
+async function getAlignmentBars(symbol,tf,asOf,selectedBars){
+ if(tf===state.tf)return selectedBars;
+ const historical=state.replayMode!=="live";
+ const date=alignmentDate(asOf);
+ const key=symbol+"|"+tf+"|"+(historical?date:"LIVE");
+ const now=Date.now(),cached=alignmentDataCache.get(key);
+ const ttl=historical?6*60*60*1000:(tf==="1m"||tf==="5m"?30000:60000);
+ if(cached&&now-cached.at<ttl)return cached.bars.filter(b=>(b.timestamp||Date.parse(b.time))<=asOf);
+ if(alignmentInFlight.has(key)){
+  const pending=await alignmentInFlight.get(key);
+  return pending.filter(b=>(b.timestamp||Date.parse(b.time))<=asOf);
  }
- if(fiveMinuteAlignmentInFlight?.symbol===symbol)return;
- const seq=++fiveMinuteAlignmentSequence;
  const task=(async()=>{
-  try{
-   const data=await window.NiftyScopePrivate.getMarket(symbol,"5m",{candlesOnly:true});
-   if(seq!==fiveMinuteAlignmentSequence||symbol!==state.symbol)return;
-   const bars=data?.candles||[];
-   if(bars.length<50)throw new Error("Not enough 5m candles");
-   const closes=bars.map(x=>Number(x.close)).filter(Number.isFinite);
-   if(closes.length<50)throw new Error("Not enough valid 5m candles");
-   const e20=emaSeries(closes,20).at(-1),e50=emaSeries(closes,50).at(-1),last=closes.at(-1);
-   const state5=last>e20&&e20>e50?"BUY":last<e20&&e20<e50?"SELL":"MIXED";
-   fiveMinuteAlignmentCache={symbol,state:state5,at:Date.now()};paint(state5);
-  }catch(e){
-   if(seq!==fiveMinuteAlignmentSequence||symbol!==state.symbol)return;
-   fiveMinuteAlignmentCache={symbol,state:"N/A",at:Date.now()};paint("N/A");
-  }finally{if(fiveMinuteAlignmentInFlight?.seq===seq)fiveMinuteAlignmentInFlight=null;}
+  const data=historical
+   ? await window.NiftyScopePrivate.getHistoricalMarket(symbol,tf,date)
+   : await window.NiftyScopePrivate.getMarket(symbol,tf,{candlesOnly:true});
+  const bars=(data?.candles||[]).filter(b=>Number.isFinite(Number(b.timestamp||Date.parse(b.time))));
+  if(!bars.length)throw new Error("No candles returned");
+  alignmentDataCache.set(key,{at:Date.now(),bars});
+  return bars;
  })();
- fiveMinuteAlignmentInFlight={symbol,seq,task};
- return task;
+ alignmentInFlight.set(key,task);
+ try{return (await task).filter(b=>(b.timestamp||Date.parse(b.time))<=asOf);}
+ finally{alignmentInFlight.delete(key);}
 }
-
+function renderBaseTrendAlignment(){
+ const panel=$("alignment");if(!panel)return;
+ panel.innerHTML=ALIGNMENT_TIMEFRAMES.map(tf=>'<div class="align-cell" data-align-tf="'+tf+'"><span>'+tf.toUpperCase()+'</span><b class="align-loading">LOADING</b><small class="align-score">Independent calculation</small></div>').join("");
+}
+async function loadMultiTimeframeTrendAlignment(){
+ const panel=$("alignment");
+ if(!panel||!window.NiftyScopePrivate?.getMarket||!state.symbol)return;
+ const sequence=++alignmentRequestSequence,symbol=state.symbol,selectedTf=state.tf;
+ const asOf=alignmentAsOf(),selectedBars=(state.bars||[]).map(b=>({...b}));
+ const historical=state.replayMode!=="live";
+ const results=await Promise.all(ALIGNMENT_TIMEFRAMES.map(async tf=>{
+  try{
+   const bars=await getAlignmentBars(symbol,tf,asOf,selectedBars);
+   if(!bars||bars.length<2)return {tf,signal:"N/A",score:null,count:bars?.length||0,reason:"Insufficient candles"};
+   const result=alignmentSignalForBars(bars);
+   return {...result,tf};
+  }catch(e){return {tf,signal:"N/A",score:null,count:0,reason:e?.message||"Data unavailable"};}
+ }));
+ if(sequence!==alignmentRequestSequence||symbol!==state.symbol||selectedTf!==state.tf)return;
+ const selected=results.find(x=>x.tf===selectedTf);
+ // The selected row must always equal the main panel's current signal; both use the same
+ // current state.bars and identical score/signal functions.
+ if(selected){
+  const main=calc();
+  if(main)Object.assign(selected,{...alignmentSignalForBars(selectedBars)});
+ }
+ panel.innerHTML=results.map(x=>{
+  const cls=x.signal.includes("BUY")?"align-buy":x.signal.includes("SELL")?"align-sell":"align-neutral";
+  const detail=x.score==null?(x.reason||"Unavailable"):"Score "+x.score+"/100 · "+x.count+" candles";
+  return '<div class="align-cell" data-align-tf="'+x.tf+'"><span>'+x.tf.toUpperCase()+'</span><b class="'+cls+'">'+x.signal+'</b><small class="align-score">'+detail+'</small></div>';
+ }).join("");
+ const note=$("alignmentStatus");
+ if(note)note.textContent=(historical?"Historical as-of "+new Date(asOf).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"Latest available candles")+" · each timeframe calculated independently"+(results.some(x=>x.signal==="N/A")?" · some timeframe data unavailable":"");
+}
 function choose(sym){state.symbol=sym;saveOriginalPreferences();state.bars=[];$("symbolInput").value=sym;$("symbolSuggestions").classList.add("hidden");render();if(typeof modelLoadLatest==="function")modelLoadLatest()}
 let modelStockSearchSequence=0,modelStockSearchTimer=null;
 function positionModelSuggestions(){const box=$("symbolSuggestions"),anchor=$("symbolInput");if(!box||!anchor||box.classList.contains("hidden"))return;const r=anchor.getBoundingClientRect(),vv=window.visualViewport,viewTop=vv?vv.offsetTop:0,viewHeight=vv?vv.height:window.innerHeight,viewBottom=viewTop+viewHeight,gap=8;const below=Math.max(0,viewBottom-r.bottom-gap),above=Math.max(0,r.top-viewTop-gap);const openAbove=below<180&&above>below;const maxHeight=Math.max(100,Math.min(420,(openAbove?above:below)-gap));box.style.position="fixed";box.style.left=Math.max(8,Math.min(r.left,window.innerWidth-Math.max(r.width,220)-8))+"px";box.style.width=Math.min(Math.max(r.width,220),window.innerWidth-16)+"px";box.style.right="auto";box.style.top=openAbove?"auto":(r.bottom+gap)+"px";box.style.bottom=openAbove?(window.innerHeight-r.top+gap)+"px":"auto";box.style.maxHeight=maxHeight+"px";box.style.overflowY="auto";box.style.zIndex="99999";}

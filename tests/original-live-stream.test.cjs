@@ -81,7 +81,7 @@ const resolverStart=privateDataSource.indexOf("async function resolveInstrument(
 const resolverEnd=privateDataSource.indexOf("function getInstrument(symbol,options={})",resolverStart);
 assert.ok(resolverStart>=0&&resolverEnd>resolverStart,"Upstox instrument resolver must exist.");
 const resolverSource=privateDataSource.slice(resolverStart,resolverEnd);
-assert.match(resolverSource,/const rows=await searchStocks\(normalized\);/);
+assert.match(resolverSource,/const rows=await searchStocks\(normalized,options\);/);
 assert.doesNotMatch(resolverSource,/getStockDirectory|getUniverse/,"Live symbol resolution must not wait for the NSE CSV.");
 assert.match(privateDataSource,/universeFailureUntil=Date\.now\(\)\+300000/);
 console.log("Original instrument-resolution checks passed: live data resolves directly through Upstox without waiting for NSE CSV.");

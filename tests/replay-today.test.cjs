@@ -20,7 +20,7 @@ assert.ok(replay.includes("getHistoricalMarket(state.symbol,state.tf,selected,{f
 assert.ok(replay.includes("if(group?.length&&!isToday){modelShowCandles(group,\"replay\");return;}"));
 assert.ok(replay.includes('Could not load "+selected'));
 assert.ok(!replay.includes("dateSelect.value=Object.keys(modelReplayGroups)"));
-assert.ok(html.includes("original-replay.js?v=scroll-anchor-preservation-v2-20261228"));
+assert.ok(html.includes("original-replay.js?v=scroll-anchor-preservation-v3-20261228"));
 
 const original=fs.readFileSync("original.js","utf8");
 assert.ok(original.includes('ALIGNMENT_TIMEFRAMES=["1m","5m","15m","30m","1h","2h","4h","1D","1W"]'),"alignment must independently cover every supported chart timeframe");
@@ -36,7 +36,8 @@ assert.ok(original.includes('if(tf==="1D"&&liveMode)'),"live daily alignment mus
 assert.ok(original.includes('stamp+(ALIGNMENT_DURATION[tf]||60000)<=asOf'),"other timeframe bars must be cut off at the same as-of timestamp");
 assert.ok(html.includes('class="replay-alignment-grid"')&&html.includes('class="panel alignment-panel"'),"trend alignment must be beside historical replay");
 assert.ok(html.includes('id="alignmentStatus"'),"alignment must explain unavailable timeframe data");
-assert.ok(original.includes('if(options.forceLive||state.replayMode==="live")return Date.now()'),"live multi-timeframe signals must share one wall-clock cutoff independent of selected timeframe");
+assert.ok(original.includes('if(options.forceLive)return Date.now();\n if(state.replayMode==="live")return Number(state.marketAsOf)||Date.now();'),"live alignment must use the market request snapshot, independent of selected chart timeframe");
+assert.ok(privateData.includes("marketAsOf:now.getTime()"),"market data must expose the exact timestamp used to filter its candles");
 assert.ok(original.includes('filter(c=>!c.forming)'),"live calculations must exclude unfinished websocket candles");
 assert.ok(original.includes('if(b.length<50)return null'),"main chart and alignment must require the same minimum indicator history");
 assert.ok(original.includes('async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({forceLive:true}))'),"scanner must accept one shared scan timestamp");
@@ -49,6 +50,8 @@ assert.ok(!original.includes('state.bars=[];render();if(typeof modelLoadLatest==
 assert.ok(!original.includes('function choose(sym){state.symbol=sym;saveOriginalPreferences();state.bars=[];'),"stock switching must preserve the current page layout while loading");
 const replaySource=fs.readFileSync("original-replay.js","utf8");
 assert.ok(replaySource.includes("function modelCaptureScrollAnchor()"),"refresh must capture the visible page anchor");
+assert.ok(replaySource.includes("state.marketAsOf=Math.max(Number(state.marketAsOf)||0,Number(data.marketAsOf)||Date.now())"),"REST refresh must preserve the common market snapshot without moving it backwards");
+assert.ok(replaySource.includes("state.marketAsOf=Math.max(Number(state.marketAsOf)||0,Number(tick.lastTradeTime)||Number(tick.receivedAt)||Date.now())"),"new exchange ticks must advance the shared live snapshot");
 assert.ok(replaySource.includes("function modelRestoreScrollAnchor(anchor)"),"refresh must restore the visible page anchor");
 assert.ok(replaySource.includes("MODEL_SCROLL_KEY"),"browser refresh must restore the previous scroll position");
 assert.ok(replaySource.includes("tradePlanPromise.finally(()=>modelRestoreScrollAnchor(scrollAnchor))"),"scroll must be restored after asynchronous TP/SL data updates");

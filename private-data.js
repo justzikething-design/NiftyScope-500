@@ -167,7 +167,9 @@
         [liveResult]=await Promise.allSettled([requestJson(url+"&intraday=true")]);
         quoteResult={status:"rejected"};
       }else{
-        [liveResult,quoteResult]=await Promise.allSettled([requestJson(url+"&intraday=true"),getQuoteByKey(instrument.instrument_key)]);
+        // The live WebSocket supplies the real-time quote; avoid a duplicate REST quote request.
+        [liveResult]=await Promise.allSettled([requestJson(url+"&intraday=true")]);
+        quoteResult={status:"rejected"};
       }
       const live=liveResult.status==="fulfilled"?liveResult.value:null;
       const latestQuote=quoteResult.status==="fulfilled"?quoteResult.value:null;
@@ -188,7 +190,9 @@
         [historyResult]=await Promise.allSettled([requestJson(url)]);
         quoteResult={status:"rejected"};
       }else{
-        [historyResult,quoteResult]=await Promise.allSettled([requestJson(url),getQuoteByKey(instrument.instrument_key)]);
+        // Candle response is sufficient for initial rendering. Live LTP arrives on the independent WebSocket.
+        [historyResult]=await Promise.allSettled([requestJson(url)]);
+        quoteResult={status:"rejected"};
       }
       if(historyResult.status!=="fulfilled")throw historyResult.reason;
       candles=mapCandles(historyResult.value?.data?.candles);

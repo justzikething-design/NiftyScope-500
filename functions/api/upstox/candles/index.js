@@ -81,16 +81,19 @@ export async function onRequestGet({ request, env }) {
       const values=Object.fromEntries(parts.map(x=>[x.type,x.value]));
       const minute=Number(values.hour)*60+Number(values.minute);
       const beforeOpen=["Mon","Tue","Wed","Thu","Fri"].includes(values.weekday)&&minute<555;
-      if(!sessionOpen) {
-        // Before 09:15 IST, today's intraday endpoint is not useful and wastes quota.
-        // After the close, today's completed candles are available from historical-candle.
-        const historicalTo=beforeOpen?previousDate(today):today;
+      if(beforeOpen) {
+        // Before 09:15 IST, today's intraday endpoint has no session candles.
+        // Return the most recent completed session without spending a request on today's empty feed.
+        const historicalTo=previousDate(today);
         const historicalUrl=base+encodeURIComponent(key)+"/"+unit+"/"+interval+"/"+historicalTo+(from&&from<=historicalTo?"/"+from:"");
         const history=forceFresh
           ? await upstream(historicalUrl,env.UPSTOX_ACCESS_TOKEN)
           : await upstreamCached(historicalUrl,env.UPSTOX_ACCESS_TOKEN,21600);
         return history.ok?(forceFresh?reply(history.body):await cachedReply(request,history.body,200,300)):reply(history.body,history.status);
       }
+      // During the session AND after the close, today's candles come from the
+      // intraday endpoint. The historical endpoint can lag the current session
+      // and otherwise make a closed-market refresh appear to stop on yesterday.
       const prior=previousDate(today);
       // Historical backfill and today's intraday feed are independent sources.
       // A failure in either source must not discard valid candles from the other.
@@ -101,7 +104,9 @@ export async function onRequestGet({ request, env }) {
         if(history.ok) historicalCandles=history.body?.data?.candles||[];
         else historyIssue={status:history.status,message:history.body?.errors?.[0]?.message||history.body?.error||"Historical backfill unavailable"};
       }
-      const live=await upstream(intradayUrl,env.UPSTOX_ACCESS_TOKEN);
+      const live=forceFresh
+        ? await upstream(intradayUrl,env.UPSTOX_ACCESS_TOKEN)
+        : await upstreamCached(intradayUrl,env.UPSTOX_ACCESS_TOKEN,5);
       if(live.ok) liveCandles=live.body?.data?.candles||[];
       else liveIssue={status:live.status,message:live.body?.errors?.[0]?.message||live.body?.error||"Current-session candles unavailable"};
       if(historyIssue&&liveIssue) {

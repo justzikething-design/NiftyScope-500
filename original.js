@@ -128,7 +128,8 @@ const ALIGNMENT_DURATION={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h"
 // Live alignment always uses one shared wall-clock cutoff, never the currently selected chart's last candle.
 // Historical replay uses the close of the selected replay candle as its common as-of point.
 function alignmentAsOf(options={}){
- if(options.forceLive||state.replayMode==="live")return Date.now();
+ if(options.forceLive)return Date.now();
+ if(state.replayMode==="live")return Number(state.marketAsOf)||Date.now();
  const last=state.bars?.at(-1);
  if(!last)return Date.now();
  const stamp=Number(last.timestamp)||Date.parse(last.time);

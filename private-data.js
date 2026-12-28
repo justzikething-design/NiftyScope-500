@@ -162,23 +162,23 @@
       .sort((a,b)=>a.timestamp-b.timestamp);
     if(cachedMarket?.candles?.length && ["minutes","hours","days"].includes(unit)) {
       // Refresh from Upstox, but keep the last verified local data if either endpoint is rate-limited.
-      let liveResult,quoteResult;
-      if(candlesOnly){
-        [liveResult]=await Promise.allSettled([requestJson(url+"&intraday=true")]);
-        quoteResult={status:"rejected"};
-      }else{
-        // The live WebSocket supplies the real-time quote; avoid a duplicate REST quote request.
-        [liveResult]=await Promise.allSettled([requestJson(url+"&intraday=true")]);
-        quoteResult={status:"rejected"};
-      }
-      const live=liveResult.status==="fulfilled"?liveResult.value:null;
-      const latestQuote=quoteResult.status==="fulfilled"?quoteResult.value:null;
+      // During market hours request only today's intraday feed. After close, request the
+      // full historical range: Upstox's intraday endpoint may stop serving today's session
+      // once the exchange closes, while the historical endpoint contains completed candles.
+      const refreshUrl=sessionOpen?url+"&intraday=true":url;
+      const liveResult=await Promise.allSettled([requestJson(refreshUrl)]);
+      const live=liveResult[0].status==="fulfilled"?liveResult[0].value:null;
+      const fresh=mapCandles(live?.data?.candles);
       const prior=cachedMarket.candles.filter(c=>istDate(new Date(c.timestamp))!==to);
       const currentCached=cachedMarket.candles.filter(c=>istDate(new Date(c.timestamp))===to);
-      const fresh=mapCandles(live?.data?.candles);
-      candles=[...prior,...(fresh.length?fresh:currentCached)].sort((a,b)=>a.timestamp-b.timestamp);
-      quote=latestQuote||cachedMarket.quote||null;
-      if(!live||!latestQuote||!fresh.length){dataQuality="CACHED FALLBACK";} 
+      if(sessionOpen){
+        candles=[...prior,...(fresh.length?fresh:currentCached)].sort((a,b)=>a.timestamp-b.timestamp);
+      }else{
+        // Closed-session historical response is authoritative for the requested date range.
+        candles=fresh.length?fresh:cachedMarket.candles;
+      }
+      quote=cachedMarket.quote||null;
+      if(!live||!fresh.length){dataQuality="CACHED FALLBACK";} 
     } else if(cachedMarket?.candles?.length) {
       const quoteResult=candlesOnly?null:await Promise.allSettled([getQuoteByKey(instrument.instrument_key)]);
       quote=candlesOnly?(cachedMarket.quote||null):(quoteResult[0].status==="fulfilled"?quoteResult[0].value:cachedMarket.quote||null);

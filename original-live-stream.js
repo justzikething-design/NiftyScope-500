@@ -1,6 +1,6 @@
 /* Shared Upstox Market Data Feed V3 client. The one-time socket URL is issued server-side; the access token never enters browser code. */
 (()=>{
- let socket=null,activeSymbol="",manual=false,generation=0,retryTimer=null,retryDelay=1000,pulseTimer=null,sessionTimer=null,watchdogTimer=null,connectedAt=0,lastTickAt=0,latest=null,lastDelivered=null,handlers={onTick:null,onStatus:null},instrumentKey="",opening=false;
+ let socket=null,activeSymbol="",manual=false,generation=0,retryTimer=null,retryDelay=1000,pulseTimer=null,sessionTimer=null,watchdogTimer=null,connectedAt=0,lastTickAt=0,latest=null,lastDelivered=null,handlers={onTick:null,onStatus:null},instrumentKey="",openingRun=null;
  const encoder=new TextEncoder();
  function status(s,detail=""){handlers.onStatus?.(s,detail);}
  function fields(bytes){
@@ -36,9 +36,9 @@
   }return out;
  }
  async function open(){
-  if(manual||opening||!activeSymbol)return;
-  opening=true;
+  if(manual||openingRun===generation||!activeSymbol)return;
   const run=generation,symbol=activeSymbol;
+  openingRun=run;
   status("authorizing","Requesting a secure Upstox stream URL");
   try{
    const ins=await window.NiftyScopePrivate.getInstrument(symbol);
@@ -67,17 +67,17 @@
     ws.onclose=()=>{clearTimeout(timeout);if(socket===ws)socket=null;if(run===generation&&!manual){status("reconnecting","Stream disconnected; retrying automatically");schedule();}};
    });
   }catch(e){if(run===generation&&!manual){status("reconnecting",e.message);schedule();}}
-  finally{opening=false;}
+  finally{if(openingRun===run)openingRun=null;}
  }
  function schedule(){if(manual||retryTimer)return;retryTimer=setTimeout(()=>{retryTimer=null;retryDelay=Math.min(30000,retryDelay*2);open();},retryDelay);}
- function stop(){generation++;manual=true;opening=false;if(retryTimer)clearTimeout(retryTimer);retryTimer=null;if(pulseTimer)clearInterval(pulseTimer);pulseTimer=null;if(sessionTimer)clearInterval(sessionTimer);sessionTimer=null;if(watchdogTimer)clearInterval(watchdogTimer);watchdogTimer=null;connectedAt=0;lastTickAt=0;if(socket){const s=socket;socket=null;s.close();}latest=null;lastDelivered=null;}
+ function stop(){generation++;manual=true;openingRun=null;if(retryTimer)clearTimeout(retryTimer);retryTimer=null;if(pulseTimer)clearInterval(pulseTimer);pulseTimer=null;if(sessionTimer)clearInterval(sessionTimer);sessionTimer=null;if(watchdogTimer)clearInterval(watchdogTimer);watchdogTimer=null;connectedAt=0;lastTickAt=0;if(socket){const s=socket;socket=null;s.close();}latest=null;lastDelivered=null;}
  function start(symbol,callbacks={}){
   const sym=String(symbol||"").trim().toUpperCase();if(!sym)return;
   if(activeSymbol===sym&&socket&&socket.readyState<=1){handlers=callbacks;return;}
   stop();manual=false;activeSymbol=sym;handlers=callbacks;retryDelay=1000;
   if(window.NiftyScopePrivate.isMarketOpen())open();else status("closed","Waiting for the next NSE market session");
   pulseTimer=setInterval(()=>{if(!latest)return;const newTick=latest!==lastDelivered;if(newTick){lastDelivered=latest;handlers.onTick?.(latest);}handlers.onPulse?.(latest,{newTick,at:Date.now()});},1000);
-  sessionTimer=setInterval(()=>{if(manual)return;if(window.NiftyScopePrivate.isMarketOpen()){if(!opening&&(!socket||socket.readyState>1))open();}else if(socket){socket.close();status("closed","NSE market session ended");}},60000);
+  sessionTimer=setInterval(()=>{if(manual)return;if(window.NiftyScopePrivate.isMarketOpen()){if(openingRun!==generation&&(!socket||socket.readyState>1))open();}else if(socket){socket.close();status("closed","NSE market session ended");}},60000);
   watchdogTimer=setInterval(()=>{if(manual||!window.NiftyScopePrivate.isMarketOpen())return;if(socket&&socket.readyState===1){const anchor=lastTickAt||connectedAt;if(anchor&&Date.now()-anchor>90000){status("stale","No exchange ticks for 90 seconds; reconnecting "+activeSymbol);try{socket.close();}catch{socket=null;schedule();}}}else if(!opening&&(!socket||socket.readyState>1)){open();}},15000);
  }
  const durations={"1m":60000,"2m":120000,"3m":180000,"5m":300000,"10m":600000,"15m":900000,"30m":1800000,"1h":3600000,"2h":7200000,"4h":14400000};

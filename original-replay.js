@@ -118,6 +118,7 @@ async function modelLoadLatest(){
   const symbolInput=model$("symbolInput");if(symbolInput)symbolInput.value=state.symbol;
   document.querySelectorAll("[data-tf]").forEach(b=>b.classList.toggle("selected",b.dataset.tf===state.tf));
   const requestId=++modelLoadRequestId;
+  state.tradePlanBars={intraday:[],swing:[]};
   modelReplayBusy=true;
   const button=model$("loadLatestBtn"),top=model$("refreshBtn");
   if(top){top.disabled=true;top.querySelector(".refresh-symbol")?.classList.add("is-refreshing");}

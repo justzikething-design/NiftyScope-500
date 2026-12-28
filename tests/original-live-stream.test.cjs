@@ -73,13 +73,17 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 })().catch(error => { console.error(error); process.exitCode = 1; });
 
 
-// Original must not depend on the optional NSE constituent CSV to resolve a symbol.
+// Live instrument resolution must not wait for the NSE constituent CSV:
+// that file does not contain Upstox instrument_key values.
 const privateDataSource = fs.readFileSync("private-data.js", "utf8");
-assert.match(privateDataSource, /The NSE constituent CSV is supplementary/);
-assert.match(privateDataSource, /const directory=await getStockDirectory\(\);/);
-assert.match(privateDataSource, /const rows=await searchStocks\(normalized\);/);
-assert.match(privateDataSource, /universeFailureUntil=Date\.now\(\)\+300000/);
-console.log("Original instrument-resolution fallback checks passed: NSE list is optional; Upstox search remains available.");
+const resolverStart=privateDataSource.indexOf("async function resolveInstrument(symbol)");
+const resolverEnd=privateDataSource.indexOf("function getInstrument(symbol)",resolverStart);
+assert.ok(resolverStart>=0&&resolverEnd>resolverStart,"Upstox instrument resolver must exist.");
+const resolverSource=privateDataSource.slice(resolverStart,resolverEnd);
+assert.match(resolverSource,/const rows=await searchStocks\(normalized\);/);
+assert.doesNotMatch(resolverSource,/getStockDirectory|getUniverse/,"Live symbol resolution must not wait for the NSE CSV.");
+assert.match(privateDataSource,/universeFailureUntil=Date\.now\(\)\+300000/);
+console.log("Original instrument-resolution checks passed: live data resolves directly through Upstox without waiting for NSE CSV.");
 
 
 assert.match(replaySource, /function modelScheduleDataRetry\(\)/, "failed REST loads must retry without manual refresh");

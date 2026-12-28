@@ -16,11 +16,12 @@ assert.ok(candleApi.includes("During the session AND after the close"),"after-cl
 assert.ok(candleApi.includes('const live=forceFresh\n        ? await upstream(intradayUrl,env.UPSTOX_ACCESS_TOKEN)\n        : await upstreamCached(intradayUrl,env.UPSTOX_ACCESS_TOKEN,5);'),"fresh requests should bypass the intraday upstream cache");
 assert.ok(replay.includes('d===today?" · TODAY":"'));
 assert.ok(replay.includes("getHistoricalMarket(requestedSymbol,requestedTf,today,{signal:loadController.signal})"));
+assert.ok(replay.includes("if(usingCachedData)modelScheduleDataRetry()"),"cached fallback after rate limiting must keep retrying until fresh data arrives");
 assert.ok(replay.includes("getHistoricalMarket(state.symbol,state.tf,selected,{forceRefresh:true})"));
 assert.ok(replay.includes("if(group?.length&&!isToday){modelShowCandles(group,\"replay\");return;}"));
 assert.ok(replay.includes('Could not load "+selected'));
 assert.ok(!replay.includes("dateSelect.value=Object.keys(modelReplayGroups)"));
-assert.ok(html.includes("original-replay.js?v=request-cancellation-v1-20261228"));
+assert.ok(html.includes("original-replay.js?v=request-cancellation-v2-20261228"));
 
 const original=fs.readFileSync("original.js","utf8");
 assert.ok(original.includes('ALIGNMENT_TIMEFRAMES=["1m","5m","15m","30m","1h","2h","4h","1D","1W"]'),"alignment must independently cover every supported chart timeframe");

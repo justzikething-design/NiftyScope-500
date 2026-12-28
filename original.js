@@ -124,9 +124,29 @@ const ALIGNMENT_TIMEFRAMES=["1m","5m","15m","30m","1h","2h","4h","1D","1W"];
 const alignmentDataCache=new Map();
 const alignmentInFlight=new Map();
 let alignmentRequestSequence=0;
+const ALIGNMENT_DURATION={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"2h":7200000,"4h":14400000,"1D":86400000,"1W":604800000};
 function alignmentAsOf(){
  const last=state.bars?.at(-1);
- return last?(last.timestamp||Date.parse(last.time)):Date.now();
+ if(!last)return Date.now();
+ const stamp=last.timestamp||Date.parse(last.time);
+ return stamp+(ALIGNMENT_DURATION[state.tf]||0);
+}
+function alignmentCompletedBars(bars,tf,asOf){
+ return (bars||[]).filter(b=>{
+  const stamp=b.timestamp||Date.parse(b.time);
+  if(!Number.isFinite(stamp))return false;
+  if(tf==="1D"||tf==="1W"){
+   const date=alignmentDate(stamp);
+   let closeDate=date;
+   if(tf==="1W"){
+    const base=Date.parse(date+"T00:00:00Z"),weekday=new Date(base).getUTCDay();
+    const offset=(5-weekday+7)%7;
+    closeDate=new Date(base+offset*86400000).toISOString().slice(0,10);
+   }
+   return Date.parse(closeDate+"T15:30:00+05:30")<=asOf;
+  }
+  return stamp+(ALIGNMENT_DURATION[tf]||0)<=asOf;
+ });
 }
 function alignmentDate(ts){
  return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(ts));
@@ -148,10 +168,10 @@ async function getAlignmentBars(symbol,tf,asOf,selectedBars){
  const key=symbol+"|"+tf+"|"+(historical?date:"LIVE");
  const now=Date.now(),cached=alignmentDataCache.get(key);
  const ttl=historical?6*60*60*1000:(tf==="1m"||tf==="5m"?30000:60000);
- if(cached&&now-cached.at<ttl)return cached.bars.filter(b=>(b.timestamp||Date.parse(b.time))<=asOf);
+ if(cached&&now-cached.at<ttl)return alignmentCompletedBars(cached.bars,tf,asOf);
  if(alignmentInFlight.has(key)){
   const pending=await alignmentInFlight.get(key);
-  return pending.filter(b=>(b.timestamp||Date.parse(b.time))<=asOf);
+  return alignmentCompletedBars(pending,tf,asOf);
  }
  const task=(async()=>{
   const data=historical
@@ -163,7 +183,7 @@ async function getAlignmentBars(symbol,tf,asOf,selectedBars){
   return bars;
  })();
  alignmentInFlight.set(key,task);
- try{return (await task).filter(b=>(b.timestamp||Date.parse(b.time))<=asOf);}
+ try{return alignmentCompletedBars(await task,tf,asOf);}
  finally{alignmentInFlight.delete(key);}
 }
 function renderBaseTrendAlignment(){

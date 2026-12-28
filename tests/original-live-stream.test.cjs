@@ -86,6 +86,7 @@ assert.match(privateDataSource,/universeFailureUntil=Date\.now\(\)\+300000/);
 console.log("Original instrument-resolution checks passed: live data resolves directly through Upstox without waiting for NSE CSV.");
 
 
+assert.doesNotMatch(replaySource, /async function modelLoadLatest\(\)\{\s*if\(modelReplayBusy\)return;/, "a new stock/timeframe request must be allowed to supersede an in-flight load");
 assert.match(replaySource, /function modelScheduleDataRetry\(\)/, "failed REST loads must retry without manual refresh");
 assert.match(replaySource, /modelRetryDelay=Math\.min\(300000,modelRetryDelay\*2\)/, "REST retry backoff must be bounded");
 assert.match(replaySource, /modelLifecycleTimer=setInterval\(modelAutoLifecycleTick,15000\)/, "NSE lifecycle must be checked independently of user clicks");

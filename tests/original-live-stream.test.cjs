@@ -12,6 +12,7 @@ assert.match(html, /src="\.\/original\.js(?:\?[^"]*)?"/);
 assert.doesNotMatch(streamSource, /!opening&&/, "Watchdog must use the generation-safe openingRun guard.");
 assert.match(streamSource, /else if\(openingRun!==generation&&\(!socket\|\|socket\.readyState>1\)\)\{open\(\);\}/);
 assert.match(streamSource, /if\(!opened\)finish\(new Error\("Upstox WebSocket handshake failed before opening\."\)\)/);
+assert.match(streamSource, /if\(last\?\.forming\)out\[out\.length-1\]=\{\.\.\.last,forming:false\}/, "the prior live candle must be finalized when a new timeframe bucket begins");
 assert.match(streamSource, /if\(activeSymbol===sym&&!manual&&\(openingRun===generation\|\|retryTimer/);
 assert.match(replaySource, /state\.replayMode="live";\s*modelStartStream\(\);\s*const data=await window\.NiftyScopePrivate\.getMarket/);
 assert.doesNotMatch(html, /src="\.\/live-stream\.js"|src="\.\/replay\.js"|src="\.\/live\.js"/);

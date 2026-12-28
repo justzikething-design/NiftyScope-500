@@ -80,3 +80,13 @@ assert.match(privateDataSource, /const directory=await getStockDirectory\(\);/);
 assert.match(privateDataSource, /const rows=await searchStocks\(normalized\);/);
 assert.match(privateDataSource, /universeFailureUntil=Date\.now\(\)\+300000/);
 console.log("Original instrument-resolution fallback checks passed: NSE list is optional; Upstox search remains available.");
+
+
+assert.match(replaySource, /function modelScheduleDataRetry\(\)/, "failed REST loads must retry without manual refresh");
+assert.match(replaySource, /modelRetryDelay=Math\.min\(300000,modelRetryDelay\*2\)/, "REST retry backoff must be bounded");
+assert.match(replaySource, /modelLifecycleTimer=setInterval\(modelAutoLifecycleTick,15000\)/, "NSE lifecycle must be checked independently of user clicks");
+assert.match(replaySource, /clock\.minute>=935&&modelAfterCloseRefreshDate!==clock\.date/, "latest completed session must be refreshed after market close");
+assert.match(replaySource, /clock\.minute>=540&&clock\.minute<555&&modelPreOpenRefreshDate!==clock\.date/, "previous session data must be refreshed before market open");
+assert.match(replaySource, /if\(!Array\.isArray\(data\.candles\)\|\|data\.candles\.length<2\)/, "empty REST responses must not be treated as successful loads");
+assert.match(replaySource, /modelStartMarketLifecycle\(\);\s*$/, "automatic lifecycle must start when the dashboard loads");
+console.log("Automatic session lifecycle regression checks passed: REST retries, pre-open and post-close refresh, and periodic reconnect supervision.");

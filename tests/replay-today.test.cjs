@@ -40,7 +40,7 @@ assert.ok(original.includes('async function scannerEvaluateMultiTimeframe(symbol
 assert.ok(original.includes('const reading=alignmentSignalForBars(bars)'),"scanner must use the exact alignment scoring pipeline");
 assert.ok(!original.includes('/api/model/scan'),"scanner must not use a separate server-side approximation");
 assert.ok(original.includes('niftyscope-original-opportunities-v5-exact-alignment'),"old scanner snapshots must not be reused after scoring logic changes");
-assert.ok(original.includes('const scanAsOf=Date.now()'),"all symbols in a scan must share one as-of timestamp");
+assert.ok(original.includes('scanAsOf=Date.now()'),"all symbols in a scan must share one as-of timestamp");
 assert.ok(original.includes('scannerEvaluateMultiTimeframe(symbol,mode,scanAsOf)'),"all scanned symbols must use the same scan cutoff");
 assert.ok(!original.includes('state.bars=[];render();if(typeof modelLoadLatest==="function")modelLoadLatest();restoreOpportunitySnapshot'),"timeframe switching must not clear and collapse the current page before loading");
 assert.ok(!original.includes('function choose(sym){state.symbol=sym;saveOriginalPreferences();state.bars=[];'),"stock switching must preserve the current page layout while loading");

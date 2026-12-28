@@ -9,7 +9,7 @@ export async function onRequestGet({env}){
  if(!env.UPSTOX_ACCESS_TOKEN)return reply({error:"Upstox access token is not configured."},503);
  if(!marketOpen())return reply({error:"NSE continuous market session is closed. The live stream will reconnect during market hours.",code:"MARKET_CLOSED"},403);
  try{
-  const r=await fetch("https://api.upstox.com/v3/feed/market-data-feed/authorize",{headers:{Accept:"application/json",Authorization:"Bearer "+env.UPSTOX_ACCESS_TOKEN}});
+  const r=await fetch("https://api.upstox.com/v3/feed/market-data-feed/authorize",{headers:{Accept:"*/*",Authorization:"Bearer "+env.UPSTOX_ACCESS_TOKEN}});
   const body=await r.json().catch(()=>({}));
   if(!r.ok||!body?.data?.authorized_redirect_uri)return reply({error:body?.errors?.[0]?.message||body?.message||"Upstox did not return a WebSocket authorization URL."},r.status||502);
   const u=body.data.authorized_redirect_uri;

@@ -139,6 +139,7 @@ function alignmentDate(ts){
 }
 function alignmentBucketKey(tf,asOf){
  const date=alignmentDate(asOf),midnight=Date.parse(date+"T00:00:00+05:30"),sessionStart=midnight+555*60000,sessionClose=midnight+930*60000;
+ if(window.NiftyScopePrivate?.isMarketOpen&&!window.NiftyScopePrivate.isMarketOpen())return date+"|CLOSED";
  if(tf==="1D")return date+(asOf>=sessionClose?"|CLOSED":"|PRE-CLOSE");
  if(tf==="1W"){
   const day=new Date(midnight).getUTCDay(),mondayOffset=(day+6)%7;

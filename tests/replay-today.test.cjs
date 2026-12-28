@@ -33,5 +33,23 @@ assert.ok(original.includes('if(state.tf==="1W")'),"weekly alignment must use a 
 assert.ok(original.includes('if(tf===state.tf)return selectedBars'),"selected timeframe alignment must use the exact bars shown in the main chart");
 assert.ok(html.includes('class="replay-alignment-grid"')&&html.includes('class="panel alignment-panel"'),"trend alignment must be beside historical replay");
 assert.ok(html.includes('id="alignmentStatus"'),"alignment must explain unavailable timeframe data");
+assert.ok(original.includes('if(options.forceLive||state.replayMode==="live")return Date.now()'),"live multi-timeframe signals must share one wall-clock cutoff independent of selected timeframe");
+assert.ok(original.includes('filter(c=>!c.forming)'),"live calculations must exclude unfinished websocket candles");
+assert.ok(original.includes('if(b.length<50)return null'),"main chart and alignment must require the same minimum indicator history");
+assert.ok(original.includes('async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({forceLive:true}))'),"scanner must accept one shared scan timestamp");
+assert.ok(original.includes('const reading=alignmentSignalForBars(bars)'),"scanner must use the exact alignment scoring pipeline");
+assert.ok(!original.includes('/api/model/scan'),"scanner must not use a separate server-side approximation");
+assert.ok(original.includes('niftyscope-original-opportunities-v5-exact-alignment'),"old scanner snapshots must not be reused after scoring logic changes");
+assert.ok(original.includes('const scanAsOf=Date.now()'),"all symbols in a scan must share one as-of timestamp");
+assert.ok(original.includes('scannerEvaluateMultiTimeframe(symbol,mode,scanAsOf)'),"all scanned symbols must use the same scan cutoff");
+assert.ok(!original.includes('state.bars=[];render();if(typeof modelLoadLatest==="function")modelLoadLatest();restoreOpportunitySnapshot'),"timeframe switching must not clear and collapse the current page before loading");
+assert.ok(!original.includes('function choose(sym){state.symbol=sym;saveOriginalPreferences();state.bars=[];'),"stock switching must preserve the current page layout while loading");
+const replaySource=fs.readFileSync("original-replay.js","utf8");
+assert.ok(replaySource.includes("function modelCaptureScrollAnchor()"),"refresh must capture the visible page anchor");
+assert.ok(replaySource.includes("function modelRestoreScrollAnchor(anchor)"),"refresh must restore the visible page anchor");
+assert.ok(replaySource.includes("MODEL_SCROLL_KEY"),"browser refresh must restore the previous scroll position");
+assert.ok(replaySource.includes("tradePlanPromise.finally(()=>modelRestoreScrollAnchor(scrollAnchor))"),"scroll must be restored after asynchronous TP/SL data updates");
+assert.ok(!replaySource.includes("loadFiveMinuteTrendAlignment(requestedSymbol)"),"remove obsolete undefined alignment loader that could turn a successful load into a caught error");
+
 
 console.log("Today's date rollback checks passed: TODAY is selectable, manual date loads bypass caches, and fetch errors remain visible.");

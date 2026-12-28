@@ -20,7 +20,7 @@ assert.ok(replay.includes("getHistoricalMarket(state.symbol,state.tf,selected,{f
 assert.ok(replay.includes("if(group?.length&&!isToday){modelShowCandles(group,\"replay\");return;}"));
 assert.ok(replay.includes('Could not load "+selected'));
 assert.ok(!replay.includes("dateSelect.value=Object.keys(modelReplayGroups)"));
-assert.ok(html.includes("original-replay.js?v=scroll-anchor-preservation-v5-20261228"));
+assert.ok(html.includes("original-replay.js?v=scroll-anchor-preservation-v6-20261228"));
 
 const original=fs.readFileSync("original.js","utf8");
 assert.ok(original.includes('ALIGNMENT_TIMEFRAMES=["1m","5m","15m","30m","1h","2h","4h","1D","1W"]'),"alignment must independently cover every supported chart timeframe");
@@ -54,6 +54,7 @@ assert.ok(replaySource.includes("state.marketAsOf=Number(data.marketAsOf)||Date.
 assert.ok(replaySource.includes("if(modelReplayBusy||modelReplaySymbol!==state.symbol||modelReplayTimeframe!==state.tf||tick.symbol!==state.symbol)return;state.marketAsOf=Math.max(Number(state.marketAsOf)||0,Number(tick.lastTradeTime)||Number(tick.receivedAt)||Date.now())"),"new exchange ticks must advance the shared live snapshot");
 assert.ok(replaySource.includes("function modelRestoreScrollAnchor(anchor)"),"refresh must restore the visible page anchor");
 assert.ok(replaySource.includes("modelReplaySymbol=state.symbol;modelReplayTimeframe=state.tf"),"loaded candle history must be tagged with its stock and timeframe");
+assert.ok(replaySource.includes("if(!meta.newTick&&!modelReplayBusy&&state.replayMode==="+"\\\"live\\\""),"old live pulses must not render a previous selection while new data is loading");
 assert.ok(replaySource.includes("modelReplaySymbol!==state.symbol||modelReplayTimeframe!==state.tf||tick.symbol!==state.symbol"),"ticks must not be applied to another stock or timeframe");
 assert.ok(replaySource.includes("modelReplaySymbol===state.symbol&&modelReplayTimeframe===state.tf"),"failed refresh must not retain candles belonging to another selection");
 assert.ok(replaySource.includes("MODEL_SCROLL_KEY"),"browser refresh must restore the previous scroll position");

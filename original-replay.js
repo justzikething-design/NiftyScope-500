@@ -199,13 +199,13 @@ model$("replayDate").addEventListener("change",async e=>{
  const dateSelect=model$("replayDate");dateSelect.disabled=true;
  modelSetStatus("Loading "+selected+" candles for "+state.symbol+" · "+state.tf+"…");
  try{
-  const data=await window.NiftyScopePrivate.getHistoricalMarket(state.symbol,state.tf,selected);
+  const data=await window.NiftyScopePrivate.getHistoricalMarket(state.symbol,state.tf,selected,{forceRefresh:true});
   if(requestId!==modelLoadRequestId)return;
-  const requested=data.candles.filter(c=>modelIstDate(c.timestamp)===selected);
-  if(!requested.length)throw new Error("No exchange candles exist for "+selected+". If today is a weekend, NSE holiday or before the first trade, there is no session to roll back.");
+  const requested=(data.candles||[]).filter(c=>modelIstDate(c.timestamp||Date.parse(c.time))===selected);
+  if(!requested.length)throw new Error("Upstox returned no candles dated "+selected+" for "+state.symbol+" · "+state.tf+". The selected date remains available; check the Upstox response and instrument availability.");
   modelShowCandles(requested,"historical");
   modelSetStatus("Loaded "+selected+" · "+requested.length+" candles. Move the slider to inspect earlier candles without future data.");
- }catch(err){modelSetStatus("No candles for "+selected+": "+(err?.message||"historical data unavailable"),true);dateSelect.value=Object.keys(modelReplayGroups).sort().at(-1)||"";}
+ }catch(err){modelSetStatus("Could not load "+selected+": "+(err?.message||"historical data unavailable"),true);}
  finally{modelReplayBusy=false;dateSelect.disabled=false;}
 });
 model$("loadHistoryBtn").addEventListener("click",modelLoadHistorical);

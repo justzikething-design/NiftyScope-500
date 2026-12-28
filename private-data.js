@@ -222,7 +222,7 @@
     connected = true;
     const result={
       status:"ok", source:dataQuality==="LIVE"?"Upstox":dataQuality, exchange:"NSE", symbol:instrument.trading_symbol,
-      instrumentKey:instrument.instrument_key, timeframe, fetchedAt:nowIso(),
+      instrumentKey:instrument.instrument_key, timeframe, marketAsOf:now.getTime(), fetchedAt:nowIso(),
       quote, lastPrice:quote.lastPrice, quoteTimestamp:quote.timestamp,
       candles:completed, candleMode:"completed_only",
       latestCandleTime:completed.at(-1)?.time || null,marketSession:sessionOpen?"open":"closed",cached:dataQuality.includes("CACHED"),dataQuality

@@ -29,6 +29,7 @@ assert.ok(original.includes("const s=score(x)"),"alignment must use the same sco
 assert.ok(original.includes("signal(s.overall)"),"alignment must use the same signal thresholds as the main chart");
 assert.ok(original.includes("alignmentCompletedBars"),"non-selected timeframes must exclude candles not completed at the selected as-of time");
 assert.ok(original.includes("function alignmentBucketKey(tf,asOf)"),"alignment refresh must be keyed to candle-close boundaries, not every live tick");
+assert.ok(original.includes('if(window.NiftyScopePrivate?.isMarketOpen&&!window.NiftyScopePrivate.isMarketOpen())return date+"|CLOSED"'),"closed-market alignment must not poll Upstox repeatedly while candles cannot change");
 assert.ok(original.includes("alignmentDataCache.set(selectedKey,{bucket:alignmentBucketKey(selectedTf,asOf),bars:selectedBars.filter(c=>!c.forming)})"),"selected chart completed candles must seed the shared alignment cache");
 assert.ok(original.includes('if(!forceLive&&symbol===state.symbol&&tf===state.tf&&Array.isArray(selectedBars)&&selectedBars.length)return selectedBars'),"selected timeframe alignment must use the exact bars shown in the main chart");
 assert.ok(original.includes('if(tf==="1D"&&liveMode)'),"live daily alignment must follow the same exchange-session completion rule as the main market data");

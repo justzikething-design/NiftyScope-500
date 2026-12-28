@@ -69,7 +69,7 @@ function modelShowCandles(candles,mode){
   const selectableDates=[...new Set([...dates,today])].sort();
   const dateSelect=model$("replayDate");
   dateSelect.innerHTML=selectableDates.map(d=>'<option value="'+d+'">'+d+(d===today?" · TODAY":"")+'</option>').join("");
-  dateSelect.value=dates.at(-1)||today;
+  dateSelect.value=dates.includes(today)?today:(dates.at(-1)||today);
   const slider=model$("replaySlider");
   slider.disabled=false;slider.min="0";slider.max=String(modelReplayCandles.length-1);
   model$("replayPlay").disabled=false;
@@ -134,6 +134,21 @@ async function modelLoadLatest(){
     modelStartStream();
     const data=await window.NiftyScopePrivate.getMarket(requestedSymbol,requestedTf);
     if(requestId!==modelLoadRequestId)return;
+    let todayRefreshIssue="";
+    const today=modelIstDate(Date.now());
+    const hasToday=(data.candles||[]).some(c=>modelIstDate(c.timestamp||Date.parse(c.time))===today);
+    // If cache/history stops before today, make a date-pinned request for today's completed session.
+    if(!hasToday){
+      try{
+        const todaysHistory=await window.NiftyScopePrivate.getHistoricalMarket(requestedSymbol,requestedTf,today);
+        if(requestId!==modelLoadRequestId)return;
+        const merged=new Map([...(data.candles||[]),...(todaysHistory.candles||[])].map(c=>[Number(c.timestamp||Date.parse(c.time)),c]));
+        data.candles=[...merged.values()].sort((a,b)=>Number(a.timestamp||Date.parse(a.time))-Number(b.timestamp||Date.parse(b.time)));
+        const confirmedToday=data.candles.some(c=>modelIstDate(Number(c.timestamp||Date.parse(c.time)))===today);
+        if(confirmedToday){data.dataQuality="UPSTOX TODAY HISTORICAL REFRESH";data.latestCandleTime=data.candles.at(-1)?.time||data.latestCandleTime;data.cached=false;}
+        else todayRefreshIssue="Upstox historical request returned no candles dated "+today+".";
+      }catch(refreshError){todayRefreshIssue=refreshError?.message||"Today's historical refresh failed.";}
+    }
     modelLoadTradePlanVariants(requestedSymbol,requestId,requestedTf,data).catch(e=>console.warn("Trade plan data unavailable:",e?.message||e));
     if(data.symbol)state.symbol=data.symbol;
     // Keep the independently running live stream while candles and indicators refresh.
@@ -141,7 +156,7 @@ async function modelLoadLatest(){
     modelShowCandles(data.candles,"live");
     loadFiveMinuteTrendAlignment(requestedSymbol);
     const source=data.dataQuality|| (data.cached?"CACHED DATA":"UPSTOX DATA");
-    modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · latest candle "+new Date(data.latestCandleTime||data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST.");
+    const latestCandle=data.candles.at(-1);const latestDate=latestCandle?modelIstDate(latestCandle.timestamp||Date.parse(latestCandle.time)):"unknown";modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · latest candle "+new Date(data.latestCandleTime||latestCandle?.time||data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST."+(latestDate!==today?" · TODAY DATA NOT CONFIRMED"+(todayRefreshIssue?" · "+todayRefreshIssue:""):""));
     const connection=model$("connectionText");if(connection)connection.textContent=source+" · "+data.candles.length+" candles loaded";
     const priceStatus=model$("priceDataStatus");if(priceStatus)priceStatus.textContent=source;
     // WebSocket status is owned by modelStartStream onStatus; do not overwrite it with a generic HTTP-data status.

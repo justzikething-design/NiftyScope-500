@@ -14,6 +14,7 @@ assert.ok(candleApi.includes("forceFresh") && candleApi.includes("upstream(histo
 assert.ok(replay.includes('d===today?" · TODAY":"'));
 assert.ok(replay.includes("getHistoricalMarket(requestedSymbol,requestedTf,today,{forceRefresh:true})"));
 assert.ok(replay.includes("getHistoricalMarket(state.symbol,state.tf,selected,{forceRefresh:true})"));
+assert.ok(replay.includes("if(group?.length&&!isToday){modelShowCandles(group,\"replay\");return;}"));
 assert.ok(replay.includes('Could not load "+selected'));
 assert.ok(!replay.includes("dateSelect.value=Object.keys(modelReplayGroups)"));
 assert.ok(html.includes("original-replay.js?v=manual-today-force-refresh-20261228"));

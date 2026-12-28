@@ -63,11 +63,13 @@ function modelShowCandles(candles,mode){
   modelReplayCandles=(candles||[]).filter(c=>Number.isFinite(c.timestamp||Date.parse(c.time))).map(c=>({...c,timestamp:c.timestamp||Date.parse(c.time)})).sort((a,b)=>a.timestamp-b.timestamp);
   if(!modelReplayCandles.length){state.bars=[];render();modelSetStatus("No verified candles were returned for this request.",true);return;}
   state.replayMode=mode;
-  const dates=[...new Set(modelReplayCandles.map(c=>modelIstDate(c.timestamp)))];
+  const dates=[...new Set(modelReplayCandles.map(c=>modelIstDate(c.timestamp)))].sort();
   modelReplayGroups={};for(const d of dates)modelReplayGroups[d]=modelReplayCandles.filter(c=>modelIstDate(c.timestamp)===d);
+  const today=modelIstDate(Date.now());
+  const selectableDates=[...new Set([...dates,today])].sort();
   const dateSelect=model$("replayDate");
-  dateSelect.innerHTML=dates.map(d=>'<option value="'+d+'">'+d+'</option>').join("");
-  dateSelect.value=dates.at(-1);
+  dateSelect.innerHTML=selectableDates.map(d=>'<option value="'+d+'">'+d+(d===today?" · TODAY":"")+'</option>').join("");
+  dateSelect.value=dates.at(-1)||today;
   const slider=model$("replaySlider");
   slider.disabled=false;slider.min="0";slider.max=String(modelReplayCandles.length-1);
   model$("replayPlay").disabled=false;
@@ -173,7 +175,24 @@ function modelPauseLiveForReplay(){
 model$("replaySlider").addEventListener("input",e=>{if(Number(e.target.value)<modelReplayCandles.length-1)modelPauseLiveForReplay();modelSetIndex(e.target.value);});
 model$("replayPrev").addEventListener("click",()=>{modelPauseLiveForReplay();modelSetIndex(Number(model$("replaySlider").value)-1);});
 model$("replayNext").addEventListener("click",()=>{modelPauseLiveForReplay();modelSetIndex(Number(model$("replaySlider").value)+1);});
-model$("replayDate").addEventListener("change",e=>{modelPauseLiveForReplay();const group=modelReplayGroups[e.target.value];if(group?.length)modelShowCandles(group,"replay");});
+model$("replayDate").addEventListener("change",async e=>{
+ const selected=e.target.value,group=modelReplayGroups[selected];
+ modelPauseLiveForReplay();
+ if(group?.length){modelShowCandles(group,"replay");return;}
+ if(modelReplayBusy)return;
+ const requestId=++modelLoadRequestId;modelReplayBusy=true;
+ const dateSelect=model$("replayDate");dateSelect.disabled=true;
+ modelSetStatus("Loading "+selected+" candles for "+state.symbol+" · "+state.tf+"…");
+ try{
+  const data=await window.NiftyScopePrivate.getHistoricalMarket(state.symbol,state.tf,selected);
+  if(requestId!==modelLoadRequestId)return;
+  const requested=data.candles.filter(c=>modelIstDate(c.timestamp)===selected);
+  if(!requested.length)throw new Error("No exchange candles exist for "+selected+". If today is a weekend, NSE holiday or before the first trade, there is no session to roll back.");
+  modelShowCandles(requested,"historical");
+  modelSetStatus("Loaded "+selected+" · "+requested.length+" candles. Move the slider to inspect earlier candles without future data.");
+ }catch(err){modelSetStatus("No candles for "+selected+": "+(err?.message||"historical data unavailable"),true);dateSelect.value=Object.keys(modelReplayGroups).sort().at(-1)||"";}
+ finally{modelReplayBusy=false;dateSelect.disabled=false;}
+});
 model$("loadHistoryBtn").addEventListener("click",modelLoadHistorical);
 const historyToggle=model$("historyToggleBtn"),historyFields=model$("replayHistoryFields");
 historyToggle?.addEventListener("click",()=>{const open=historyToggle.getAttribute("aria-expanded")!=="true";historyToggle.setAttribute("aria-expanded",String(open));historyToggle.textContent=open?"⌃ Hide date & time options":"⌄ Choose a specific date & time";historyFields?.classList.toggle("hidden",!open);historyFields?.setAttribute("aria-hidden",String(!open));historyFields?.querySelectorAll("input,button").forEach(el=>{if(el.id!=="loadLatestBtn")el.disabled=!open;});if(open&&!model$("historyDate").value)model$("historyDate").value=modelIstDate(Date.now());});

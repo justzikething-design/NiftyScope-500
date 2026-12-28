@@ -71,8 +71,8 @@ console.log("Today's date rollback checks passed: TODAY is selectable, manual da
 assert.ok(original.includes('const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v7-dual-setup"'),"new dual-setup scanner must not reuse older snapshots");
 assert.ok(original.includes('frames=["1m","5m","15m","30m","1h","2h","4h","1D","1W"]'),"scanner must calculate all nine timeframes");
 assert.ok(original.includes('async function scannerPrefilterSymbol(symbol,asOf)'),"broad scan must prefilter 100 symbols using one timeframe before deeper analysis");
-assert.ok(original.includes('const shortlist=prefiltered.slice(0,12)'),"full multi-timeframe requests must be limited to a small shortlist");
-assert.ok(original.includes('pullbackResults.slice(0,5)')&&original.includes('alignmentResults.slice(0,5)'),"scanner must allocate up to five candidates to each setup family");
+assert.ok(original.includes('const shortlist=prefiltered.slice(0,24)'),"full multi-timeframe requests must be limited to a small shortlist");
+assert.ok(original.includes('pullbackResults.slice(0,10)')&&original.includes('alignmentResults.slice(0,10)'),"scanner must allocate up to ten candidates to each setup family");
 assert.ok(original.includes('allFrames.every(tf=>evaluations[tf].state===evaluations[allFrames[0]].state'),"full-alignment candidates must agree across every timeframe");
 assert.ok(html.includes('id="retracementRows"'),"the dashboard must show the separate full-alignment table");
 assert.ok(html.includes("RETRACEMENT SETUPS · 50%")&&html.includes("FULL ALIGNMENT · CONTINUATION SETUPS"),"the two scanner groups must be clearly identified and split equally");

@@ -140,7 +140,7 @@ async function modelLoadLatest(){
     // If cache/history stops before today, make a date-pinned request for today's completed session.
     if(!hasToday){
       try{
-        const todaysHistory=await window.NiftyScopePrivate.getHistoricalMarket(requestedSymbol,requestedTf,today);
+        const todaysHistory=await window.NiftyScopePrivate.getHistoricalMarket(requestedSymbol,requestedTf,today,{forceRefresh:true});
         if(requestId!==modelLoadRequestId)return;
         const merged=new Map([...(data.candles||[]),...(todaysHistory.candles||[])].map(c=>[Number(c.timestamp||Date.parse(c.time)),c]));
         data.candles=[...merged.values()].sort((a,b)=>Number(a.timestamp||Date.parse(a.time))-Number(b.timestamp||Date.parse(b.time)));

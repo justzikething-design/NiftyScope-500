@@ -54,9 +54,10 @@ export async function onRequestGet({ request, env }) {
   const to=q.get("to_date")||istDate();
   const from=q.get("from_date")||"";
   const intradayOnly=q.get("intraday")==="true";
+  const forceFresh=q.get("fresh")==="true";
   const edgeCache=typeof caches!=="undefined"?caches.default:null;
   const edgeKey=new Request(new URL(request.url).toString(),{method:"GET"});
-  if(edgeCache) {
+  if(edgeCache&&!forceFresh) {
     try { const hit=await edgeCache.match(edgeKey); if(hit)return reply(await hit.json(),200); } catch {}
   }
   if(!/^NSE_(EQ|INDEX)\|[A-Za-z0-9 ._-]{1,80}$/.test(key)||!allowed.has(unit+":"+interval)||!validDate(to)||(from&&!validDate(from))) {
@@ -85,8 +86,10 @@ export async function onRequestGet({ request, env }) {
         // After the close, today's completed candles are available from historical-candle.
         const historicalTo=beforeOpen?previousDate(today):today;
         const historicalUrl=base+encodeURIComponent(key)+"/"+unit+"/"+interval+"/"+historicalTo+(from&&from<=historicalTo?"/"+from:"");
-        const history=await upstreamCached(historicalUrl,env.UPSTOX_ACCESS_TOKEN,21600);
-        return history.ok?await cachedReply(request,history.body,200,300):reply(history.body,history.status);
+        const history=forceFresh
+          ? await upstream(historicalUrl,env.UPSTOX_ACCESS_TOKEN)
+          : await upstreamCached(historicalUrl,env.UPSTOX_ACCESS_TOKEN,21600);
+        return history.ok?(forceFresh?reply(history.body):await cachedReply(request,history.body,200,300)):reply(history.body,history.status);
       }
       const prior=previousDate(today);
       // Historical backfill and today's intraday feed are independent sources.
@@ -110,7 +113,7 @@ export async function onRequestGet({ request, env }) {
     }
     const historicalUrl=base+encodeURIComponent(key)+"/"+unit+"/"+interval+"/"+to+(from?"/"+from:"");
     const history=await upstream(historicalUrl,env.UPSTOX_ACCESS_TOKEN);
-    return history.ok?await cachedReply(request,history.body,200,21600):reply(history.body,history.status);
+    return history.ok?(forceFresh?reply(history.body):await cachedReply(request,history.body,200,21600)):reply(history.body,history.status);
   } catch {
     return reply({error:"Unable to reach Upstox historical or intraday candle service."},502);
   }

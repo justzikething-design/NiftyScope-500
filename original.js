@@ -208,6 +208,7 @@ async function loadMultiTimeframeTrendAlignment(){
  const sequence=++alignmentRequestSequence,symbol=state.symbol,selectedTf=state.tf;
  const asOf=alignmentAsOf(),selectedBars=(state.bars||[]).map(c=>({...c}));
  const historical=state.replayMode!=="live";
+ if(!historical){const selectedKey=symbol+"|"+selectedTf+"|LIVE";alignmentDataCache.set(selectedKey,{bucket:alignmentBucketKey(selectedTf,asOf),bars:selectedBars.filter(c=>!c.forming)});}
  const results=await Promise.all(ALIGNMENT_TIMEFRAMES.map(async tf=>{
   try{
    const bars=await getAlignmentBars(symbol,tf,asOf,selectedBars,false);

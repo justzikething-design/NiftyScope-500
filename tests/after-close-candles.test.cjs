@@ -1,0 +1,10 @@
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const source=fs.readFileSync("private-data.js","utf8");
+const html=fs.readFileSync("original.html","utf8");
+assert.match(source,/const refreshUrl=sessionOpen\?url\+"&intraday=true":url/);
+assert.match(source,/if\(sessionOpen\)\{\s*candles=\[\.\.\.prior/);
+assert.match(source,/candles=fresh\.length\?fresh:cachedMarket\.candles/);
+assert.match(source,/if\(!live\|\|!fresh\.length\)\{dataQuality="CACHED FALLBACK";\}/);
+assert.match(html,/private-data\.js\?v=after-close-historical-refresh-20261228/);
+console.log("After-close candle refresh checks passed: closed sessions use historical endpoint; open sessions use intraday endpoint.");

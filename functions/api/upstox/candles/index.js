@@ -94,7 +94,7 @@ export async function onRequestGet({ request, env }) {
       let historicalCandles=[],historyIssue=null,liveCandles=[],liveIssue=null;
       if(!from||from<=prior) {
         const historicalUrl=base+encodeURIComponent(key)+"/"+unit+"/"+interval+"/"+prior+(from?"/"+from:"");
-        const history=await upstream(historicalUrl,env.UPSTOX_ACCESS_TOKEN);
+        const history=await upstreamCached(historicalUrl,env.UPSTOX_ACCESS_TOKEN,21600);
         if(history.ok) historicalCandles=history.body?.data?.candles||[];
         else historyIssue={status:history.status,message:history.body?.errors?.[0]?.message||history.body?.error||"Historical backfill unavailable"};
       }

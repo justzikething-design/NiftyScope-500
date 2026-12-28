@@ -128,7 +128,13 @@ const ALIGNMENT_DURATION={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h"
 function alignmentAsOf(){
  const last=state.bars?.at(-1);
  if(!last)return Date.now();
- const stamp=last.timestamp||Date.parse(last.time);
+ const stamp=last.timestamp||Date.parse(last.time),date=alignmentDate(stamp);
+ if(state.tf==="1D")return Date.parse(date+"T15:30:00+05:30");
+ if(state.tf==="1W"){
+  const base=Date.parse(date+"T00:00:00Z"),weekday=new Date(base).getUTCDay(),offset=(5-weekday+7)%7;
+  const friday=new Date(base+offset*86400000).toISOString().slice(0,10);
+  return Date.parse(friday+"T15:30:00+05:30");
+ }
  return stamp+(ALIGNMENT_DURATION[state.tf]||0);
 }
 function alignmentCompletedBars(bars,tf,asOf){

@@ -136,12 +136,12 @@ function alignmentAsOf(options={}){
 function alignmentDate(ts){
  return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(ts));
 }
-function alignmentCompletedBars(bars,tf,asOf){
+function alignmentCompletedBars(bars,tf,asOf,liveMode=state.replayMode==="live"){
  return (bars||[]).filter(c=>{
   const stamp=Number(c.timestamp)||Date.parse(c.time);
   if(!Number.isFinite(stamp))return false;
   // Match the main market-data module's completed-candle policy for NSE daily candles.
-  if(tf==="1D"&&state.replayMode==="live"){
+  if(tf==="1D"&&liveMode){
    const date=alignmentDate(stamp);
    const sessionClose=Date.parse(date+"T15:30:00+05:30");
    return sessionClose<=asOf;
@@ -170,7 +170,7 @@ async function getAlignmentBars(symbol,tf,asOf,selectedBars=null,forceLive=false
    ? await window.NiftyScopePrivate.getHistoricalMarket(symbol,tf,date)
    : await window.NiftyScopePrivate.getMarket(symbol,tf,{candlesOnly:true});
   const raw=Array.isArray(data?.candles)?data.candles:[];
-  const bars=alignmentCompletedBars(raw,tf,asOf);
+  const bars=alignmentCompletedBars(raw,tf,asOf,!historical);
   if(!bars.length)throw new Error("No completed "+tf+" candles available at the common as-of time");
   return bars;
  })();

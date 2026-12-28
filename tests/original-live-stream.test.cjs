@@ -93,4 +93,5 @@ assert.match(replaySource, /clock\.minute>=935&&modelAfterCloseRefreshDate!==clo
 assert.match(replaySource, /clock\.minute>=540&&clock\.minute<555&&modelPreOpenRefreshDate!==clock\.date/, "previous session data must be refreshed before market open");
 assert.match(replaySource, /if\(!Array\.isArray\(data\.candles\)\|\|data\.candles\.length<2\)/, "empty REST responses must not be treated as successful loads");
 assert.match(replaySource, /modelStartMarketLifecycle\(\);\s*$/, "automatic lifecycle must start when the dashboard loads");
+assert.match(replaySource, /requestedTf!=="1W"&&latestDate!==sessionClock\.date/, "after-close refresh must retry until today's completed candle is present for intraday/daily timeframes");
 console.log("Automatic session lifecycle regression checks passed: REST retries, pre-open and post-close refresh, and periodic reconnect supervision.");

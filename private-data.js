@@ -7,6 +7,9 @@
   let stockDirectoryCache = null;
   let stockDirectoryPromise = null;
   let connected = false;
+  const apiResponseCache=new Map(),apiInflight=new Map(),apiQueue=[];
+  let apiActive=0,apiCooldownUntil=0,api429Count=0,apiDrainTimer=null;
+  const API_MAX_CONCURRENT=3;
   const TIMEFRAMES = {
     "1m": ["minutes","1",30,60_000], "2m": ["minutes","2",30,120_000],
     "3m": ["minutes","3",30,180_000], "5m": ["minutes","5",30,300_000],
@@ -34,21 +37,70 @@
   function istDate(date) {
     return new Intl.DateTimeFormat("en-CA", { timeZone:"Asia/Kolkata", year:"numeric", month:"2-digit", day:"2-digit" }).format(date);
   }
-  async function requestJson(url) {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 18000);
-    let response;
-    try { response = await fetch(url, { headers:{ Accept:"application/json" }, cache:"no-store", signal:controller.signal }); }
-    finally { clearTimeout(timeout); }
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const message = body.error || body.message || ("Upstox API returned HTTP " + response.status);
-      if (response.status === 401) throw new Error("Upstox access token is missing, expired or unauthorized. Refresh the token in GitHub secret UPSTOX_ACCESS_TOKEN and redeploy.");
-      if (response.status === 429) throw new Error("Upstox rate limit reached. Wait before retrying.");
-      throw new Error(message);
+  function apiAbortError(){const e=new Error("Request superseded by a newer selection.");e.name="AbortError";return e;}
+  function apiCacheTtl(url){
+    if(/[?&]fresh=true(?:&|$)/.test(url))return 0;
+    if(url.includes("/api/upstox/candles"))return 9000;
+    if(url.includes("/api/stocks"))return 300000;
+    if(url.includes("/api/universe"))return 3600000;
+    if(url.includes("/api/upstox/quote"))return 1500;
+    return 0;
+  }
+  function drainApiQueue(){
+    if(Date.now()<apiCooldownUntil){
+      if(!apiDrainTimer)apiDrainTimer=setTimeout(()=>{apiDrainTimer=null;drainApiQueue();},apiCooldownUntil-Date.now());
+      return;
     }
-    if (body.status && body.status !== "success") throw new Error(body.errors?.[0]?.message || "Upstox returned an unsuccessful response.");
-    return body;
+    while(apiActive<API_MAX_CONCURRENT&&apiQueue.length){
+      const job=apiQueue.shift();
+      if(job.signal?.aborted){job.reject(apiAbortError());continue;}
+      apiActive++;
+      Promise.resolve().then(job.run).then(job.resolve,job.reject).finally(()=>{apiActive--;drainApiQueue();});
+    }
+  }
+  function enqueueApi(run,signal){
+    return new Promise((resolve,reject)=>{
+      if(signal?.aborted){reject(apiAbortError());return;}
+      apiQueue.push({run,signal,resolve,reject});drainApiQueue();
+    });
+  }
+  async function requestJson(url,options={}) {
+    const signal=options?.signal||null,key=String(url),ttl=apiCacheTtl(key),now=Date.now();
+    if(signal?.aborted)throw apiAbortError();
+    const cached=ttl?apiResponseCache.get(key):null;
+    if(cached&&cached.expires>now)return JSON.parse(cached.json);
+    if(apiInflight.has(key))return apiInflight.get(key).then(body=>JSON.parse(JSON.stringify(body)));
+    const task=enqueueApi(async()=>{
+      if(signal?.aborted)throw apiAbortError();
+      const controller=new AbortController();
+      const abort=()=>controller.abort();
+      signal?.addEventListener("abort",abort,{once:true});
+      const timeout=setTimeout(()=>controller.abort(),18000);
+      try{
+        const response=await fetch(url,{headers:{Accept:"application/json"},cache:"no-store",signal:controller.signal});
+        const body=await response.json().catch(()=>({}));
+        if(!response.ok){
+          const message=body.error||body.message||("Upstox API returned HTTP "+response.status);
+          if(response.status===401)throw new Error("Upstox access token is missing, expired or unauthorized. Refresh the token in GitHub secret UPSTOX_ACCESS_TOKEN and redeploy.");
+          if(response.status===429){
+            api429Count=Math.min(5,api429Count+1);
+            const headerDelay=Number(response.headers?.get?.("retry-after"))*1000;
+            const wait=Math.max(Number.isFinite(headerDelay)?headerDelay:0,Math.min(60000,5000*Math.pow(2,api429Count-1)));
+            apiCooldownUntil=Math.max(apiCooldownUntil,Date.now()+wait);
+            throw new Error("Upstox rate limit reached. Requests paused for "+Math.ceil(wait/1000)+" seconds to recover; existing cached data will be retained.");
+          }
+          throw new Error(message);
+        }
+        if(body.status&&body.status!=="success")throw new Error(body.errors?.[0]?.message||"Upstox returned an unsuccessful response.");
+        api429Count=0;
+        if(ttl)apiResponseCache.set(key,{expires:Date.now()+ttl,json:JSON.stringify(body)});
+        while(apiResponseCache.size>500){apiResponseCache.delete(apiResponseCache.keys().next().value);}
+        return body;
+      }finally{clearTimeout(timeout);signal?.removeEventListener("abort",abort);}
+    },signal);
+    apiInflight.set(key,task);
+    try{return await task;}
+    finally{if(apiInflight.get(key)===task)apiInflight.delete(key);}
   }
   async function getUniverse(force=false) {
     if(universeCache && !force) return universeCache;
@@ -73,34 +125,34 @@
     stockDirectoryCache={source:"Official NSE Nifty 500 constituents; other NSE stocks are searched live through Upstox",count:stocks.length,stocks};
     return stockDirectoryCache;
   }
-  async function searchStocks(query) {
+  async function searchStocks(query,options={}) {
     const q=String(query||"").trim();
     if(q.length<2)return [];
-    const body=await requestJson("/api/stocks?q="+encodeURIComponent(q));
+    const body=await requestJson("/api/stocks?q="+encodeURIComponent(q),options);
     const rows=Array.isArray(body.data)?body.data:[];
     return rows.filter(x=>x.segment==="NSE_EQ"&&x.instrument_key&&["EQ","REIT","INVIT"].includes(x.instrument_type))
       .map(x=>({symbol:String(x.trading_symbol||"").toUpperCase(),name:x.name||x.short_name||x.trading_symbol,instrumentKey:x.instrument_key,isin:x.isin||"",instrument_type:x.instrument_type}))
       .filter(x=>x.symbol);
   }
-  async function resolveInstrument(symbol) {
+  async function resolveInstrument(symbol,options={}) {
     const normalized=String(symbol||"").trim().toUpperCase();
     if(!normalized)throw new Error("Enter an NSE trading symbol or company name.");
     if(instrumentCache.has(normalized))return instrumentCache.get(normalized);
     // Resolve the instrument key directly through Upstox. The NSE constituent
     // CSV contains names/symbols but no instrument_key, so waiting for it here
     // only delays the market-data request (especially on a cold market open).
-    const rows=await searchStocks(normalized);
+    const rows=await searchStocks(normalized,options);
     const match=rows.find(x=>x.symbol===normalized)||rows.find(x=>x.name.toUpperCase()===normalized)||rows.find(x=>x.name.toUpperCase().includes(normalized));
     if(!match)throw new Error("No matching NSE-listed equity found for "+normalized+". Upstox instrument search returned no matching instrument.");
     const result={segment:"NSE_EQ",instrument_type:match.instrument_type||"EQ",trading_symbol:match.symbol,name:match.name,instrument_key:match.instrumentKey,isin:match.isin};
     instrumentCache.set(normalized,result);instrumentCache.set(match.symbol,result);
     return result;
   }
-  function getInstrument(symbol) {
+  function getInstrument(symbol,options={}) {
     const normalized=String(symbol||"").trim().toUpperCase();
     if(instrumentCache.has(normalized))return Promise.resolve(instrumentCache.get(normalized));
     if(instrumentPromises.has(normalized))return instrumentPromises.get(normalized);
-    const pending=resolveInstrument(normalized).finally(()=>instrumentPromises.delete(normalized));
+    const pending=resolveInstrument(normalized,options).finally(()=>instrumentPromises.delete(normalized));
     instrumentPromises.set(normalized,pending);
     return pending;
   }
@@ -140,7 +192,7 @@
     // Historical candles remain available after NSE hours. Do not block the first load merely because the market is closed.
     const sessionOpen=marketSession();
     const candlesOnly=options?.candlesOnly===true;
-    const instrument = await getInstrument(normalized);
+    const instrument = await getInstrument(normalized,options);
     const [unit, interval, days, duration] = tf;
     const now = new Date(), to = istDate(now), from = istDate(new Date(now.getTime() - days * 86_400_000));
     const url = "/api/upstox/candles?instrument_key=" + encodeURIComponent(instrument.instrument_key) +
@@ -159,7 +211,7 @@
       // full historical range: Upstox's intraday endpoint may stop serving today's session
       // once the exchange closes, while the historical endpoint contains completed candles.
       const refreshUrl=sessionOpen?url+"&intraday=true":url;
-      const liveResult=await Promise.allSettled([requestJson(refreshUrl)]);
+      const liveResult=await Promise.allSettled([requestJson(refreshUrl,options)]);
       const live=liveResult[0].status==="fulfilled"?liveResult[0].value:null;
       const fresh=mapCandles(live?.data?.candles);
       const prior=cachedMarket.candles.filter(c=>istDate(new Date(c.timestamp))!==to);
@@ -180,7 +232,7 @@
     } else {
       let historyResult,quoteResult;
       if(candlesOnly){
-        [historyResult]=await Promise.allSettled([requestJson(url)]);
+        [historyResult]=await Promise.allSettled([requestJson(url,options)]);
         quoteResult={status:"rejected"};
       }else{
         // Candle response is sufficient for initial rendering. Live LTP arrives on the independent WebSocket.
@@ -228,11 +280,11 @@
     const tf=TIMEFRAMES[timeframe];
     if(!tf) throw new Error("Unsupported timeframe: "+timeframe);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date||"")) || Number.isNaN(Date.parse(date+"T00:00:00Z"))) throw new Error("Choose a valid trading date.");
-    const instrument=await getInstrument(normalized);
+    const instrument=await getInstrument(normalized,options);
     const [unit,interval,days,duration]=tf;
     const from=istDate(new Date(Date.parse(date+"T00:00:00+05:30")-days*86_400_000));
     const url="/api/upstox/candles?instrument_key="+encodeURIComponent(instrument.instrument_key)+"&unit="+encodeURIComponent(unit)+"&interval="+encodeURIComponent(interval)+"&to_date="+encodeURIComponent(date)+"&from_date="+encodeURIComponent(from)+(options.forceRefresh?"&fresh=true":"");
-    const history=await requestJson(url);
+    const history=await requestJson(url,options);
     const source=history?.data?.candles||[];
     const candles=source.map(c=>({time:c[0],timestamp:Date.parse(c[0]),open:Number(c[1]),high:Number(c[2]),low:Number(c[3]),close:Number(c[4]),volume:c[5]==null?null:Number(c[5])}))
       .filter(c=>Number.isFinite(c.timestamp)&&[c.open,c.high,c.low,c.close].every(Number.isFinite))

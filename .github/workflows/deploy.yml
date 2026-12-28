@@ -31,6 +31,8 @@ jobs:
           node --check replay.js
           node --check live.js
           node --check original.js
+          node --check tests/trade-plan.test.cjs
+          node tests/trade-plan.test.cjs
           node --check original-replay.js
           node --check original-live-stream.js
           node --check tests/original-live-stream.test.cjs

@@ -21,4 +21,15 @@ assert.ok(replay.includes("if(group?.length&&!isToday){modelShowCandles(group,\"
 assert.ok(replay.includes('Could not load "+selected'));
 assert.ok(!replay.includes("dateSelect.value=Object.keys(modelReplayGroups)"));
 assert.ok(html.includes("original-replay.js?v=manual-today-force-refresh-20261228"));
+
+const original=fs.readFileSync("original.js","utf8");
+assert.ok(original.includes('ALIGNMENT_TIMEFRAMES=["1m","5m","15m","30m","1h","2h","4h","1D","1W"]'),"alignment must independently cover every supported chart timeframe");
+assert.ok(original.includes("alignmentSignalForBars(bars)"),"each timeframe must use the shared main-chart calculation");
+assert.ok(original.includes("const s=score(x)"),"alignment must use the same scoring pipeline as the main chart");
+assert.ok(original.includes("signal(s.overall)"),"alignment must use the same signal thresholds as the main chart");
+assert.ok(original.includes("alignmentCompletedBars"),"non-selected timeframes must exclude candles not completed at the selected as-of time");
+assert.ok(original.includes('if(tf===state.tf)return selectedBars'),"selected timeframe alignment must use the exact bars shown in the main chart");
+assert.ok(html.includes('class="replay-alignment-grid"')&&html.includes('class="panel alignment-panel"'),"trend alignment must be beside historical replay");
+assert.ok(html.includes('id="alignmentStatus"'),"alignment must explain unavailable timeframe data");
+
 console.log("Today's date rollback checks passed: TODAY is selectable, manual date loads bypass caches, and fetch errors remain visible.");

@@ -257,8 +257,8 @@ function scannerCacheKey(tf=state.tf,mode=scannerMode()){return SCANNER_CACHE_KE
 function renderOpportunityResults(results,meta={}){
  const rows=$("opportunityRows"),researchRows=$("retracementRows"),status=$("scannerStatus");if(!rows)return;
  const mode=meta.mode||scannerMode();
- const pullbacks=(meta.pullbackResults||[]).slice().sort((a,b)=>b.score-a.score).slice(0,5);
- const aligned=(meta.alignmentResults||[]).slice().sort((a,b)=>b.score-a.score).slice(0,5);
+ const pullbacks=(meta.pullbackResults||[]).slice().sort((a,b)=>b.score-a.score).slice(0,10);
+ const aligned=(meta.alignmentResults||[]).slice().sort((a,b)=>b.score-a.score).slice(0,10);
  const renderRows=(items,empty)=>items.length?items.map(x=>'<tr><td><button class="scanner-symbol" data-symbol="'+x.symbol+'">'+x.symbol+'</button></td><td>₹'+Number(x.price).toLocaleString("en-IN",{maximumFractionDigits:2})+'</td><td class="'+(x.direction==="BULLISH"?"scanner-buy":"scanner-sell")+'">'+(x.direction||"—")+'</td><td class="scanner-score">'+x.score+'/100</td><td>'+String(x.why||"").replace(/[<>]/g,"")+'</td></tr>').join(""):'<tr><td colspan="5">'+empty+'</td></tr>';
  rows.innerHTML=renderRows(pullbacks,"No higher-timeframe aligned pullback candidates found in this scan.");
  if(researchRows)researchRows.innerHTML=renderRows(aligned,"No stocks currently show complete timeframe alignment.");
@@ -345,7 +345,7 @@ async function scanModelOpportunities(){
  try{
   for(let i=0;i<candidates.length;i+=3)await Promise.all(candidates.slice(i,i+3).map(prefilterWorker));
   prefiltered.sort((a,b)=>Math.abs(b.score-50)-Math.abs(a.score-50));
-  const shortlist=prefiltered.slice(0,12),pullbackResults=[],alignmentResults=[];
+  const shortlist=prefiltered.slice(0,24),pullbackResults=[],alignmentResults=[];
   if(rows)rows.innerHTML='<tr><td colspan="5">Stage 2/2 · detailed nine-timeframe analysis · '+shortlist.length+' candidates…</td></tr>';
   if(status)status.textContent="Stage 2/2 · retracement and full-alignment analysis · "+shortlist.length+" shortlisted stocks…";
   let detailed=0;
@@ -362,7 +362,7 @@ async function scanModelOpportunities(){
   };
   for(let i=0;i<shortlist.length;i+=2)await Promise.all(shortlist.slice(i,i+2).map(fullWorker));
   pullbackResults.sort((a,b)=>b.score-a.score);alignmentResults.sort((a,b)=>b.score-a.score);
-  const selectedPullbacks=pullbackResults.slice(0,5),selectedAlignments=alignmentResults.slice(0,5);
+  const selectedPullbacks=pullbackResults.slice(0,10),selectedAlignments=alignmentResults.slice(0,10);
   const snapshot={savedAt:new Date().toISOString(),asOf:new Date(scanAsOf).toISOString(),timeframe:scanTf,mode,pullbackResults:selectedPullbacks,alignmentResults:selectedAlignments,unavailable:failures.length,analysed:completed,shortlisted:shortlist.length};
   try{localStorage.setItem(scannerCacheKey(scanTf,mode),JSON.stringify(snapshot));}catch{}
   if(runId===scannerRunSequence&&scannerMode()===mode){

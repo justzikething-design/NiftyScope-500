@@ -86,19 +86,12 @@
     const normalized=String(symbol||"").trim().toUpperCase();
     if(!normalized)throw new Error("Enter an NSE trading symbol or company name.");
     if(instrumentCache.has(normalized))return instrumentCache.get(normalized);
-    // The NSE constituent CSV is supplementary. It must never block market data
-    // when NSE temporarily rejects the request or its edge cache is unavailable.
-    let local=null;
-    try {
-      const directory=await getStockDirectory();
-      local=directory.stocks.find(x=>x.symbol===normalized)||null;
-    } catch(e) {
-      // Fall through to Upstox's instrument search for the requested symbol.
-    }
-    if(local?.instrumentKey){const match={segment:"NSE_EQ",instrument_type:"EQ",trading_symbol:local.symbol,name:local.name,instrument_key:local.instrumentKey,isin:local.isin};instrumentCache.set(normalized,match);return match;}
+    // Resolve the instrument key directly through Upstox. The NSE constituent
+    // CSV contains names/symbols but no instrument_key, so waiting for it here
+    // only delays the market-data request (especially on a cold market open).
     const rows=await searchStocks(normalized);
     const match=rows.find(x=>x.symbol===normalized)||rows.find(x=>x.name.toUpperCase()===normalized)||rows.find(x=>x.name.toUpperCase().includes(normalized));
-    if(!match)throw new Error("No matching NSE-listed equity found for "+normalized+". Try its trading symbol or company name.");
+    if(!match)throw new Error("No matching NSE-listed equity found for "+normalized+". Upstox instrument search returned no matching instrument.");
     const result={segment:"NSE_EQ",instrument_type:match.instrument_type||"EQ",trading_symbol:match.symbol,name:match.name,instrument_key:match.instrumentKey,isin:match.isin};
     instrumentCache.set(normalized,result);instrumentCache.set(match.symbol,result);
     return result;

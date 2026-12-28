@@ -123,7 +123,7 @@ function render(){let x=calc();if(!x){$("lastPrice").textContent="—";$("priceC
 const ALIGNMENT_TIMEFRAMES=["1m","5m","15m","30m","1h","2h","4h","1D","1W"];
 const alignmentDataCache=new Map();
 const alignmentInFlight=new Map();
-let alignmentRequestSequence=0;
+let alignmentRequestSequence=0,alignmentAbortController=null;
 const ALIGNMENT_DURATION={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"2h":7200000,"4h":14400000,"1D":86400000,"1W":604800000};
 // Live alignment always uses one shared wall-clock cutoff, never the currently selected chart's last candle.
 // Historical replay uses the close of the selected replay candle as its common as-of point.
@@ -174,7 +174,7 @@ function alignmentSignalForBars(bars){
   return {signal:signal(s.overall),score:s.overall,count:state.bars.length,overall:s.overall};
  }finally{state.bars=previous;}
 }
-async function getAlignmentBars(symbol,tf,asOf,selectedBars=null,forceLive=false){
+async function getAlignmentBars(symbol,tf,asOf,selectedBars=null,forceLive=false,signal=null){
  if(!forceLive&&symbol===state.symbol&&tf===state.tf&&Array.isArray(selectedBars)&&selectedBars.length)return selectedBars;
  const historical=!forceLive&&state.replayMode!=="live";
  const date=alignmentDate(asOf);
@@ -186,8 +186,8 @@ async function getAlignmentBars(symbol,tf,asOf,selectedBars=null,forceLive=false
  if(alignmentInFlight.has(requestKey))return alignmentInFlight.get(requestKey);
  const task=(async()=>{
   const data=historical
-   ? await window.NiftyScopePrivate.getHistoricalMarket(symbol,tf,date)
-   : await window.NiftyScopePrivate.getMarket(symbol,tf,{candlesOnly:true});
+   ? await window.NiftyScopePrivate.getHistoricalMarket(symbol,tf,date,{signal})
+   : await window.NiftyScopePrivate.getMarket(symbol,tf,{candlesOnly:true,signal});
   const raw=Array.isArray(data?.candles)?data.candles:[];
   if(!raw.length)throw new Error("No "+tf+" candles returned");
   alignmentDataCache.set(cacheKey,{bucket,bars:raw});
@@ -207,13 +207,16 @@ function renderBaseTrendAlignment(){
 async function loadMultiTimeframeTrendAlignment(){
  const panel=$("alignment");
  if(!panel||!window.NiftyScopePrivate?.getMarket||!state.symbol)return;
+ if(alignmentAbortController)alignmentAbortController.abort();
+ alignmentAbortController=new AbortController();
+ const signal=alignmentAbortController.signal;
  const sequence=++alignmentRequestSequence,symbol=state.symbol,selectedTf=state.tf;
  const asOf=alignmentAsOf(),selectedBars=(state.bars||[]).map(c=>({...c}));
  const historical=state.replayMode!=="live";
  if(!historical){const selectedKey=symbol+"|"+selectedTf+"|LIVE";alignmentDataCache.set(selectedKey,{bucket:alignmentBucketKey(selectedTf,asOf),bars:selectedBars.filter(c=>!c.forming)});}
  const results=await Promise.all(ALIGNMENT_TIMEFRAMES.map(async tf=>{
   try{
-   const bars=await getAlignmentBars(symbol,tf,asOf,selectedBars,false);
+   const bars=await getAlignmentBars(symbol,tf,asOf,selectedBars,false,signal);
    if(!bars||bars.length<50)return {tf,signal:"N/A",score:null,count:bars?.length||0,reason:"Need at least 50 completed candles"};
    return {tf,...alignmentSignalForBars(bars)};
   }catch(e){return {tf,signal:"N/A",score:null,count:0,reason:e?.message||"Data unavailable"};}
@@ -246,38 +249,56 @@ loadModelStockDirectory();
 
 
 
-const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v5-exact-alignment";
+const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v6-retracement-research";
 let scannerRunSequence=0;
 function scannerMode(){return $("scannerMode")?.value==="swing"?"swing":"intraday";}
 function scannerCacheKey(tf=state.tf,mode=scannerMode()){return SCANNER_CACHE_KEY+"-"+mode+"-"+String(tf||"1m");}
 function renderOpportunityResults(results,meta={}){
- const rows=$("opportunityRows"),status=$("scannerStatus");if(!rows)return;
+ const rows=$("opportunityRows"),researchRows=$("retracementRows"),status=$("scannerStatus");if(!rows)return;
  const mode=meta.mode||scannerMode();
  const actionable=(results||[]).filter(x=>x.signal==="BUY"||(mode==="intraday"&&x.signal==="SELL"));
  const buys=actionable.filter(x=>x.signal==="BUY").sort((a,b)=>b.score-a.score).slice(0,20);
  const sells=actionable.filter(x=>x.signal==="SELL").sort((a,b)=>a.score-b.score).slice(0,5);
  const sorted=[...buys,...sells];
- rows.innerHTML=sorted.length?sorted.map(x=>'<tr><td><button class="scanner-symbol" data-symbol="'+x.symbol+'">'+x.symbol+'</button></td><td>₹'+Number(x.price).toLocaleString("en-IN",{maximumFractionDigits:2})+'</td><td class="'+(x.signal==="BUY"?"scanner-buy":"scanner-sell")+'">'+x.signal+'</td><td class="scanner-score">'+x.score+'/100</td><td>'+String(x.why||"").replace(/[<>]/g,"")+'</td></tr>').join(""):'<tr><td colspan="5">No confirmed '+(mode==="swing"?"3–5 day BUY":"intraday BUY / SELL")+' signals in the latest scan. Wait for better conditions and scan again.</td></tr>';
- if(status)status.textContent=meta.status||"Last scan · "+(meta.timeframe||state.tf)+" · "+(meta.savedAt?new Date(meta.savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"time unavailable")+" · "+buys.length+" BUY"+(mode==="intraday"?" · "+sells.length+" SELL":"");
+ rows.innerHTML=sorted.length?sorted.map(x=>'<tr><td><button class="scanner-symbol" data-symbol="'+x.symbol+'">'+x.symbol+'</button></td><td>₹'+Number(x.price).toLocaleString("en-IN",{maximumFractionDigits:2})+'</td><td class="'+(x.signal==="BUY"?"scanner-buy":"scanner-sell")+'">'+x.signal+'</td><td class="scanner-score">'+x.score+'/100</td><td>'+String(x.why||"").replace(/[<>]/g,"")+'</td></tr>').join(""):'<tr><td colspan="5">No confirmed '+(mode==="swing"?"3–5 day BUY":"intraday BUY / SELL")+' signals in the latest scan.</td></tr>';
+ const research=(meta.researchResults||[]).slice().sort((a,b)=>b.researchScore-a.researchScore).slice(0,10);
+ if(researchRows)researchRows.innerHTML=research.length?research.map(x=>'<tr><td><button class="scanner-symbol" data-symbol="'+x.symbol+'">'+x.symbol+'</button></td><td>₹'+Number(x.price).toLocaleString("en-IN",{maximumFractionDigits:2})+'</td><td class="scanner-score">'+String(x.trend||"RETRACE WATCH")+'</td><td class="scanner-score">'+x.researchScore+'/100</td><td>'+String(x.why||"").replace(/[<>]/g,"")+'</td></tr>').join(""):'<tr><td colspan="5">No clear higher-timeframe trend with a 1m/5m retracement condition in this scan.</td></tr>';
+ if(status)status.textContent=meta.status||"Last scan · "+(meta.timeframe||state.tf)+" · "+(meta.savedAt?new Date(meta.savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"time unavailable")+" · "+buys.length+" BUY"+(mode==="intraday"?" · "+sells.length+" SELL":"")+" · "+research.length+" research watches";
 }
 function restoreOpportunitySnapshot(tf=state.tf,mode=scannerMode()){
  try{const saved=JSON.parse(localStorage.getItem(scannerCacheKey(tf,mode))||"null");
-  if(saved&&Array.isArray(saved.results))renderOpportunityResults(saved.results,{timeframe:tf,mode,savedAt:saved.savedAt,status:"Showing saved "+(mode==="swing"?"3–5 day":"intraday")+" scan · "+(saved.savedAt?new Date(saved.savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST":"")});
+  if(saved&&Array.isArray(saved.results))renderOpportunityResults(saved.results,{timeframe:tf,mode,savedAt:saved.savedAt,status:"Showing saved "+(mode==="swing"?"3–5 day":"intraday")+" scan · "+(saved.savedAt?new Date(saved.savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST":""),researchResults:saved.researchResults||[]});
   else renderOpportunityResults([],{timeframe:tf,mode,status:"Ready · run a manual "+(mode==="swing"?"3–5 day BUY":"intraday BUY / SELL")+" scan"});
  }catch{renderOpportunityResults([],{timeframe:tf,mode,status:"No saved actionable signals for this setup yet"});}
 }
 function classifyScannerTimeframe(result){
- const signal=String(result?.signal||"");
+ const signal=String(result?.signal||"").toUpperCase();
  if(signal.includes("BUY"))return "BUY";
  if(signal.includes("SELL"))return "SELL";
+ if(signal.includes("NEUTRAL"))return "NEUTRAL";
  return signal==="N/A"?"UNKNOWN":"MIXED";
 }
-// The scanner consumes the exact same candles, cutoff, calc(), score() and signal() as the
-// visible Trend Alignment panel. It deliberately does not call the separate server scorer.
-async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({forceLive:true})){
- const frames=["5m","15m","1h","4h","1D"],evaluations={},errors=[];
+function scannerTrendDirection(evaluations){
+ const high=["1h","4h","1D"].map(tf=>evaluations[tf]).filter(Boolean);
+ const buys=high.filter(x=>x.state==="BUY").length,sells=high.filter(x=>x.state==="SELL").length;
+ if(buys>=2)return {direction:"BULLISH",count:buys,confidence:high.filter(x=>x.state==="BUY").reduce((s,x)=>s+x.score,0)/buys};
+ if(sells>=2)return {direction:"BEARISH",count:sells,confidence:high.filter(x=>x.state==="SELL").reduce((s,x)=>s+(100-x.score),0)/sells};
+ return {direction:"MIXED",count:Math.max(buys,sells),confidence:0};
+}
+async function scannerPrefilterSymbol(symbol,asOf){
+ const bars=await getAlignmentBars(symbol,"1h",asOf,null,true);
+ if(!Array.isArray(bars)||bars.length<50)throw new Error("1H has only "+(bars?.length||0)+" completed candles");
+ const reading=alignmentSignalForBars(bars),stateName=classifyScannerTimeframe(reading);
+ if(stateName!=="BUY"&&stateName!=="SELL")return null;
+ return {symbol,state:stateName,score:reading.score,price:Number(bars.at(-1).close),bars:bars.length};
+}
+// Full evaluation is deliberately reserved for a small shortlist. The broad 100-stock
+// pass uses one 1H request per symbol; shortlisted stocks then receive 1m/5m/15m/4h/1D checks.
+async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({forceLive:true}),prefilter=null){
+ const frames=["1m","5m","15m","1h","4h","1D"],evaluations={},errors=[];
  for(const tf of frames){
   try{
+   if(tf==="1h"&&prefilter){evaluations[tf]={...prefilter,state:prefilter.state};continue;}
    const bars=await getAlignmentBars(symbol,tf,asOf,null,true);
    if(!Array.isArray(bars)||bars.length<50)throw new Error(tf+" has only "+(bars?.length||0)+" completed candles");
    const reading=alignmentSignalForBars(bars);
@@ -285,67 +306,55 @@ async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({for
    evaluations[tf]={...reading,state:classifyScannerTimeframe(reading),price:Number(bars.at(-1).close),bars:bars.length};
   }catch(e){errors.push(tf+": "+(e?.message||"data unavailable"));}
  }
- const required=["5m","15m","1h","4h","1D"];
+ const required=["1m","5m","15m","1h","4h","1D"];
  const missing=required.filter(tf=>!evaluations[tf]);
  if(missing.length)return {error:errors.join(" | ")||"Missing timeframe data: "+missing.join(", "),evaluations};
- const low5=evaluations["5m"].state,low15=evaluations["15m"].state;
- const high=[evaluations["1h"],evaluations["4h"],evaluations["1D"]];
- const highBuys=high.filter(x=>x.state==="BUY").length;
- const highSells=high.filter(x=>x.state==="SELL").length;
- const lowPullbacks=[low5,low15].filter(x=>x==="MIXED"||x==="SELL").length;
- const highScore=high.reduce((sum,x)=>sum+x.score,0)/high.length;
- const baseScore=highScore*.65+evaluations["15m"].score*.2+evaluations["5m"].score*.15;
- let signal="WATCH",score=0;
- if(mode==="intraday"){
-  const buyAligned=(low5==="MIXED"||low5==="BUY")&&low15==="BUY"&&highBuys>=2;
-  const sellAligned=(low5==="MIXED"||low5==="SELL")&&low15==="SELL"&&highSells>=2;
-  if(buyAligned){signal="BUY";score=Math.round(Math.min(100,Math.max(0,baseScore+10+(low5==="MIXED"?8:5)+highBuys*7)));}
-  else if(sellAligned){signal="SELL";score=Math.round(Math.min(100,Math.max(0,(100-baseScore)+10+(low5==="MIXED"?8:5)+highSells*7)));}
- }else{
-  const aligned=highBuys===3&&lowPullbacks>=1;
-  if(aligned){signal="BUY";score=Math.round(Math.min(100,Math.max(0,baseScore+lowPullbacks*8+highBuys*8)));}
- }
- const why="5m "+evaluations["5m"].signal+" · 15m "+evaluations["15m"].signal+" · 1H "+evaluations["1h"].signal+" · 4H "+evaluations["4h"].signal+" · 1D "+evaluations["1D"].signal;
- const price=Number(evaluations["5m"].price||evaluations["15m"].price);
- const primary=mode==="intraday"?evaluations["15m"]:evaluations["1h"];
- return {symbol,signal,score,price,why,mode,asOf,timeframes:Object.fromEntries(required.map(tf=>[tf,{state:evaluations[tf].state,signal:evaluations[tf].signal,score:evaluations[tf].score,price:evaluations[tf].price,bars:evaluations[tf].bars}])),analysis:{summary:why,highTimeframeBuys:highBuys,highTimeframeSells:highSells,lowTimeframePullbacks:lowPullbacks},primary};
-}
-async function scanModelOpportunities(){
- const mode=scannerMode(),scanTf="5m+15m+1h+4h+1D",scanAsOf=Date.now(),runId=++scannerRunSequence,btn=$("scanOpportunitiesBtn"),status=$("scannerStatus"),rows=$("opportunityRows");
+ const highTrend=scannerTrendDirection(evaluations);
+ const high=["1h","4h","1D"].map(tf=>evaluations[tf]);
+ const highBuys=high.filter(x=>x.state==="BUY").length,highSells=high.filter(x=>x.state==="SELL").length;
+ const low=["1m","5m"].map(tf=>evaluations[tf]);
+ const lowPullbacks=low.filter(x=>highTrend.direction==="BULLISH"?(x.state==="SELL"||x.state==="NEUTRAL"||x.state==="MIXED"):(highTrend.direction==="BEARISH"?(x.state==="BUY"||x.state==="NEUTRAL"||x.state==="MIXED"):false)).length;
+ const highScore=high.reduce((sum,x)=>sum+(highTrend.direction==="BEARISH"?100-x.score:x.score),0)/high.length;async function scanModelOpportunities(){
+ const mode=scannerMode(),scanTf="1m+5m+15m+1h+4h+1D",scanAsOf=alignmentAsOf({forceLive:true}),runId=++scannerRunSequence,btn=$("scanOpportunitiesBtn"),status=$("scannerStatus"),rows=$("opportunityRows");
  if(!window.NiftyScopePrivate){if(status)status.textContent="Scanner stopped: market-data module is unavailable.";return;}
  if(btn){btn.disabled=true;btn.textContent="Scanning…";}
- if(rows)rows.innerHTML='<tr><td colspan="5">Checking up to 100 NSE stocks and evaluating technical conditions…</td></tr>';
- if(status)status.textContent="Starting multi-timeframe scan · 5m, 15m, 1H, 4H and 1D…";
- const results=[],failures=[];let completed=0,validData=0;
+ if(rows)rows.innerHTML='<tr><td colspan="5">Screening 100 stocks for a directional 1H trend…</td></tr>';
+ if(status)status.textContent="Stage 1/2 · broad 1H trend screen · 100 stocks…";
+ const failures=[],prefiltered=[];let completed=0,validData=0;
  const candidates=SCANNER_SYMBOLS.slice(0,SCANNER_TARGET);
- const worker=async symbol=>{
-  try{
-   const scored=await scannerEvaluateMultiTimeframe(symbol,mode,scanAsOf);
-   if(scored.error)throw new Error(scored.error);
-   validData++;
-   if(Number(scored.price)>0&&Number(scored.price)<=SCANNER_PRICE_CEILING)results.push(scored);
-   else if(Number(scored.price)>SCANNER_PRICE_CEILING)failures.push(symbol+": above ₹"+SCANNER_PRICE_CEILING+" price limit");
-  }catch(e){failures.push(symbol+": "+(e?.message||"unknown data error"));}
-  finally{
-   completed++;
-   if(runId===scannerRunSequence&&status)status.textContent="Scanning "+completed+"/"+candidates.length+" · "+validData+" stocks have enough candles · checking signals…";
-  }
+ const prefilterWorker=async symbol=>{
+  try{const item=await scannerPrefilterSymbol(symbol,scanAsOf);if(item&&Number(item.price)>0&&Number(item.price)<=SCANNER_PRICE_CEILING)prefiltered.push(item);else if(item&&Number(item.price)>SCANNER_PRICE_CEILING)failures.push(symbol+": above ₹"+SCANNER_PRICE_CEILING+" price limit");}
+  catch(e){failures.push(symbol+": "+(e?.message||"1H data unavailable"));}
+  finally{completed++;if(runId===scannerRunSequence&&status)status.textContent="Stage 1/2 · "+completed+"/"+candidates.length+" screened · "+prefiltered.length+" directional candidates";}
  };
  try{
-  for(let i=0;i<candidates.length;i+=2){
-   await Promise.all(candidates.slice(i,i+2).map(worker));
-   if(i+2<candidates.length)await new Promise(resolve=>setTimeout(resolve,250));
-  }
+  for(let i=0;i<candidates.length;i+=3){await Promise.all(candidates.slice(i,i+3).map(prefilterWorker));}
+  prefiltered.sort((a,b)=>Math.abs(b.score-50)-Math.abs(a.score-50));
+  const shortlist=prefiltered.slice(0,12),results=[],researchResults=[];
+  if(rows)rows.innerHTML='<tr><td colspan="5">Stage 2/2 · detailed 1m, 5m, 15m, 1H, 4H and 1D evaluation · '+shortlist.length+' candidates…</td></tr>';
+  if(status)status.textContent="Stage 2/2 · detailed retracement and trend analysis · "+shortlist.length+" shortlisted stocks…";
+  let detailed=0;
+  const fullWorker=async item=>{
+   try{
+    const scored=await scannerEvaluateMultiTimeframe(item.symbol,mode,scanAsOf,item);
+    if(scored.error)throw new Error(scored.error);
+    validData++;
+    if(Number(scored.price)>0&&Number(scored.price)<=SCANNER_PRICE_CEILING){
+     if(scored.signal==="BUY"||(mode==="intraday"&&scored.signal==="SELL"))results.push(scored);
+     if(scored.research)researchResults.push(scored.research);
+    }
+   }catch(e){failures.push(item.symbol+": "+(e?.message||"detailed timeframe data unavailable"));}
+   finally{detailed++;if(runId===scannerRunSequence&&status)status.textContent="Stage 2/2 · "+detailed+"/"+shortlist.length+" detailed · "+researchResults.length+" retracement research candidates";}
+  };
+  for(let i=0;i<shortlist.length;i+=2){await Promise.all(shortlist.slice(i,i+2).map(fullWorker));}
   const actionable=results.filter(x=>x.signal==="BUY"||(mode==="intraday"&&x.signal==="SELL"));
-  const snapshot={savedAt:new Date().toISOString(),asOf:new Date(scanAsOf).toISOString(),timeframe:scanTf,mode,results:actionable,unavailable:failures.length,analysed:completed,validData};
+  researchResults.sort((a,b)=>b.researchScore-a.researchScore);
+  const snapshot={savedAt:new Date().toISOString(),asOf:new Date(scanAsOf).toISOString(),timeframe:scanTf,mode,results:actionable,researchResults:researchResults.slice(0,10),unavailable:failures.length,analysed:completed,shortlisted:shortlist.length,validData};
   try{localStorage.setItem(scannerCacheKey(scanTf,mode),JSON.stringify(snapshot));}catch{}
   if(runId===scannerRunSequence&&scannerMode()===mode){
-   let finalStatus;
-   if(actionable.length)finalStatus="Scan complete · "+validData+" stocks evaluated · "+actionable.length+" actionable signals · "+new Date(snapshot.savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST";
-   else if(validData===0)finalStatus="Scan failed · no usable candle data received. "+(failures[0]||"Check Upstox connection, token and API limits.");
-   else finalStatus="Scan complete · "+validData+" stocks evaluated · no setup passed the current filters"+(failures.length?" · "+failures.length+" stocks unavailable":"")+".";
-   renderOpportunityResults(actionable,{timeframe:scanTf,mode,savedAt:snapshot.savedAt,status:finalStatus});
-   if(!actionable.length&&failures.length&&status)status.textContent=finalStatus+" First issue: "+failures.slice(0,2).join(" | ");
+   const finalStatus="Scan complete · "+completed+"/"+candidates.length+" screened · "+shortlist.length+" detailed · "+actionable.length+" actionable · "+snapshot.researchResults.length+" retracement research watches"+(failures.length?" · "+failures.length+" data gaps":"")+" · "+new Date(snapshot.savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST";
+   renderOpportunityResults(actionable,{timeframe:scanTf,mode,savedAt:snapshot.savedAt,status:finalStatus,researchResults:snapshot.researchResults});
+   if(!actionable.length&&!snapshot.researchResults.length&&failures.length&&status)status.textContent=finalStatus+" First issue: "+failures.slice(0,2).join(" | ");
   }
  }catch(e){
   if(runId===scannerRunSequence&&status)status.textContent="Scanner error: "+(e?.message||"Unknown error");

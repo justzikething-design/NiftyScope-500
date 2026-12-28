@@ -1,5 +1,6 @@
 (() => {
   const instrumentCache = new Map();
+  const instrumentPromises = new Map();
   let universeCache = null;
   let universeFailureUntil = 0;
   let universeFailureMessage = "";
@@ -81,7 +82,7 @@
       .map(x=>({symbol:String(x.trading_symbol||"").toUpperCase(),name:x.name||x.short_name||x.trading_symbol,instrumentKey:x.instrument_key,isin:x.isin||"",instrument_type:x.instrument_type}))
       .filter(x=>x.symbol);
   }
-  async function getInstrument(symbol) {
+  async function resolveInstrument(symbol) {
     const normalized=String(symbol||"").trim().toUpperCase();
     if(!normalized)throw new Error("Enter an NSE trading symbol or company name.");
     if(instrumentCache.has(normalized))return instrumentCache.get(normalized);
@@ -101,6 +102,14 @@
     const result={segment:"NSE_EQ",instrument_type:match.instrument_type||"EQ",trading_symbol:match.symbol,name:match.name,instrument_key:match.instrumentKey,isin:match.isin};
     instrumentCache.set(normalized,result);instrumentCache.set(match.symbol,result);
     return result;
+  }
+  function getInstrument(symbol) {
+    const normalized=String(symbol||"").trim().toUpperCase();
+    if(instrumentCache.has(normalized))return Promise.resolve(instrumentCache.get(normalized));
+    if(instrumentPromises.has(normalized))return instrumentPromises.get(normalized);
+    const pending=resolveInstrument(normalized).finally(()=>instrumentPromises.delete(normalized));
+    instrumentPromises.set(normalized,pending);
+    return pending;
   }
   function normalizeQuote(body, instrumentKey) {
     const rows = body?.data || {};

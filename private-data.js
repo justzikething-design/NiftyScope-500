@@ -230,7 +230,7 @@
     writeMarketCache(normalized,timeframe,result);
     return result;
   }
-  async function getHistoricalMarket(symbol,timeframe,date) {
+  async function getHistoricalMarket(symbol,timeframe,date,options={}) {
     const normalized=String(symbol||"").trim().toUpperCase();
     const tf=TIMEFRAMES[timeframe];
     if(!tf) throw new Error("Unsupported timeframe: "+timeframe);
@@ -238,7 +238,7 @@
     const instrument=await getInstrument(normalized);
     const [unit,interval,days,duration]=tf;
     const from=istDate(new Date(Date.parse(date+"T00:00:00+05:30")-days*86_400_000));
-    const url="/api/upstox/candles?instrument_key="+encodeURIComponent(instrument.instrument_key)+"&unit="+encodeURIComponent(unit)+"&interval="+encodeURIComponent(interval)+"&to_date="+encodeURIComponent(date)+"&from_date="+encodeURIComponent(from);
+    const url="/api/upstox/candles?instrument_key="+encodeURIComponent(instrument.instrument_key)+"&unit="+encodeURIComponent(unit)+"&interval="+encodeURIComponent(interval)+"&to_date="+encodeURIComponent(date)+"&from_date="+encodeURIComponent(from)+(options.forceRefresh?"&fresh=true":"");
     const history=await requestJson(url);
     const source=history?.data?.candles||[];
     const candles=source.map(c=>({time:c[0],timestamp:Date.parse(c[0]),open:Number(c[1]),high:Number(c[2]),low:Number(c[3]),close:Number(c[4]),volume:c[5]==null?null:Number(c[5])}))

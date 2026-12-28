@@ -51,20 +51,35 @@
    if(!r.ok)throw new Error(auth.error||"Feed authorization failed");
    await new Promise((resolve,reject)=>{
     const ws=new WebSocket(auth.url);socket=ws;ws.binaryType="arraybuffer";
-    const timeout=setTimeout(()=>{if(run===generation&&socket===ws){try{ws.close();}catch{}reject(new Error("WebSocket connection timed out"));}},12000);
+    let opened=false,settled=false;
+    const finish=(error)=>{if(settled)return;settled=true;clearTimeout(timeout);if(error)reject(error);else resolve();};
+    const timeout=setTimeout(()=>{if(run===generation&&socket===ws){status("timeout","WebSocket handshake timed out after 12 seconds");try{ws.close();}catch{}finish(new Error("WebSocket connection timed out"));}},12000);
     ws.onopen=()=>{
-     if(run!==generation||socket!==ws){ws.close();return;}
-     clearTimeout(timeout);retryDelay=1000;connectedAt=Date.now();lastTickAt=0;
-     ws.send(encoder.encode(JSON.stringify({guid:"niftyscope-"+Date.now(),method:"sub",data:{mode:"ltpc",instrumentKeys:[key]}})));
-     status("connected","WebSocket subscribed; waiting for exchange ticks");resolve();
+     if(run!==generation||socket!==ws){try{ws.close();}catch{}finish(new Error("Connection superseded"));return;}
+     opened=true;retryDelay=1000;connectedAt=Date.now();lastTickAt=0;
+     try{
+      ws.send(encoder.encode(JSON.stringify({guid:"niftyscope-"+Date.now(),method:"sub",data:{mode:"ltpc",instrumentKeys:[key]}})));
+      status("connected","WebSocket subscribed; waiting for exchange ticks");finish();
+     }catch(e){status("subscription-error",e.message);try{ws.close();}catch{}finish(e);}
     };
     ws.onmessage=async ev=>{
      if(run!==generation||socket!==ws)return;
      try{const buffer=ev.data instanceof Blob?await ev.data.arrayBuffer():ev.data;if(run!==generation||socket!==ws)return;for(const q of decodeResponse(new Uint8Array(buffer))){if(q.instrumentKey!==key)continue;lastTickAt=Date.now();latest={...q,symbol,receivedAt:lastTickAt,source:"Upstox WebSocket"};status("connected","Live exchange ticks received · "+symbol);}}
      catch(e){if(run===generation)status("decode-error",e.message);}
     };
-    ws.onerror=()=>{clearTimeout(timeout);if(run===generation){status("error","WebSocket transport error; reconnecting");try{ws.close();}catch{}}};
-    ws.onclose=()=>{clearTimeout(timeout);if(socket===ws)socket=null;if(run===generation&&!manual){status("reconnecting","Stream disconnected; retrying automatically");schedule();}};
+    ws.onerror=()=>{
+     if(run!==generation)return;
+     status("socket-error","Upstox WebSocket transport error"+(opened?"; reconnecting":" during initial handshake"));
+     try{ws.close();}catch{}
+     if(!opened)finish(new Error("Upstox WebSocket handshake failed before opening."));
+    };
+    ws.onclose=ev=>{
+     clearTimeout(timeout);if(socket===ws)socket=null;
+     if(run===generation&&!manual){
+      if(!opened)finish(new Error("Upstox closed the WebSocket before it opened (code "+(ev?.code??"unknown")+")."));
+      else{status("reconnecting","Stream disconnected (code "+(ev?.code??"unknown")+"); retrying automatically");schedule();}
+     }
+    };
    });
   }catch(e){if(run===generation&&!manual){status("reconnecting",e.message);schedule();}}
   finally{if(openingRun===run)openingRun=null;}
@@ -73,7 +88,7 @@
  function stop(){generation++;manual=true;openingRun=null;if(retryTimer)clearTimeout(retryTimer);retryTimer=null;if(pulseTimer)clearInterval(pulseTimer);pulseTimer=null;if(sessionTimer)clearInterval(sessionTimer);sessionTimer=null;if(watchdogTimer)clearInterval(watchdogTimer);watchdogTimer=null;connectedAt=0;lastTickAt=0;if(socket){const s=socket;socket=null;s.close();}latest=null;lastDelivered=null;}
  function start(symbol,callbacks={}){
   const sym=String(symbol||"").trim().toUpperCase();if(!sym)return;
-  if(activeSymbol===sym&&socket&&socket.readyState<=1){handlers=callbacks;return;}
+  if(activeSymbol===sym&&!manual&&(openingRun===generation||retryTimer||(socket&&socket.readyState<=1))){handlers=callbacks;return;}
   stop();manual=false;activeSymbol=sym;handlers=callbacks;retryDelay=1000;
   if(window.NiftyScopePrivate.isMarketOpen())open();else status("closed","Waiting for the next NSE market session");
   pulseTimer=setInterval(()=>{if(!latest)return;const newTick=latest!==lastDelivered;if(newTick){lastDelivered=latest;handlers.onTick?.(latest);}handlers.onPulse?.(latest,{newTick,at:Date.now()});},1000);

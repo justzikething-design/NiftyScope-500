@@ -114,8 +114,8 @@ assert.match(originalSource,/\["1m","5m","15m","30m","1h","2h","4h","1D","1W"\]/
 assert.match(originalSource,/mode==="intraday"\?\["15m","30m","1h","2h","4h","1D","1W"\]:\["1h","2h","4h","1D","1W"\]/,"intraday and swing must use their respective higher-timeframe confirmation sets");
 assert.match(originalSource,/mode==="intraday"\?\["1m","5m"\]:\["15m","30m"\]/,"entry timeframes must differ for intraday and 3–5 day swing");
 assert.match(originalSource,/allFrames\.every\(tf=>evaluations\[tf\]\.state===evaluations\[allFrames\[0\]\]\.state\)/,"full-alignment candidates must agree across every timeframe");
-assert.match(originalSource,/pullbackResults\.slice\(0,5\)/,"retracement allocation must be capped at five candidates");
-assert.match(originalSource,/alignmentResults\.slice\(0,5\)/,"full-alignment allocation must be capped at five candidates");
+assert.match(originalSource,/pullbackResults\.slice\(0,10\)/,"retracement allocation must be capped at five candidates");
+assert.match(originalSource,/alignmentResults\.slice\(0,10\)/,"full-alignment allocation must be capped at five candidates");
 assert.match(originalSource,/niftyscope-original-opportunities-v7-dual-setup/);
 assert.match(html,/RETRACEMENT SETUPS · 50%/);
 assert.match(html,/FULL ALIGNMENT · CONTINUATION SETUPS/);

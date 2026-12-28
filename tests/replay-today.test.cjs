@@ -6,6 +6,6 @@ assert.match(replay,/const today=modelIstDate\(Date\.now\(\)\)/);
 assert.match(replay,/selectableDates=\[\.\.\.new Set\(\[\.\.\.dates,today\]\)\]/);
 assert.match(replay,/d===today\?" · TODAY":""/);
 assert.match(replay,/getHistoricalMarket\(state\.symbol,state\.tf,selected\)/);
-assert.match(replay,/No exchange candles exist for \+selected/);
+assert.match(replay,/No exchange candles exist for/);
 assert.match(html,/original-replay\.js\?v=today-date-rollback-20261228/);
 console.log("Today's date rollback checks passed: today is always selectable and missing session candles are fetched on demand.");

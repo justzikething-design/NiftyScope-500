@@ -183,7 +183,8 @@ async function getAlignmentBars(symbol,tf,asOf,selectedBars=null,forceLive=false
  const cached=alignmentDataCache.get(cacheKey);
  if(cached?.bucket===bucket)return alignmentCompletedBars(cached.bars,tf,asOf,!historical);
  const requestKey=cacheKey+"|"+bucket;
- if(alignmentInFlight.has(requestKey))return alignmentInFlight.get(requestKey);
+ const pendingAlignment=alignmentInFlight.get(requestKey);
+ if(pendingAlignment&&!pendingAlignment.signal?.aborted)return pendingAlignment.promise;
  const task=(async()=>{
   const data=historical
    ? await window.NiftyScopePrivate.getHistoricalMarket(symbol,tf,date,{signal})
@@ -196,9 +197,9 @@ async function getAlignmentBars(symbol,tf,asOf,selectedBars=null,forceLive=false
   if(!bars.length)throw new Error("No completed "+tf+" candles available at the common as-of time");
   return bars;
  })();
- alignmentInFlight.set(requestKey,task);
+ const alignmentEntry={promise:task,signal};alignmentInFlight.set(requestKey,alignmentEntry);
  try{return await task;}
- finally{alignmentInFlight.delete(requestKey);}
+ finally{if(alignmentInFlight.get(requestKey)===alignmentEntry)alignmentInFlight.delete(requestKey);}
 }
 function renderBaseTrendAlignment(){
  const panel=$("alignment");if(!panel)return;
@@ -362,8 +363,8 @@ async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({for
  }finally{if(runId===scannerRunSequence&&btn){btn.disabled=false;btn.textContent="↻ Scan opportunities";}}
 }
 const scanButton=$("scanOpportunitiesBtn");
-restoreOpportunitySnapshot("5m+15m+1h+4h+1D",scannerMode());
+restoreOpportunitySnapshot("1m+5m+15m+1h+4h+1D",scannerMode());
 if(scanButton){scanButton.textContent="↻ Scan opportunities";scanButton.addEventListener("click",scanModelOpportunities);}
-$("scannerMode")?.addEventListener("change",()=>restoreOpportunitySnapshot("5m+15m+1h+4h+1D",scannerMode()));
-const opportunityRows=$("opportunityRows");
-if(opportunityRows)opportunityRows.addEventListener("click",e=>{const b=e.target.closest("[data-symbol]");if(b)choose(b.dataset.symbol);});
+$("scannerMode")?.addEventListener("change",()=>restoreOpportunitySnapshot("1m+5m+15m+1h+4h+1D",scannerMode()));
+const opportunityRows=$("opportunityRows"),retracementRows=$("retracementRows");
+for(const tableBody of [opportunityRows,retracementRows])if(tableBody)tableBody.addEventListener("click",e=>{const b=e.target.closest("[data-symbol]");if(b)choose(b.dataset.symbol);});

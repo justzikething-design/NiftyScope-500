@@ -162,7 +162,7 @@ async function modelLoadLatest(){
     modelStartStream();
     const data=await window.NiftyScopePrivate.getMarket(requestedSymbol,requestedTf);
     if(requestId!==modelLoadRequestId)return;
-    state.marketAsOf=Number(data.marketAsOf)||Date.now();
+    state.marketAsOf=Math.max(Number(state.marketAsOf)||0,Number(data.marketAsOf)||Date.now());
     let todayRefreshIssue="";
     const today=modelIstDate(Date.now());
     const hasToday=(data.candles||[]).some(c=>modelIstDate(c.timestamp||Date.parse(c.time))===today);

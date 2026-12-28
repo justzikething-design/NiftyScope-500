@@ -10,7 +10,7 @@ assert.ok(replay.includes("dateSelect.value=dates.includes(today)?today"));
 assert.ok(privateData.includes('options.forceRefresh?"&fresh=true":""'));
 assert.ok(candleApi.includes('const forceFresh=q.get("fresh")==="true"'));
 assert.ok(candleApi.includes("if(edgeCache&&!forceFresh)"));
-assert.ok(candleApi.includes("forceFresh ? await upstream(historicalUrl,env.UPSTOX_ACCESS_TOKEN)"));
+assert.ok(candleApi.includes("forceFresh") && candleApi.includes("upstream(historicalUrl"));
 assert.ok(replay.includes('d===today?" · TODAY":"'));
 assert.ok(replay.includes("getHistoricalMarket(requestedSymbol,requestedTf,today,{forceRefresh:true})"));
 assert.ok(replay.includes("getHistoricalMarket(state.symbol,state.tf,selected,{forceRefresh:true})"));

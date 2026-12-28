@@ -28,6 +28,8 @@ assert.ok(original.includes("alignmentSignalForBars(bars)"),"each timeframe must
 assert.ok(original.includes("const s=score(x)"),"alignment must use the same scoring pipeline as the main chart");
 assert.ok(original.includes("signal(s.overall)"),"alignment must use the same signal thresholds as the main chart");
 assert.ok(original.includes("alignmentCompletedBars"),"non-selected timeframes must exclude candles not completed at the selected as-of time");
+assert.ok(original.includes('if(state.tf==="1D")return Date.parse(date+"T15:30:00+05:30")'),"daily alignment must use the exchange-session close as its completed-candle cutoff");
+assert.ok(original.includes('if(state.tf==="1W")'),"weekly alignment must use a completed weekly candle cutoff");
 assert.ok(original.includes('if(tf===state.tf)return selectedBars'),"selected timeframe alignment must use the exact bars shown in the main chart");
 assert.ok(html.includes('class="replay-alignment-grid"')&&html.includes('class="panel alignment-panel"'),"trend alignment must be beside historical replay");
 assert.ok(html.includes('id="alignmentStatus"'),"alignment must explain unavailable timeframe data");

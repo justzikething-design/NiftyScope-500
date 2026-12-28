@@ -90,6 +90,8 @@ jobs:
 
       - name: Install deployment and obfuscation tools
         run: npm install --global wrangler javascript-obfuscator
+      - name: Install WebSocket verification client
+        run: npm install --no-save ws
 
       - name: Build protected deployment assets
         shell: bash
@@ -142,6 +144,7 @@ jobs:
       - name: Verify Upstox instrument search and live candles
         env:
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+          UPSTOX_TEST_INSTRUMENT_KEY: NSE_EQ|INE002A01018
         run: |
           set -euo pipefail
           if [ -z "${UPSTOX_ACCESS_TOKEN:-}" ]; then echo "UPSTOX_ACCESS_TOKEN is missing from GitHub Actions secrets."; exit 1; fi
@@ -166,6 +169,26 @@ jobs:
           const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[2],"utf8"));const candles=j.data?.candles||[];
           if(j.status!=="success"||!candles.length||!Number.isFinite(Number(candles.at(-1)?.[4])))throw new Error("Upstox returned no valid live 1m candles: "+JSON.stringify(j.errors||j));
           console.log("Upstox credentials and live candle feed verified · RELIANCE · "+candles.length+" candles · latest close ₹"+candles.at(-1)[4]);
+          NODE
+          node <<'NODE'
+          const WebSocket=require("ws");
+          const token=process.env.UPSTOX_ACCESS_TOKEN;
+          const instrumentKey=process.env.UPSTOX_TEST_INSTRUMENT_KEY;
+          (async()=>{
+            const auth=await fetch("https://api.upstox.com/v3/feed/market-data-feed/authorize",{headers:{Accept:"*/*",Authorization:"Bearer "+token}});
+            const body=await auth.json();
+            if(!auth.ok||!body?.data?.authorized_redirect_uri)throw new Error("Upstox WebSocket authorization failed: HTTP "+auth.status+" "+JSON.stringify(body.errors||body));
+            await new Promise((resolve,reject)=>{
+              let settled=false;
+              const ws=new WebSocket(body.data.authorized_redirect_uri,{followRedirects:true,handshakeTimeout:12000});
+              const finish=(err)=>{if(settled)return;settled=true;clearTimeout(timer);try{ws.close();}catch{}err?reject(err):resolve();};
+              const timer=setTimeout(()=>finish(new Error("No subscribed LTPC snapshot received within 15 seconds.")),15000);
+              ws.on("open",()=>ws.send(Buffer.from(JSON.stringify({guid:"niftyscope-ci-"+Date.now(),method:"sub",data:{mode:"ltpc",instrumentKeys:[instrumentKey]}}))));
+              ws.on("message",data=>{if(Buffer.from(data).includes(Buffer.from(instrumentKey))){console.log("Upstox V3 WebSocket connected and delivered subscribed instrument snapshot · "+instrumentKey);finish();}});
+              ws.on("error",err=>finish(new Error("Upstox WebSocket transport failed: "+err.message)));
+              ws.on("close",code=>{if(!settled)finish(new Error("Upstox WebSocket closed before subscribed snapshot · code "+code));});
+            });
+          })().catch(e=>{console.error(e);process.exitCode=1;});
           NODE
 
       - name: Deploy dashboard and Pages Functions

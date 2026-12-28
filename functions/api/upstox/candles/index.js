@@ -1,5 +1,19 @@
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "private, no-store" };
 function reply(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS }); }
+async function cachedReply(request,data,status=200,ttl=15) {
+  const response=reply(data,status);
+  if(status===200 && typeof caches!=="undefined" && caches.default) {
+    try {
+      const key=new Request(new URL(request.url).toString(),{method:"GET"});
+      const stored=new Response(JSON.stringify(data),{status,headers:{
+        "content-type":"application/json; charset=utf-8",
+        "cache-control":"public, max-age="+ttl
+      }});
+      await caches.default.put(key,stored);
+    } catch {}
+  }
+  return response;
+}
 const allowed = new Set(["minutes:1","minutes:2","minutes:3","minutes:5","minutes:10","minutes:15","minutes:30","minutes:60","hours:1","hours:2","hours:3","hours:4","hours:5","days:1","weeks:1","months:1"]);
 function validDate(value) { return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z")); }
 function nseSessionOpen(now=new Date()) { const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(now); const v=Object.fromEntries(parts.map(x=>[x.type,x.value])); const m=Number(v.hour)*60+Number(v.minute); const date=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(now); const holidays=["2026-01-15","2026-01-26","2026-03-03","2026-03-26","2026-03-31","2026-04-03","2026-04-14","2026-05-01","2026-05-28","2026-06-26","2026-09-14","2026-10-02","2026-10-20","2026-11-10","2026-11-24","2026-12-25"]; return ["Mon","Tue","Wed","Thu","Fri"].includes(v.weekday) && !holidays.includes(date) && m>=555 && m<930; }
@@ -20,6 +34,11 @@ export async function onRequestGet({ request, env }) {
   const to=q.get("to_date")||istDate();
   const from=q.get("from_date")||"";
   const intradayOnly=q.get("intraday")==="true";
+  const edgeCache=typeof caches!=="undefined"?caches.default:null;
+  const edgeKey=new Request(new URL(request.url).toString(),{method:"GET"});
+  if(edgeCache) {
+    try { const hit=await edgeCache.match(edgeKey); if(hit)return reply(await hit.json(),200); } catch {}
+  }
   if(!/^NSE_(EQ|INDEX)\|[A-Za-z0-9 ._-]{1,80}$/.test(key)||!allowed.has(unit+":"+interval)||!validDate(to)||(from&&!validDate(from))) {
     return reply({error:"Invalid instrument key, interval, or date. Supported units/intervals are documented in this endpoint."},400);
   }
@@ -31,7 +50,7 @@ export async function onRequestGet({ request, env }) {
     if(intradayOnly) {
       const live=await upstream(intradayUrl,env.UPSTOX_ACCESS_TOKEN);
       if(!live.ok)return reply(live.body,live.status);
-      return reply(live.body);
+      return await cachedReply(request,live.body,200,10);
     }
     const today=istDate();
     // V3 historical-candle is end-date based; the current session's candles come from the intraday route.
@@ -47,7 +66,7 @@ export async function onRequestGet({ request, env }) {
         const historicalTo=beforeOpen?previousDate(today):today;
         const historicalUrl=base+encodeURIComponent(key)+"/"+unit+"/"+interval+"/"+historicalTo+(from&&from<=historicalTo?"/"+from:"");
         const history=await upstream(historicalUrl,env.UPSTOX_ACCESS_TOKEN);
-        return reply(history.body,history.status);
+        return history.ok?await cachedReply(request,history.body,200,300):reply(history.body,history.status);
       }
       const prior=previousDate(today);
       // Historical backfill and today's intraday feed are independent sources.
@@ -67,11 +86,11 @@ export async function onRequestGet({ request, env }) {
       }
       const merged=[...historicalCandles,...liveCandles];
       const unique=[...new Map(merged.map(c=>[String(c[0]),c])).values()].sort((a,b)=>Date.parse(a[0])-Date.parse(b[0]));
-      return reply({status:"success",data:{candles:unique},partial:Boolean(historyIssue||liveIssue),warnings:[historyIssue?.message,liveIssue?.message].filter(Boolean)});
+      return await cachedReply(request,{status:"success",data:{candles:unique},partial:Boolean(historyIssue||liveIssue),warnings:[historyIssue?.message,liveIssue?.message].filter(Boolean)},200,10);
     }
     const historicalUrl=base+encodeURIComponent(key)+"/"+unit+"/"+interval+"/"+to+(from?"/"+from:"");
     const history=await upstream(historicalUrl,env.UPSTOX_ACCESS_TOKEN);
-    return reply(history.body,history.status);
+    return history.ok?await cachedReply(request,history.body,200,21600):reply(history.body,history.status);
   } catch {
     return reply({error:"Unable to reach Upstox historical or intraday candle service."},502);
   }

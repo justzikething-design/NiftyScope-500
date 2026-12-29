@@ -259,7 +259,7 @@ loadModelStockDirectory();
 
 
 
-const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v9-100-diverse";
+const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v10-mode-reversal";
 let scannerRunSequence=0;
 function scannerMode(){return $("scannerMode")?.value==="swing"?"swing":"intraday";}
 function scannerCacheKey(tf=state.tf,mode=scannerMode()){return SCANNER_CACHE_KEY+"-"+mode+"-"+String(tf||"1m");}
@@ -302,10 +302,10 @@ async function scannerPrefilterSymbol(symbol,asOf){
  return {symbol,state:stateName,signal:reading.signal,score:reading.score,price:Number(bars.at(-1).close),bars:bars.length};
 }
 async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({forceLive:true}),prefilter=null){
- const frames=["5m","15m","1h","4h"],evaluations={},errors=[];
+ const frames=["5m","15m","30m","1h","4h"],evaluations={},errors=[];
  for(const tf of frames){
   try{
-   if(tf==="1h"&&prefilter){evaluations[tf]={...prefilter,state:prefilter.state};continue;}
+   if(tf==="1h"&&prefilter){evaluations[tf]={...prefilter,state:prefilter.state,signal:prefilter.signal};continue;}
    const bars=await getAlignmentBars(symbol,tf,asOf,null,true);
    if(!Array.isArray(bars)||bars.length<50)throw new Error(tf+" has only "+(bars?.length||0)+" completed candles");
    const reading=alignmentSignalForBars(bars);
@@ -314,24 +314,25 @@ async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({for
   }catch(e){errors.push(tf+": "+(e?.message||"data unavailable"));}
  }
  if(frames.some(tf=>!evaluations[tf]))return {error:errors.join(" | ")||"Core timeframe data is missing",evaluations};
- const highFrames=["1h","4h"],entryFrames=["5m","15m"];
- const highTrend=scannerTrendDirection(evaluations,highFrames),isSwing=mode==="swing";
+ const isSwing=mode==="swing";
+ // Intraday: 15m/1H/4H trend, 5m reversal. Swing: 30m/1H/4H trend, 15m reversal.
+ const highFrames=isSwing?["30m","1h","4h"]:["15m","1h","4h"];
+ const entryFrames=isSwing?["15m"]:["5m"];
+ const highTrend=scannerTrendDirection(evaluations,highFrames);
  const directionAllowed=highTrend.direction==="BULLISH"||(mode==="intraday"&&highTrend.direction==="BEARISH");
- const divergence=entryFrames.filter(tf=>{
-  const state=evaluations[tf].state;
-  return highTrend.direction==="BULLISH"?(state==="SELL"||state==="NEUTRAL"||state==="MIXED"):
-   highTrend.direction==="BEARISH"?(state==="BUY"||state==="NEUTRAL"||state==="MIXED"):false;
- });
- const allAligned=["BUY","SELL"].includes(evaluations["5m"].state)&&frames.every(tf=>evaluations[tf].state===evaluations["5m"].state);
- const alignmentDirection=allAligned?(evaluations["5m"].state==="BUY"?"BULLISH":"BEARISH"):null;
- const alignedAllowed=allAligned&&(!isSwing||alignmentDirection==="BULLISH");
- const alignedScore=allAligned?Math.round(frames.reduce((sum,tf)=>sum+(alignmentDirection==="BEARISH"?100-evaluations[tf].score:evaluations[tf].score),0)/frames.length):0;
- const pullbackScore=directionAllowed&&divergence.length?Math.min(99,Math.round(highTrend.confidence*.75+divergence.length*7+entryFrames.reduce((sum,tf)=>sum+(divergence.includes(tf)?(evaluations[tf].state===(highTrend.direction==="BULLISH"?"SELL":"BUY")?8:4):0),0))):0;
+ const entryTf=entryFrames[0],entryState=evaluations[entryTf].state;
+ const divergence=directionAllowed&&(highTrend.direction==="BULLISH"?
+  ["SELL","NEUTRAL","MIXED"].includes(entryState):["BUY","NEUTRAL","MIXED"].includes(entryState));
+ const alignedDirection=["BUY","SELL"].includes(evaluations["5m"].state)?(evaluations["5m"].state==="BUY"?"BULLISH":"BEARISH"):null;
+ const allAligned=!!alignedDirection&&frames.every(tf=>evaluations[tf].state===evaluations["5m"].state);
+ const alignedAllowed=allAligned&&(!isSwing||alignedDirection==="BULLISH");
+ const alignedScore=allAligned?Math.round(frames.reduce((sum,tf)=>sum+(alignedDirection==="BEARISH"?100-evaluations[tf].score:evaluations[tf].score),0)/frames.length):0;
+ const pullbackScore=divergence?Math.min(99,Math.round(highTrend.confidence*.78+(entryState===(highTrend.direction==="BULLISH"?"SELL":"BUY")?12:5))):0;
  const why=frames.map(tf=>tf.toUpperCase()+" "+evaluations[tf].signal).join(" · ");
- const price=Number(evaluations["5m"].price||evaluations["15m"].price);
+ const price=Number(evaluations[entryTf].price||evaluations["1h"].price);
  const common={symbol,price,mode,asOf,timeframes:Object.fromEntries(frames.map(tf=>[tf,{state:evaluations[tf].state,signal:evaluations[tf].signal,score:evaluations[tf].score,price:evaluations[tf].price,bars:evaluations[tf].bars}]))};
- const pullback=directionAllowed&&divergence.length?{...common,category:"RETRACEMENT",direction:highTrend.direction,score:pullbackScore,why:"Core trend 1H "+evaluations["1h"].signal+" · 4H "+evaluations["4h"].signal+" | Entry 5m "+evaluations["5m"].signal+" · 15m "+evaluations["15m"].signal}:null;
- const alignment=alignedAllowed?{...common,category:"FULL ALIGNMENT",direction:alignmentDirection,score:alignedScore,why:"All four core timeframes agree: "+why}:null;
+ const pullback=divergence?{...common,category:"RETRACEMENT",direction:highTrend.direction,score:pullbackScore,why:"Trend "+highFrames.map(tf=>tf.toUpperCase()+" "+evaluations[tf].signal).join(" · ")+" | Reversal "+entryTf.toUpperCase()+" "+evaluations[entryTf].signal}:null;
+ const alignment=alignedAllowed?{...common,category:"FULL ALIGNMENT",direction:alignedDirection,score:alignedScore,why:"All five timeframes agree: "+why}:null;
  return {symbol,price,why,mode,asOf,pullback,alignment,evaluations};
 }
 async function scanModelOpportunities(){

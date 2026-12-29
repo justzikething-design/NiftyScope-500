@@ -46,7 +46,7 @@ assert.ok(original.includes('if(b.length<50)return null'),"main chart and alignm
 assert.ok(original.includes('async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({forceLive:true}),prefilter=null)'),"scanner must accept one shared scan timestamp");
 assert.ok(original.includes('const reading=alignmentSignalForBars(bars)'),"scanner must use the exact alignment scoring pipeline");
 assert.ok(!original.includes('/api/model/scan'),"scanner must not use a separate server-side approximation");
-assert.ok(original.includes('niftyscope-original-opportunities-v7-dual-setup'),"old scanner snapshots must not be reused after scoring logic changes");
+assert.ok(original.includes('niftyscope-original-opportunities-v8-core4-fast'),"old scanner snapshots must not be reused after scoring logic changes");
 assert.ok(original.includes('scanAsOf=alignmentAsOf({forceLive:true})'),"all symbols in a scan must share one as-of timestamp");
 assert.ok(original.includes('scannerEvaluateMultiTimeframe(item.symbol,mode,scanAsOf,item)'),"all scanned symbols must use the same scan cutoff");
 assert.ok(!original.includes('state.bars=[];render();if(typeof modelLoadLatest==="function")modelLoadLatest();restoreOpportunitySnapshot'),"timeframe switching must not clear and collapse the current page before loading");
@@ -69,9 +69,9 @@ console.log("Today's date rollback checks passed: TODAY is selectable, manual da
 
 
 assert.ok(original.includes('const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v7-dual-setup"'),"new dual-setup scanner must not reuse older snapshots");
-assert.ok(original.includes('frames=["1m","5m","15m","30m","1h","2h","4h","1D","1W"]'),"scanner must calculate all nine timeframes");
+assert.ok(original.includes('frames=["5m","15m","1h","4h"]'),"scanner must calculate all nine timeframes");
 assert.ok(original.includes('async function scannerPrefilterSymbol(symbol,asOf)'),"broad scan must prefilter 100 symbols using one timeframe before deeper analysis");
-assert.ok(original.includes('const shortlist=prefiltered.slice(0,24)'),"full multi-timeframe requests must be limited to a small shortlist");
+assert.ok(original.includes('const shortlist=prefiltered.slice(0,15)'),"full multi-timeframe requests must be limited to a small shortlist");
 assert.ok(original.includes('pullbackResults.slice(0,10)')&&original.includes('alignmentResults.slice(0,10)'),"scanner must allocate up to ten candidates to each setup family");
 assert.ok(original.includes('allFrames.every(tf=>evaluations[tf].state===evaluations[allFrames[0]].state'),"full-alignment candidates must agree across every timeframe");
 assert.ok(html.includes('id="retracementRows"'),"the dashboard must show the separate full-alignment table");

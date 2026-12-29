@@ -116,7 +116,7 @@ assert.match(originalSource,/entryFrames=\["5m","15m"\]/,"5m and 15m are the ent
 assert.match(originalSource,/frames\.every\(tf=>evaluations\[tf\]\.state===evaluations\["5m"\]\.state\)/,"full-alignment candidates must agree across every timeframe");
 assert.match(originalSource,/pullbackResults\.slice\(0,10\)/,"retracement allocation must be capped at ten candidates");
 assert.match(originalSource,/alignmentResults\.slice\(0,10\)/,"full-alignment allocation must be capped at ten candidates");
-assert.match(originalSource,/niftyscope-original-opportunities-v8-core4-fast/);
+assert.match(originalSource,/niftyscope-original-opportunities-v9-100-diverse/);
 assert.match(html,/RETRACEMENT SETUPS · 50%/);
 assert.match(html,/FULL ALIGNMENT · CONTINUATION SETUPS/);
 console.log("Dual opportunity scanner regression assertions passed.");

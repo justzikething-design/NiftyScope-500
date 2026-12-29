@@ -68,9 +68,9 @@ assert.ok(!replaySource.includes("loadFiveMinuteTrendAlignment(requestedSymbol)"
 console.log("Today's date rollback checks passed: TODAY is selectable, manual date loads bypass caches, and fetch errors remain visible.");
 
 
-assert.ok(original.includes('const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v8-core4-fast"'),"new dual-setup scanner must not reuse older snapshots");
+assert.ok(original.includes('const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v9-100-diverse"'),"new dual-setup scanner must not reuse older snapshots");
 assert.ok(original.includes('frames=["5m","15m","1h","4h"]'),"scanner must calculate four core timeframes");
-assert.ok(original.includes('async function scannerPrefilterSymbol(symbol,asOf)'),"broad scan must prefilter 40 symbols using one timeframe before deeper analysis");
+assert.ok(original.includes('async function scannerPrefilterSymbol(symbol,asOf)'),"broad scan must prefilter 100 symbols using one timeframe before deeper analysis");
 assert.ok(original.includes('const shortlist=prefiltered.slice(0,15)'),"full multi-timeframe requests must be limited to a small shortlist");
 assert.ok(original.includes('pullbackResults.slice(0,10)')&&original.includes('alignmentResults.slice(0,10)'),"scanner must allocate up to ten candidates to each setup family");
 assert.ok(original.includes('frames.every(tf=>evaluations[tf].state===evaluations["5m"].state'),"full-alignment candidates must agree across every timeframe");

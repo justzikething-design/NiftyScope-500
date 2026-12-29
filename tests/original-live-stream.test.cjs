@@ -110,13 +110,13 @@ assert.match(originalSource,/const pendingAlignment=alignmentInFlight\.get\(requ
 
 
 // Opportunity scanner must implement the user's two equal-priority setup families.
-assert.match(originalSource,/frames=\["5m","15m","1h","4h"\]/,"scanner must evaluate four core timeframes");
-assert.match(originalSource,/highFrames=\["1h","4h"\]/,"1H and 4H must confirm the major direction");
-assert.match(originalSource,/entryFrames=\["5m","15m"\]/,"5m and 15m are the entry timeframes");
+assert.match(originalSource,/frames=\["5m","15m","30m","1h","4h"\]/,"scanner must evaluate four core timeframes");
+assert.match(originalSource,/highFrames=isSwing\?\["30m","1h","4h"\]:\["15m","1h","4h"\]/,"1H and 4H must confirm the major direction");
+assert.match(originalSource,/entryFrames=isSwing\?\["15m"\]:\["5m"\]/,"5m and 15m are the entry timeframes");
 assert.match(originalSource,/frames\.every\(tf=>evaluations\[tf\]\.state===evaluations\["5m"\]\.state\)/,"full-alignment candidates must agree across every timeframe");
 assert.match(originalSource,/pullbackResults\.slice\(0,10\)/,"retracement allocation must be capped at ten candidates");
 assert.match(originalSource,/alignmentResults\.slice\(0,10\)/,"full-alignment allocation must be capped at ten candidates");
-assert.match(originalSource,/niftyscope-original-opportunities-v9-100-diverse/);
+assert.match(originalSource,/niftyscope-original-opportunities-v10-mode-reversal/);
 assert.match(html,/RETRACEMENT SETUPS · 50%/);
 assert.match(html,/FULL ALIGNMENT · CONTINUATION SETUPS/);
 console.log("Dual opportunity scanner regression assertions passed.");

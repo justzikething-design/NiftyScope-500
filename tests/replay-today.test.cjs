@@ -23,7 +23,7 @@ assert.ok(replay.includes('Could not load "+selected'));
 assert.ok(!replay.includes("dateSelect.value=Object.keys(modelReplayGroups)"));
 assert.ok(html.includes("original-replay.js?v=request-cancellation-v2-20261228"));
 assert.ok(html.includes("private-data.js?v=request-queue-recovery-v2-20261228"));
-assert.ok(html.includes("original.js?v=100-diverse-scanner-v5-20261229"));
+assert.ok(html.includes("original.js?v=mode-specific-reversal-v6-20261229"));
 
 const original=fs.readFileSync("original.js","utf8");
 assert.ok(original.includes('ALIGNMENT_TIMEFRAMES=["1m","5m","15m","30m","1h","2h","4h","1D","1W"]'),"alignment must independently cover every supported chart timeframe");
@@ -46,7 +46,7 @@ assert.ok(original.includes('if(b.length<50)return null'),"main chart and alignm
 assert.ok(original.includes('async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({forceLive:true}),prefilter=null)'),"scanner must accept one shared scan timestamp");
 assert.ok(original.includes('const reading=alignmentSignalForBars(bars)'),"scanner must use the exact alignment scoring pipeline");
 assert.ok(!original.includes('/api/model/scan'),"scanner must not use a separate server-side approximation");
-assert.ok(original.includes('niftyscope-original-opportunities-v9-100-diverse'),"old scanner snapshots must not be reused after scoring logic changes");
+assert.ok(original.includes('niftyscope-original-opportunities-v10-mode-reversal'),"old scanner snapshots must not be reused after scoring logic changes");
 assert.ok(original.includes('scanAsOf=alignmentAsOf({forceLive:true})'),"all symbols in a scan must share one as-of timestamp");
 assert.ok(original.includes('scannerEvaluateMultiTimeframe(item.symbol,mode,scanAsOf,item)'),"all scanned symbols must use the same scan cutoff");
 assert.ok(!original.includes('state.bars=[];render();if(typeof modelLoadLatest==="function")modelLoadLatest();restoreOpportunitySnapshot'),"timeframe switching must not clear and collapse the current page before loading");
@@ -68,8 +68,8 @@ assert.ok(!replaySource.includes("loadFiveMinuteTrendAlignment(requestedSymbol)"
 console.log("Today's date rollback checks passed: TODAY is selectable, manual date loads bypass caches, and fetch errors remain visible.");
 
 
-assert.ok(original.includes('const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v9-100-diverse"'),"new dual-setup scanner must not reuse older snapshots");
-assert.ok(original.includes('frames=["5m","15m","1h","4h"]'),"scanner must calculate four core timeframes");
+assert.ok(original.includes('const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v10-mode-reversal"'),"new dual-setup scanner must not reuse older snapshots");
+assert.ok(original.includes('frames=["5m","15m","30m","1h","4h"]'),"scanner must calculate four core timeframes");
 assert.ok(original.includes('async function scannerPrefilterSymbol(symbol,asOf)'),"broad scan must prefilter 100 symbols using one timeframe before deeper analysis");
 assert.ok(original.includes('const shortlist=prefiltered.slice(0,15)'),"full multi-timeframe requests must be limited to a small shortlist");
 assert.ok(original.includes('pullbackResults.slice(0,10)')&&original.includes('alignmentResults.slice(0,10)'),"scanner must allocate up to ten candidates to each setup family");

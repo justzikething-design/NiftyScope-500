@@ -182,6 +182,15 @@ async function getAlignmentBars(symbol,tf,asOf,selectedBars=null,forceLive=false
  const bucket=historical?date:alignmentBucketKey(tf,asOf);
  const cached=alignmentDataCache.get(cacheKey);
  if(cached?.bucket===bucket)return alignmentCompletedBars(cached.bars,tf,asOf,!historical);
+ // Reuse a recently verified local market snapshot before spending another Upstox request.
+ if(!historical&&typeof window.NiftyScopePrivate.getCachedMarket==="function"){
+  const local=window.NiftyScopePrivate.getCachedMarket(symbol,tf);
+  const fetchedAt=Date.parse(local?.fetchedAt||"");
+  if(Array.isArray(local?.candles)&&local.candles.length>=50&&Number.isFinite(fetchedAt)&&Date.now()-fetchedAt<45000){
+   alignmentDataCache.set(cacheKey,{bucket,bars:local.candles});
+   return alignmentCompletedBars(local.candles,tf,asOf,true);
+  }
+ }
  const requestKey=cacheKey+"|"+bucket;
  const pendingAlignment=alignmentInFlight.get(requestKey);
  if(pendingAlignment&&!pendingAlignment.signal?.aborted)return pendingAlignment.promise;

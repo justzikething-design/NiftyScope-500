@@ -1,7 +1,7 @@
 let STOCKS=[["RELIANCE","Reliance Industries Ltd."],["HDFCBANK","HDFC Bank Ltd."],["ICICIBANK","ICICI Bank Ltd."],["INFY","Infosys Ltd."],["TCS","Tata Consultancy Services"],["SBIN","State Bank of India"],["BHARTIARTL","Bharti Airtel Ltd."],["ITC","ITC Ltd."],["LT","Larsen & Toubro Ltd."],["AXISBANK","Axis Bank Ltd."],["TATAMOTORS","Tata Motors Ltd."],["MARUTI","Maruti Suzuki India Ltd."],["SUNPHARMA","Sun Pharmaceutical Industries"],["BAJFINANCE","Bajaj Finance Ltd."],["KOTAKBANK","Kotak Mahindra Bank Ltd."]];
 const SCANNER_PRICE_CEILING=1000;
 const SCANNER_TARGET=100;
-const SCANNER_SYMBOLS=["BANKBARODA","PNB","CANBK","UNIONBANK","INDIANB","BANKINDIA","CENTRALBK","UCOBANK","MAHABANK","IOB","FEDERALBNK","IDFCFIRSTB","YESBANK","RBLBANK","BANDHANBNK","AUBANK","IDBI","J&KBANK","KARURVYSYA","SOUTHBANK","CUB","EQUITASBNK","UJJIVANSFB","NHPC","SJVN","IRFC","IREDA","HUDCO","NBCC","BHEL","BEL","IOC","BPCL","HPCL","GAIL","ONGC","OIL","COALINDIA","NMDC","NALCO","SAIL","NATIONALUM","PFC","RECLTD","RITES","IRCON","CONCOR","PETRONET","MGL","GUJGASLTD","IGL","AEGISCHEM","SUZLON","JPPOWER","RPOWER","IDEA","HFCL","TRIDENT","WELSPUNLIV","FSL","VARDHACRLC","JKLAKSHMI","ORIENTCEM","GNFC","CHAMBLFERT","GSFC","RCF","FACT","DEEPAKFERT","AARTIIND","IOLCP","GRANULES","NATCOPHARM","AUROPHARMA","BIOCON","SYNGENE","ZEEL","MANAPPURAM","IEX","MOTHERSON","ASHOKLEY","TATAPOWER","ADANIPOWER","JINDALSTEL","TATASTEEL","JSWSTEEL","HINDZINC","VEDL","HINDALCO","CESC","TORNTPOWER","NH","CROMPTON","VOLTAS","BLUESTARCO","WHIRLPOOL","RELAXO","BATAINDIA","CAMPUS","CREDITACC","M&MFIN","L&TFH","ABCAPITAL","CHOLAHLDNG","LICHSGFIN","CANFINHOME","JBCHEPHARM","PFIZER","IPCALAB","LALPATHLAB","METROPOLIS","FORTIS","MAXHEALTH","ASTERDM","SUNTV","NETWORK18","TV18BRDCST","PVRINOX","DEVYANI","JUBLFOOD","WESTLIFE","EDELWEISS","IIFL","MOTILALOFS","BIRLACORPN","RAMCOCEM","JKCEMENT","INDIACEM","GSPL","KNRCON","PNCINFRA","KALPATPOWR","ENGINERSIN","RVNL","RAILTEL","TITAGARH","E2E","ROUTE","LATENTVIEW","ZENSARTECH","BSOFT","SONATSOFTW","CYIENT","MASTEK","INTELLECT","COFORGE","PERSISTENT","KPITTECH"];
+const SCANNER_SYMBOLS=["SBIN","PNB","BANKBARODA","CANBK","UNIONBANK","INDIANB","BANKINDIA","MAHABANK","IOB","FEDERALBNK","IDFCFIRSTB","YESBANK","IDBI","RBLBANK","AUBANK","HDFCBANK","ICICIBANK","AXISBANK","KOTAKBANK","BAJFINANCE","M&MFIN","ABCAPITAL","LICHSGFIN","CANFINHOME","MANAPPURAM","IRFC","IREDA","PFC","RECLTD","HUDCO","RVNL","IRCON","RITES","RAILTEL","CONCOR","TITAGARH","NHPC","SJVN","BHEL","BEL","IOC","BPCL","HPCL","GAIL","ONGC","OIL","COALINDIA","NMDC","SAIL","NATIONALUM","HINDZINC","VEDL","HINDALCO","TATASTEEL","JINDALSTEL","CESC","TATAPOWER","ADANIPOWER","SUZLON","JPPOWER","RPOWER","IDEA","HFCL","TRIDENT","WELSPUNLIV","IEX","MOTHERSON","ASHOKLEY","EICHERMOT","TATAMOTORS","MARUTI","M&M","HEROMOTOCO","TVSMOTOR","ZEEL","SUNTV","NETWORK18","PVRINOX","DEVYANI","JUBLFOOD","SWIGGY","ETERNAL","NYKAA","TRENT","DMART","VOLTAS","CROMPTON","BLUESTARCO","WHIRLPOOL","RELAXO","BATAINDIA","CAMPUS","BIOCON","AUROPHARMA","GRANULES","NATCOPHARM","LALPATHLAB","METROPOLIS","FORTIS","MAXHEALTH"];
 const ORIGINAL_PREFERENCE_KEY="niftyscope.original.last-selection.v1";
 function readOriginalPreferences(){try{const v=JSON.parse(localStorage.getItem(ORIGINAL_PREFERENCE_KEY)||"null");const validTf=["1m","5m","15m","30m","1h","2h","4h","1D","1W"];return {symbol:typeof v?.symbol==="string"&&/^[A-Z0-9&_-]{1,30}$/.test(v.symbol)?v.symbol:"RELIANCE",tf:validTf.includes(v?.tf)?v.tf:"1m"};}catch{return {symbol:"RELIANCE",tf:"1m"};}}
 const originalPreferences=readOriginalPreferences();
@@ -259,7 +259,7 @@ loadModelStockDirectory();
 
 
 
-const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v8-core4-fast";
+const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v9-100-diverse";
 let scannerRunSequence=0;
 function scannerMode(){return $("scannerMode")?.value==="swing"?"swing":"intraday";}
 function scannerCacheKey(tf=state.tf,mode=scannerMode()){return SCANNER_CACHE_KEY+"-"+mode+"-"+String(tf||"1m");}
@@ -299,7 +299,7 @@ async function scannerPrefilterSymbol(symbol,asOf){
  if(!Array.isArray(bars)||bars.length<50)throw new Error("1H has only "+(bars?.length||0)+" completed candles");
  const reading=alignmentSignalForBars(bars),stateName=classifyScannerTimeframe(reading);
  if(stateName!=="BUY"&&stateName!=="SELL")return null;
- return {symbol,state:stateName,score:reading.score,price:Number(bars.at(-1).close),bars:bars.length};
+ return {symbol,state:stateName,signal:reading.signal,score:reading.score,price:Number(bars.at(-1).close),bars:bars.length};
 }
 async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({forceLive:true}),prefilter=null){
  const frames=["5m","15m","1h","4h"],evaluations={},errors=[];
@@ -338,10 +338,10 @@ async function scanModelOpportunities(){
  const mode=scannerMode(),scanTf="5m+15m+1h+4h",scanAsOf=alignmentAsOf({forceLive:true}),runId=++scannerRunSequence,btn=$("scanOpportunitiesBtn"),status=$("scannerStatus"),rows=$("opportunityRows");
  if(!window.NiftyScopePrivate){if(status)status.textContent="Scanner stopped: market-data module is unavailable.";return;}
  if(btn){btn.disabled=true;btn.textContent="Scanning…";}
- if(rows)rows.innerHTML='<tr><td colspan="5">Screening 40 stocks on 1H…</td></tr>';
- if(status)status.textContent="Stage 1/2 · 40-stock 1H screen · using cached data where available…";
+ if(rows)rows.innerHTML='<tr><td colspan="5">Screening 100 stocks on 1H…</td></tr>';
+ if(status)status.textContent="Stage 1/2 · 100-stock 1H screen · using cached data where available…";
  const failures=[],prefiltered=[];let completed=0,rateLimited=false;
- const candidates=SCANNER_SYMBOLS.slice(0,40);
+ const candidates=SCANNER_SYMBOLS.slice(0,SCANNER_TARGET);
  const prefilterWorker=async symbol=>{
   if(rateLimited)return;
   try{const item=await scannerPrefilterSymbol(symbol,scanAsOf);if(item&&Number(item.price)>0&&Number(item.price)<=SCANNER_PRICE_CEILING)prefiltered.push(item);else if(item&&Number(item.price)>SCANNER_PRICE_CEILING)failures.push(symbol+": above ₹"+SCANNER_PRICE_CEILING+" price limit");}

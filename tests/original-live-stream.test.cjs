@@ -118,7 +118,7 @@ assert.match(replaySource, /requestedTf!=="1W"&&latestDate!==sessionClock\.date/
 console.log("Automatic session lifecycle regression checks passed: REST retries, pre-open and post-close refresh, and periodic reconnect supervision.");
 
 
-assert.match(privateDataSource,/const API_MAX_CONCURRENT=2,API_MIN_START_GAP=350/,"Upstox REST requests must be concurrency-limited");
+assert.match(privateDataSource,/const API_MAX_CONCURRENT=1,API_MIN_START_GAP=1200/,"Upstox REST requests must be concurrency-limited");
 assert.match(privateDataSource,/const apiResponseCache=new Map\(\),apiInflight=new Map\(\),apiQueue=\[\]/,"REST requests must be cached, deduplicated and queued");
 assert.match(privateDataSource,/apiCooldownUntil=Math\.max\(apiCooldownUntil,Date\.now\(\)\+wait\)/,"HTTP 429 must trigger a shared cooldown instead of immediate repeated retries");
 assert.match(privateDataSource,/if\(existingRequest&&!existingRequest\.signal\?\.aborted\)/,"an aborted request must not be reused by a newer refresh");
@@ -140,7 +140,7 @@ assert.match(html,/RETRACEMENT SETUPS · 50%/);
 assert.match(html,/FULL ALIGNMENT · CONTINUATION SETUPS/);
 console.log("Dual opportunity scanner regression assertions passed.");
 
-assert.match(privateDataSource,/API_MAX_CONCURRENT=2,API_MIN_START_GAP=350/,"Upstox requests must be paced to avoid request bursts");
+assert.match(privateDataSource,/API_MAX_CONCURRENT=1,API_MIN_START_GAP=1200/,"Upstox requests must be paced to avoid request bursts");
 assert.match(privateDataSource,/CACHED FALLBACK · UPSTOX RATE LIMITED/,"rate-limited candle fallback must be identified");
 assert.match(candleApiSource,/__niftyscope_stale/,"candle API must keep a short-lived stale cache for rate-limit recovery");
 assert.match(candleApiSource,/liveWasCached/,"partial candle response must report stale live data");

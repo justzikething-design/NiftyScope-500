@@ -6,6 +6,7 @@ const streamSource = fs.readFileSync("original-live-stream.js", "utf8");
 const replaySource = fs.readFileSync("original-replay.js", "utf8");
 const originalSource = fs.readFileSync("original.js", "utf8");
 const privateDataSource = fs.readFileSync("private-data.js", "utf8");
+const candleApiSource = fs.readFileSync("functions/api/upstox/candles/index.js", "utf8");
 const html = fs.readFileSync("original.html", "utf8");
 
 assert.match(html, /src="\.\/original-live-stream\.js(?:\?[^"]*)?"/);
@@ -121,7 +122,7 @@ assert.match(html,/RETRACEMENT SETUPS · 50%/);
 assert.match(html,/FULL ALIGNMENT · CONTINUATION SETUPS/);
 console.log("Dual opportunity scanner regression assertions passed.");
 
-assert.match(privateSource,/API_MAX_CONCURRENT=2,API_MIN_START_GAP=350/,"Upstox requests must be paced to avoid request bursts");
+assert.match(privateDataSource,/API_MAX_CONCURRENT=2,API_MIN_START_GAP=350/,"Upstox requests must be paced to avoid request bursts");
 assert.match(privateSource,/CACHED FALLBACK · UPSTOX RATE LIMITED/,"rate-limited candle fallback must be identified");
 assert.match(candleApiSource,/__niftyscope_stale/,"candle API must keep a short-lived stale cache for rate-limit recovery");
 assert.match(candleApiSource,/liveWasCached/,"partial candle response must report stale live data");

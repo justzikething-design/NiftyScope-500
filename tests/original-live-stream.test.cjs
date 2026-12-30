@@ -16,7 +16,10 @@ assert.doesNotMatch(streamSource, /!opening&&/, "Watchdog must use the generatio
 assert.match(streamSource, /else if\(openingRun!==generation&&\(!socket\|\|socket\.readyState>1\)\)\{open\(\);\}/);
 assert.match(streamSource, /if\(!opened\)finish\(new Error\("Upstox WebSocket handshake failed before opening\."\)\)/);
 assert.match(streamSource, /if\(last\?\.forming\)out\[out\.length-1\]=\{\.\.\.last,forming:false\}/, "the prior live candle must be finalized when a new timeframe bucket begins");
-assert.match(streamSource, /if\(activeSymbol===sym&&!manual&&\(openingRun===generation\|\|retryTimer/);\nassert.match(streamSource,/handlers\.onTick\?\.\(latest\)!==false/,"decoded ticks must remain pending until the dashboard accepts them");\nassert.match(streamSource,/pendingDelivery/,"stream diagnostics must expose pending tick delivery");\nassert.match(replaySource,/return false;state\.marketAsOf/,"busy or mismatched dashboard state must defer rather than consume a tick");
+assert.match(streamSource, /if\(activeSymbol===sym&&!manual&&\(openingRun===generation\|\|retryTimer/);
+assert.match(streamSource,/handlers\.onTick\?\.\(latest\)!==false/,"decoded ticks must remain pending until the dashboard accepts them");
+assert.match(streamSource,/pendingDelivery/,"stream diagnostics must expose pending tick delivery");
+assert.match(replaySource,/return false;state\.marketAsOf/,"busy or mismatched dashboard state must defer rather than consume a tick");
 assert.match(replaySource, /state\.replayMode="live";\s*modelStartStream\(\);\s*const data=await window\.NiftyScopePrivate\.getMarket/);
 assert.doesNotMatch(html, /src="\.\/live-stream\.js"|src="\.\/replay\.js"|src="\.\/live\.js"/);
 

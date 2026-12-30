@@ -138,6 +138,7 @@ assert.match(originalSource,/alignmentResults\.slice\(0,10\)/,"full-alignment al
 assert.match(originalSource,/const priority=\[selectedTf,"5m","15m","1h","4h"/,"selected and core timeframes must be evaluated first");
 assert.match(originalSource,/for\(const tf of order\)/,"alignment must render incrementally instead of waiting for a nine-request Promise.all");
 assert.match(originalSource,/renderProgress\(\);/,"alignment must publish partial results as each timeframe completes");
+assert.match(originalSource,/const reuseMs=\{"1m":30000,"5m":90000,"15m":180000/,"alignment must reuse cached candles according to timeframe cadence to reduce upstream requests");
 assert.match(originalSource,/niftyscope-original-opportunities-v10-mode-reversal/);
 assert.match(html,/RETRACEMENT SETUPS · 50%/);
 assert.match(html,/FULL ALIGNMENT · CONTINUATION SETUPS/);

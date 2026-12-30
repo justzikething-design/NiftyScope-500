@@ -87,3 +87,5 @@ async function main(){
  if(errors.length)process.exitCode=2;
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});
+
+// Trigger verified bootstrap after correcting the Supabase URL helper.

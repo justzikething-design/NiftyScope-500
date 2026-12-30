@@ -213,7 +213,7 @@
       const url="/api/upstox/quote?instrument_key="+encodeURIComponent(keys.join(","));
       const body=await requestJson(url,options),rows=body?.data||{};
       for(const item of batch){
-        const raw=rows[item.instrumentKey];
+        const raw=rows[item.instrumentKey]||rows[item.instrumentKey.replace("|",":")];
         if(!raw||!Number.isFinite(Number(raw.last_price)))continue;
         output[item.symbol]={...normalizeQuote({data:{[item.instrumentKey]:raw}},item.instrumentKey),symbol:item.symbol,instrumentKey:item.instrumentKey};
       }

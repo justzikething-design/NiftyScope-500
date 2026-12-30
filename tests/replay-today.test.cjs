@@ -46,7 +46,7 @@ assert.ok(original.includes('if(b.length<50)return null'),"main chart and alignm
 assert.ok(original.includes('async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({forceLive:true}),prefilter=null)'),"scanner must accept one shared scan timestamp");
 assert.ok(original.includes('const reading=alignmentSignalForBars(bars)'),"scanner must use the exact alignment scoring pipeline");
 assert.ok(!original.includes('/api/model/scan'),"scanner must not use a separate server-side approximation");
-assert.ok(original.includes('niftyscope-original-opportunities-v11-verified-universe'),"old scanner snapshots must not be reused after scoring logic changes");
+assert.ok(original.includes('niftyscope-original-opportunities-v12-mode-aware-universe'),"old scanner snapshots must not be reused after scoring logic changes");
 assert.ok(original.includes('scanAsOf=alignmentAsOf({forceLive:true})'),"all symbols in a scan must share one as-of timestamp");
 assert.ok(original.includes('scannerEvaluateMultiTimeframe(item.symbol,mode,scanAsOf,item)'),"all scanned symbols must use the same scan cutoff");
 assert.ok(!original.includes('state.bars=[];render();if(typeof modelLoadLatest==="function")modelLoadLatest();restoreOpportunitySnapshot'),"timeframe switching must not clear and collapse the current page before loading");

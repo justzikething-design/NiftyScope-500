@@ -139,6 +139,9 @@ assert.match(originalSource,/const priority=\[selectedTf,"5m","15m","1h","4h"/,"
 assert.match(originalSource,/for\(const tf of order\)/,"alignment must render incrementally instead of waiting for a nine-request Promise.all");
 assert.match(originalSource,/renderProgress\(\);/,"alignment must publish partial results as each timeframe completes");
 assert.match(originalSource,/const reuseMs=\{"1m":30000,"5m":90000,"15m":180000/,"alignment must reuse cached candles according to timeframe cadence to reduce upstream requests");
+assert.match(originalSource,/snapshotKey===alignmentActiveKey\|\|snapshotKey===alignmentCompletedKey/,"live ticks inside the same candle buckets must not restart multi-timeframe requests");
+assert.match(originalSource,/alignmentCompletedKey=snapshotKey/,"completed alignment snapshots must be retained until a timeframe bucket changes");
+assert.match(originalSource,/panel\.dataset\.alignmentInitialized==="true"/,"normal chart renders must not reset completed alignment cards to loading");
 assert.match(originalSource,/niftyscope-original-opportunities-v10-mode-reversal/);
 assert.match(html,/RETRACEMENT SETUPS · 50%/);
 assert.match(html,/FULL ALIGNMENT · CONTINUATION SETUPS/);

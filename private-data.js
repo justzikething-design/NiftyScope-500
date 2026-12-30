@@ -97,7 +97,19 @@
       const timeout=setTimeout(()=>controller.abort(),18000);
       try{
         const response=await fetch(url,{headers:{Accept:"application/json"},cache:"no-store",signal:controller.signal});
-        const body=await response.json().catch(()=>({}));
+        const contentType=response.headers.get("content-type")||"";
+        const rawBody=await response.text();
+        let body={};
+        if(rawBody){
+          if(!contentType.toLowerCase().includes("json")){
+            const looksHtml=/^\\s*(?:<!doctype\\s+html|<html|<head|<body)/i.test(rawBody);
+            throw new Error("Scanner/API endpoint "+url+" returned "+(looksHtml?"an HTML page":"non-JSON content")+" (HTTP "+response.status+", content-type "+(contentType||"unknown")+", final URL "+(response.url||"unknown")+"). This usually indicates a missing Pages Function route or a Cloudflare Access/redirect response; JSON was expected.");
+          }
+          try{body=JSON.parse(rawBody);}
+          catch(e){throw new Error("Scanner/API endpoint "+url+" returned malformed JSON (HTTP "+response.status+"): "+(e?.message||"parse failed"));}
+        }else if(response.ok){
+          throw new Error("Scanner/API endpoint "+url+" returned an empty response (HTTP "+response.status+").");
+        }
         if(!response.ok){
           const message=body.error||body.message||("Upstox API returned HTTP "+response.status);
           if(response.status===401)throw new Error("Upstox access token is missing, expired or unauthorized. Refresh the token in GitHub secret UPSTOX_ACCESS_TOKEN and redeploy.");

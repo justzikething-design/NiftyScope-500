@@ -100,7 +100,7 @@ assert.match(replaySource, /requestedTf!=="1W"&&latestDate!==sessionClock\.date/
 console.log("Automatic session lifecycle regression checks passed: REST retries, pre-open and post-close refresh, and periodic reconnect supervision.");
 
 
-assert.match(privateDataSource,/const API_MAX_CONCURRENT=3/,"Upstox REST requests must be concurrency-limited");
+assert.match(privateDataSource,/const API_MAX_CONCURRENT=2,API_MIN_START_GAP=350/,"Upstox REST requests must be concurrency-limited");
 assert.match(privateDataSource,/const apiResponseCache=new Map\(\),apiInflight=new Map\(\),apiQueue=\[\]/,"REST requests must be cached, deduplicated and queued");
 assert.match(privateDataSource,/apiCooldownUntil=Math\.max\(apiCooldownUntil,Date\.now\(\)\+wait\)/,"HTTP 429 must trigger a shared cooldown instead of immediate repeated retries");
 assert.match(privateDataSource,/if\(existingRequest&&!existingRequest\.signal\?\.aborted\)/,"an aborted request must not be reused by a newer refresh");

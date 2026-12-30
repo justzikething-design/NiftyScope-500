@@ -16,6 +16,7 @@ concurrency:
 jobs:
   validate-and-deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -32,15 +33,15 @@ jobs:
           node --check live.js
           node --check original.js
           node --check tests/trade-plan.test.cjs
-          node tests/trade-plan.test.cjs
+          timeout 30s node tests/trade-plan.test.cjs
           node --check tests/replay-today.test.cjs
-          node tests/replay-today.test.cjs
+          timeout 30s node tests/replay-today.test.cjs
           node --check tests/after-close-candles.test.cjs
-          node tests/after-close-candles.test.cjs
+          timeout 30s node tests/after-close-candles.test.cjs
           node --check original-replay.js
           node --check original-live-stream.js
           node --check tests/original-live-stream.test.cjs
-          node tests/original-live-stream.test.cjs
+          timeout 30s node tests/original-live-stream.test.cjs
           node --check interface2.js
           node --check interface2-replay.js
           node --check interface2-private-data.js

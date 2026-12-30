@@ -20,7 +20,9 @@ assert.ok(privateData.includes('"/api/upstox/quote?instrument_key="+encodeURICom
 assert.ok(quoteApi.includes("keys.length > 500"));
 assert.ok(quoteApi.includes("if(!nseSessionOpen())"),"no quote calls outside NSE hours");
 assert.ok(original.includes('frames=["5m","15m","30m","1h","4h"]'));
-assert.ok(original.includes("const shortlist=prefiltered.slice(0,15)"));
+assert.ok(original.includes("const modeEligible=prefiltered.filter(item=>mode!==\"swing\"||item.state===\"BUY\")"),"swing mode must not spend deep-analysis slots on bearish stocks that cannot qualify");
+assert.ok(original.includes("const shortlist=modeEligible.slice(0,15)"));
+assert.ok(original.includes("oneHourDirectionFiltered"),"mode-filtered directional candidates must be counted separately");
 assert.ok(original.includes('isSwing?["30m","1h","4h"]:["15m","1h","4h"]'));
 assert.ok(original.includes('isSwing?["15m"]:["5m"]'));
 assert.ok(original.includes('states.every(x=>"BUY"===x)') || original.includes('states.every(x==="BUY")'));

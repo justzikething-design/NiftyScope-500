@@ -71,7 +71,7 @@ console.log("Today's date rollback checks passed: TODAY is selectable, manual da
 assert.ok(original.includes('const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v12-mode-aware-universe"'),"new dual-setup scanner must not reuse older snapshots");
 assert.ok(original.includes('frames=["5m","15m","30m","1h","4h"]'),"scanner must calculate four core timeframes");
 assert.ok(original.includes('async function scannerPrefilterSymbol(symbol,asOf,quote)'),"broad scan must prefilter 100 live-price-eligible symbols using one timeframe before deeper analysis");
-assert.ok(original.includes('const shortlist=prefiltered.slice(0,15)'),"full multi-timeframe requests must be limited to a small shortlist");
+assert.ok(original.includes('const shortlist=modeEligible.slice(0,15)'),"full multi-timeframe requests must be limited to mode-eligible shortlist");
 assert.ok(original.includes('pullbackResults.slice(0,10)')&&original.includes('alignmentResults.slice(0,10)'),"scanner must allocate up to ten candidates to each setup family");
 assert.ok(original.includes('frames.every(tf=>evaluations[tf].state===evaluations["5m"].state'),"full-alignment candidates must agree across every timeframe");
 assert.ok(html.includes('id="retracementRows"'),"the dashboard must show the separate full-alignment table");

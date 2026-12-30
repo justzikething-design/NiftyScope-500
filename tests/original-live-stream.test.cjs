@@ -37,6 +37,7 @@ const context = {
   }},
   TextEncoder,
   TextDecoder,
+  Blob,
   Uint8Array,
   DataView,
   BigInt,

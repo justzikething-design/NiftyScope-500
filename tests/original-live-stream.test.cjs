@@ -29,6 +29,7 @@ assert.ok(getMarketAt >= 0 && stopAt > getMarketAt, "Refresh must fetch candles 
 assert.match(replaySource, /retaining existing chart and live connection/);
 
 const sockets = [];
+let deliveryAttempts = 0, acceptedTick = false;
 const context = {
   window: { NiftyScopePrivate: {
     isMarketOpen: () => true,

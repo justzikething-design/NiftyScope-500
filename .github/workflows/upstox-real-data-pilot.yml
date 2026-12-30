@@ -80,13 +80,19 @@ jobs:
               if (body.status !== "success" || !Array.isArray(candles) || !candles.length) {
                 throw new Error(symbol + " returned no valid candles: " + JSON.stringify(body.errors || body).slice(0, 500));
               }
-              let previous = -Infinity;
+              const firstTs = Date.parse(candles[0]?.[0]);
+              const secondTs = candles.length > 1 ? Date.parse(candles[1]?.[0]) : firstTs;
+              const descending = secondTs < firstTs;
+              let previous = null;
               for (const candle of candles) {
                 if (!Array.isArray(candle) || candle.length < 6) throw new Error(symbol + " malformed candle row");
                 const ts = Date.parse(candle[0]);
                 const values = candle.slice(1, 5).map(Number);
-                if (!Number.isFinite(ts) || ts < previous || values.some(v => !Number.isFinite(v)) ||
-                    values[1] < values[2]) throw new Error(symbol + " invalid/order/ OHLC row");
+                const outOfOrder = previous !== null && (descending ? ts > previous : ts < previous);
+                if (!Number.isFinite(ts) || outOfOrder || values.some(v => !Number.isFinite(v)) ||
+                    values[1] < values[2]) {
+                  throw new Error(symbol + " invalid candle row/order/OHLC: " + JSON.stringify(candle));
+                }
                 previous = ts;
               }
               const candleJsonBytes = Buffer.byteLength(JSON.stringify(candles));

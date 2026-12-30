@@ -123,7 +123,7 @@ function render(){let x=calc();if(!x){$("lastPrice").textContent="—";$("priceC
 const ALIGNMENT_TIMEFRAMES=["1m","5m","15m","30m","1h","2h","4h","1D","1W"];
 const alignmentDataCache=new Map();
 const alignmentInFlight=new Map();
-let alignmentRequestSequence=0,alignmentAbortController=null;
+let alignmentRequestSequence=0,alignmentAbortController=null,alignmentActiveKey="",alignmentCompletedKey="";
 const ALIGNMENT_DURATION={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"2h":7200000,"4h":14400000,"1D":86400000,"1W":604800000};
 // Live alignment always uses one shared wall-clock cutoff, never the currently selected chart's last candle.
 // Historical replay uses the close of the selected replay candle as its common as-of point.
@@ -212,18 +212,24 @@ async function getAlignmentBars(symbol,tf,asOf,selectedBars=null,forceLive=false
  finally{if(alignmentInFlight.get(requestKey)===alignmentEntry)alignmentInFlight.delete(requestKey);}
 }
 function renderBaseTrendAlignment(){
- const panel=$("alignment");if(!panel)return;
+ const panel=$("alignment");if(!panel||panel.dataset.alignmentInitialized==="true")return;
+ panel.dataset.alignmentInitialized="true";
  panel.innerHTML=ALIGNMENT_TIMEFRAMES.map(tf=>'<div class="align-cell" data-align-tf="'+tf+'"><span>'+tf.toUpperCase()+'</span><b class="align-loading">LOADING</b><small class="align-score">Waiting for shared as-of snapshot</small></div>').join("");
 }
 async function loadMultiTimeframeTrendAlignment(){
  const panel=$("alignment");
  if(!panel||!window.NiftyScopePrivate?.getMarket||!state.symbol)return;
+ const symbol=state.symbol,selectedTf=state.tf,asOf=alignmentAsOf();
+ const historical=state.replayMode!=="live";
+ const snapshotKey=symbol+"|"+selectedTf+"|"+(historical?"HISTORICAL":"LIVE")+"|"+ALIGNMENT_TIMEFRAMES.map(tf=>tf+"="+alignmentBucketKey(tf,asOf)).join("|");
+ // Live ticks can repaint the main chart every second. Reuse the current alignment
+ // snapshot until a relevant candle bucket changes; never restart nine REST calls per tick.
+ if(snapshotKey===alignmentActiveKey||snapshotKey===alignmentCompletedKey)return;
  if(alignmentAbortController)alignmentAbortController.abort();
  alignmentAbortController=new AbortController();
  const signal=alignmentAbortController.signal;
- const sequence=++alignmentRequestSequence,symbol=state.symbol,selectedTf=state.tf;
- const asOf=alignmentAsOf(),selectedBars=(state.bars||[]).map(c=>({...c}));
- const historical=state.replayMode!=="live";
+ const sequence=++alignmentRequestSequence,selectedBars=(state.bars||[]).map(c=>({...c}));
+ alignmentActiveKey=snapshotKey;
  if(!historical){const selectedKey=symbol+"|"+selectedTf+"|LIVE";alignmentDataCache.set(selectedKey,{bucket:alignmentBucketKey(selectedTf,asOf),bars:selectedBars.filter(c=>!c.forming)});}
  const results=new Map();
  const renderProgress=()=>{
@@ -256,6 +262,8 @@ async function loadMultiTimeframeTrendAlignment(){
   }
   renderProgress();
  }
+ if(sequence===alignmentRequestSequence&&symbol===state.symbol&&selectedTf===state.tf)alignmentCompletedKey=snapshotKey;
+ if(alignmentActiveKey===snapshotKey)alignmentActiveKey="";
 }
 function choose(sym){state.symbol=sym;saveOriginalPreferences();$("symbolInput").value=sym;$("symbolSuggestions").classList.add("hidden");if(typeof modelLoadLatest==="function")modelLoadLatest()}
 let modelStockSearchSequence=0,modelStockSearchTimer=null;

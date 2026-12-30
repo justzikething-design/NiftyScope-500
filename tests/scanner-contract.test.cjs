@@ -21,7 +21,7 @@ assert.ok(universe.includes("complete.json.gz"),"complete Upstox master is used 
 assert.ok(universe.includes("returned an HTML page instead of instrument JSON"),"Upstox HTML response must be diagnosed before JSON parsing");
 assert.ok(!universe.includes("nseBody."),"direct NSE CSV path must not reference the removed internal JSON response");
 assert.ok(privateData.includes('requestJson("/api/model/scanner-universe",options)'));
-assert.ok(privateData.includes("returned an HTML page"),"API client must diagnose HTML instead of throwing Unexpected token '<'");
+assert.ok(privateData.includes("looksHtml="),"API client must diagnose HTML instead of throwing Unexpected token '<'");
 assert.ok(privateData.includes("content-type"),"API client must inspect response content type");
 assert.ok(privateData.includes('"/api/upstox/quote?instrument_key="+encodeURIComponent(keys.join(","))'));
 assert.ok(quoteApi.includes("keys.length > 500"));

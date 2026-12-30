@@ -55,9 +55,17 @@ jobs:
             const parsed = JSON.parse(masterBytes.toString("utf8"));
             const master = Array.isArray(parsed) ? parsed : (parsed.data || parsed.instruments || []);
             if (!Array.isArray(master) || !master.length) throw new Error("Upstox instrument master is empty");
-            const eq = master.filter(x => x.segment === "NSE_EQ" && x.instrument_type === "EQ" && x.trading_symbol && x.instrument_key);
-            const bySymbol = new Map(eq.map(x => [String(x.trading_symbol).toUpperCase(), x]));
-            const constituents = csvRows(csvBytes.toString("utf8"));
+            // Match all NSE cash listings, including non-EQ trust instruments.
+    const eq = master.filter(x => x.segment === "NSE_EQ" && x.trading_symbol && x.instrument_key);
+    const bySymbol = new Map();
+    const byIsin = new Map();
+    for (const item of eq) {
+      const symbol = String(item.trading_symbol).toUpperCase();
+      const prior = bySymbol.get(symbol);
+      if (!prior || item.instrument_type === "EQ") bySymbol.set(symbol, item);
+      if (item.isin) byIsin.set(String(item.isin).toUpperCase(), item);
+    }
+    const constituents = csvRows(csvBytes.toString("utf8"));
             const symbolField = ["Symbol", "SYMBOL", "symbol"].find(k => constituents[0] && k in constituents[0]);
             if (!symbolField) throw new Error("Could not identify Symbol column in official NSE CSV. Headers: " + Object.keys(constituents[0] || {}).join(","));
             const core = constituents.map(row => {

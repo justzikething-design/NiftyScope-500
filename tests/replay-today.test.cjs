@@ -23,7 +23,7 @@ assert.ok(replay.includes('Could not load "+selected'));
 assert.ok(!replay.includes("dateSelect.value=Object.keys(modelReplayGroups)"));
 assert.ok(html.includes("original-replay.js?v=429-aware-retry-v3-20261230"));
 assert.ok(html.includes("private-data.js?v=verified-scanner-quotes-v9-20261230"));
-assert.ok(html.includes("original.js?v=verified-scanner-universe-v11-20261230"));
+assert.ok(html.includes("original.js?v=verified-scanner-diagnostics-v12-20261230"));
 
 const original=fs.readFileSync("original.js","utf8");
 assert.ok(original.includes('ALIGNMENT_TIMEFRAMES=["1m","5m","15m","30m","1h","2h","4h","1D","1W"]'),"alignment must independently cover every supported chart timeframe");

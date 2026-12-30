@@ -8,8 +8,16 @@
   let stockDirectoryPromise = null;
   let connected = false;
   const apiResponseCache=new Map(),apiInflight=new Map(),apiQueue=[];
-  let apiActive=0,apiCooldownUntil=0,api429Count=0,apiDrainTimer=null,apiNextStartAt=0;
-  const API_MAX_CONCURRENT=2,API_MIN_START_GAP=350;
+  let apiActive=0,apiCooldownUntil=(()=>{try{return Number(localStorage.getItem("niftyscope.upstox.cooldownUntil"))||0;}catch{return 0;}})(),api429Count=(()=>{try{return Number(localStorage.getItem("niftyscope.upstox.rateLimitCount"))||0;}catch{return 0;}})(),apiDrainTimer=null,apiNextStartAt=0;
+  const API_MAX_CONCURRENT=1,API_MIN_START_GAP=1200;
+  function rateLimitError(){
+    const seconds=Math.max(1,Math.ceil((apiCooldownUntil-Date.now())/1000));
+    return new Error("Upstox rate limit protection is active. No new API requests will be sent for "+seconds+" seconds; cached market data is retained and automatic retry will resume afterwards.");
+  }
+  function rejectQueuedRateLimited(){
+    const error=rateLimitError();
+    while(apiQueue.length){const job=apiQueue.shift();job.reject(error);}
+  }
   const TIMEFRAMES = {
     "1m": ["minutes","1",30,60_000], "2m": ["minutes","2",30,120_000],
     "3m": ["minutes","3",30,180_000], "5m": ["minutes","5",30,300_000],
@@ -48,7 +56,7 @@
   }
   function drainApiQueue(){
     if(Date.now()<apiCooldownUntil){
-      if(!apiDrainTimer)apiDrainTimer=setTimeout(()=>{apiDrainTimer=null;drainApiQueue();},apiCooldownUntil-Date.now());
+      if(!apiDrainTimer)apiDrainTimer=setTimeout(()=>{apiDrainTimer=null;try{localStorage.removeItem("niftyscope.upstox.cooldownUntil");}catch{}drainApiQueue();},apiCooldownUntil-Date.now());
       return;
     }
     if(apiActive<API_MAX_CONCURRENT&&apiQueue.length&&Date.now()<apiNextStartAt){
@@ -70,6 +78,7 @@
   function enqueueApi(run,signal){
     return new Promise((resolve,reject)=>{
       if(signal?.aborted){reject(apiAbortError());return;}
+      if(Date.now()<apiCooldownUntil){reject(rateLimitError());return;}
       apiQueue.push({run,signal,resolve,reject});drainApiQueue();
     });
   }
@@ -93,16 +102,22 @@
           const message=body.error||body.message||("Upstox API returned HTTP "+response.status);
           if(response.status===401)throw new Error("Upstox access token is missing, expired or unauthorized. Refresh the token in GitHub secret UPSTOX_ACCESS_TOKEN and redeploy.");
           if(response.status===429){
-            api429Count=Math.min(5,api429Count+1);
-            const headerDelay=Number(response.headers?.get?.("retry-after"))*1000;
-            const wait=Math.max(Number.isFinite(headerDelay)?headerDelay:0,Math.min(60000,5000*Math.pow(2,api429Count-1)));
+            api429Count=Math.min(6,api429Count+1);
+            const rawRetry=response.headers?.get?.("retry-after");
+            const headerSeconds=Number(rawRetry);
+            const headerDate=rawRetry&&!Number.isFinite(headerSeconds)?Date.parse(rawRetry):NaN;
+            const headerDelay=Number.isFinite(headerSeconds)?headerSeconds*1000:(Number.isFinite(headerDate)?Math.max(0,headerDate-Date.now()):0);
+            const wait=Math.max(Number.isFinite(headerDelay)?headerDelay:0,Math.min(300000,30000*Math.pow(2,api429Count-1)));
             apiCooldownUntil=Math.max(apiCooldownUntil,Date.now()+wait);
-            throw new Error("Upstox rate limit reached. Requests paused for "+Math.ceil(wait/1000)+" seconds to recover; existing cached data will be retained.");
+            try{localStorage.setItem("niftyscope.upstox.cooldownUntil",String(apiCooldownUntil));localStorage.setItem("niftyscope.upstox.rateLimitCount",String(api429Count));}catch{}
+            rejectQueuedRateLimited();
+            throw rateLimitError();
           }
           throw new Error(message);
         }
         if(body.status&&body.status!=="success")throw new Error(body.errors?.[0]?.message||"Upstox returned an unsuccessful response.");
         api429Count=0;
+        try{localStorage.removeItem("niftyscope.upstox.cooldownUntil");localStorage.removeItem("niftyscope.upstox.rateLimitCount");}catch{}
         if(ttl)apiResponseCache.set(key,{expires:Date.now()+ttl,json:JSON.stringify(body)});
         while(apiResponseCache.size>500){apiResponseCache.delete(apiResponseCache.keys().next().value);}
         return body;

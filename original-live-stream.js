@@ -108,5 +108,5 @@
   else{if(last?.forming)out[out.length-1]={...last,forming:false};out.push({time:new Date(bucket).toISOString(),timestamp:bucket,open:px,high:px,low:px,close:px,volume:qty||null,forming:true});}
   return out.slice(-500);
  }
- window.NiftyScopeLive={start,stop,updateBars,getStatus:()=>({symbol:activeSymbol,connected:!!socket&&socket.readyState===1,lastTick:latest?.receivedAt||null,connectedAt,lastTickAt,readyState:socket?.readyState??null})};
+ window.NiftyScopeLive={start,stop,updateBars,getStatus:()=>({symbol:activeSymbol,connected:!!socket&&socket.readyState===1,lastTick:latest?.receivedAt||null,connectedAt,lastTickAt,readyState:socket?.readyState??null,pendingDelivery:!!latest&&latest!==lastDelivered})};
 })();

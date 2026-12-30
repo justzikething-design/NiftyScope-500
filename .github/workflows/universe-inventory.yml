@@ -1,102 +1,32 @@
-name: Build NiftyScope stock universe inventory
+name: NiftyScope universe inventory
 
 on:
   push:
     branches: [main]
     paths:
       - ".github/workflows/universe-inventory.yml"
+      - "scripts/build-universe.mjs"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: niftyscope-universe-inventory
-  cancel-in-progress: false
-
 jobs:
   build-universe:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Resolve official Nifty 500 constituents against Upstox instruments
-        env:
-          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
-        run: |
-          node <<'NODE'
-          const fs = require("node:fs");
-          const zlib = require("node:zlib");
-
-          const NSE_CSV = "https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv";
-          const MASTER_URL = "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz";
-
-          async function get(url, headers = {}) {
-            const r = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 NiftyScope research", ...headers } });
-            if (!r.ok) throw new Error("HTTP " + r.status + " for " + url);
-            return Buffer.from(await r.arrayBuffer());
-          }
-          function csvRows(text) {
-            const lines = text.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
-            const headers = lines.shift().split(",").map(x => x.trim().replace(/^"|"$/g, ""));
-            return lines.map(line => {
-              const cols = line.match(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g) || [];
-              const values = cols.map(x => x.replace(/^,/, "").replace(/^"|"$/g, "").replace(/""/g, '"'));
-              return Object.fromEntries(headers.map((h, i) => [h, (values[i] || "").trim()]));
-            });
-          }
-          async function main() {
-            const [csvBytes, masterBytes0] = await Promise.all([get(NSE_CSV), get(MASTER_URL, { Accept: "application/json, application/gzip" })]);
-            let masterBytes = masterBytes0;
-            if (masterBytes[0] === 0x1f && masterBytes[1] === 0x8b) masterBytes = zlib.gunzipSync(masterBytes);
-            const parsed = JSON.parse(masterBytes.toString("utf8"));
-            const master = Array.isArray(parsed) ? parsed : (parsed.data || parsed.instruments || []);
-            if (!Array.isArray(master) || !master.length) throw new Error("Upstox instrument master is empty");
-            // Match all NSE cash listings, including non-EQ trust instruments.
-    const eq = master.filter(x => x.segment === "NSE_EQ" && x.trading_symbol && x.instrument_key);
-    const bySymbol = new Map();
-    const byIsin = new Map();
-    for (const item of eq) {
-      const symbol = String(item.trading_symbol).toUpperCase();
-      if (!bySymbol.has(symbol) || item.instrument_type === "EQ") bySymbol.set(symbol, item);
-      if (item.isin) byIsin.set(String(item.isin).toUpperCase(), item);
-    }
-    for (const item of eq) {
-      const symbol = String(item.trading_symbol).toUpperCase();
-      const prior = bySymbol.get(symbol);
-      if (!prior || item.instrument_type === "EQ") bySymbol.set(symbol, item);
-      if (item.isin) byIsin.set(String(item.isin).toUpperCase(), item);
-    }
-    const constituents = csvRows(csvBytes.toString("utf8"));
-            const symbolField = ["Symbol", "SYMBOL", "symbol"].find(k => constituents[0] && k in constituents[0]);
-            if (!symbolField) throw new Error("Could not identify Symbol column in official NSE CSV. Headers: " + Object.keys(constituents[0] || {}).join(","));
-            const core = constituents.map(row => {
-      const symbol = String(row[symbolField] || "").toUpperCase();
-      const isin = String(row["ISIN Code"] || row["ISIN"] || row["isin"] || "").toUpperCase();
-      const match = (isin && byIsin.get(isin)) || bySymbol.get(symbol);
-      return { symbol, company: row["Company Name"] || row["Company"] || row["companyName"] || "", isin: isin || match?.isin || null, instrument_key: match?.instrument_key || null, instrument_type: match?.instrument_type || null, segment: match?.segment || null, universe: "NIFTY500" };
-    }).filter(x => x.symbol);
-    const missing = core.filter(x => !x.instrument_key);
-            if (core.length < 490 || core.length > 510) throw new Error("Unexpected NSE constituent count: " + core.length);
-            fs.mkdirSync("out", { recursive: true });
-            fs.writeFileSync("out/nifty500-core.json", JSON.stringify(core, null, 2));
-            fs.writeFileSync("out/nifty500-core.csv", ["symbol,company,instrument_key,universe", ...core.map(x => [x.symbol, '"' + x.company.replace(/"/g, '""') + '"', x.instrument_key || "", x.universe].join(","))].join("\n"));
-            fs.writeFileSync("out/universe-audit.json", JSON.stringify({ source: NSE_CSV, source_date: new Date().toISOString(), official_constituent_rows: core.length, resolved_upstox_equity_instruments: core.length - missing.length, missing_symbols: missing.map(x => x.symbol), upstox_nse_equity_master_rows: eq.length, next_step: "Resolve 50 non-index candidates using a dated live price and traded-value snapshot; do not infer price eligibility from stale lists." }, null, 2));
-            console.log(JSON.stringify({ official_constituent_rows: core.length, resolved: core.length - missing.length, missing: missing.map(x => x.symbol), master_rows: eq.length }, null, 2));
-            if (missing.length) {
-      const diagnostic = master.filter(x => missing.some(m => String(x.trading_symbol || "").toUpperCase() === m.symbol)).map(x => ({ symbol: x.trading_symbol, segment: x.segment, instrument_type: x.instrument_type, instrument_key: x.instrument_key }));
-      console.error("Unresolved symbol diagnostics:", JSON.stringify(diagnostic));
-      throw new Error("Unresolved Nifty 500 symbols: " + missing.map(x => x.symbol).join(", "));
-    }
-          }
-          main().catch(e => { console.error(e); process.exit(1); });
-          NODE
-      - name: Upload resolved universe and audit
+      - name: Build and validate universe
+        run: node scripts/build-universe.mjs
+      - name: Save universe artifacts
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: niftyscope-universe-inventory
           path: out/
-          retention-days: 14
+          if-no-files-found: warn
+          retention-days: 30

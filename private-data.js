@@ -8,8 +8,8 @@
   let stockDirectoryPromise = null;
   let connected = false;
   const apiResponseCache=new Map(),apiInflight=new Map(),apiQueue=[];
-  let apiActive=0,apiCooldownUntil=0,api429Count=0,apiDrainTimer=null;
-  const API_MAX_CONCURRENT=3;
+  let apiActive=0,apiCooldownUntil=0,api429Count=0,apiDrainTimer=null,apiNextStartAt=0;
+  const API_MAX_CONCURRENT=2,API_MIN_START_GAP=350;
   const TIMEFRAMES = {
     "1m": ["minutes","1",30,60_000], "2m": ["minutes","2",30,120_000],
     "3m": ["minutes","3",30,180_000], "5m": ["minutes","5",30,300_000],
@@ -51,8 +51,17 @@
       if(!apiDrainTimer)apiDrainTimer=setTimeout(()=>{apiDrainTimer=null;drainApiQueue();},apiCooldownUntil-Date.now());
       return;
     }
+    if(apiActive<API_MAX_CONCURRENT&&apiQueue.length&&Date.now()<apiNextStartAt){
+      if(!apiDrainTimer)apiDrainTimer=setTimeout(()=>{apiDrainTimer=null;drainApiQueue();},apiNextStartAt-Date.now());
+      return;
+    }
     while(apiActive<API_MAX_CONCURRENT&&apiQueue.length){
+      if(Date.now()<apiNextStartAt){
+        if(!apiDrainTimer)apiDrainTimer=setTimeout(()=>{apiDrainTimer=null;drainApiQueue();},apiNextStartAt-Date.now());
+        return;
+      }
       const job=apiQueue.shift();
+      apiNextStartAt=Date.now()+API_MIN_START_GAP;
       if(job.signal?.aborted){job.reject(apiAbortError());continue;}
       apiActive++;
       Promise.resolve().then(job.run).then(job.resolve,job.reject).finally(()=>{apiActive--;drainApiQueue();});
@@ -226,7 +235,7 @@
         candles=fresh.length?fresh:cachedMarket.candles;
       }
       quote=cachedMarket.quote||null;
-      if(!live||!fresh.length){dataQuality="CACHED FALLBACK";} 
+      if(!live||!fresh.length||live?._niftyscope_cache_fallback){dataQuality=live?._niftyscope_cache_fallback?"CACHED FALLBACK · UPSTOX RATE LIMITED":"CACHED FALLBACK";} 
     } else if(cachedMarket?.candles?.length) {
       const quoteResult=candlesOnly?null:await Promise.allSettled([getQuoteByKey(instrument.instrument_key)]);
       quote=candlesOnly?(cachedMarket.quote||null):(quoteResult[0].status==="fulfilled"?quoteResult[0].value:cachedMarket.quote||null);
@@ -244,6 +253,7 @@
       }
       if(historyResult.status!=="fulfilled")throw historyResult.reason;
       candles=mapCandles(historyResult.value?.data?.candles);
+      if(historyResult.value?._niftyscope_cache_fallback)dataQuality="CACHED FALLBACK · UPSTOX RATE LIMITED";
       quote=quoteResult.status==="fulfilled"?quoteResult.value:null;
       if(!quote&&candles.length){
         const last=candles.at(-1);

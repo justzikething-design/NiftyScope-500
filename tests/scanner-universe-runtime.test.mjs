@@ -26,7 +26,7 @@ async function run(csvResponse,masterResponses){
 (async()=>{
  const goodMaster=await makeMaster();
  const success=await run(new Response(makeCsv(),{status:200,headers:{"content-type":"text/csv"}}),[goodMaster.clone()]);
- assert.equal(success.response.status,200);
+ assert.equal(success.response.status,200,JSON.stringify(success.body));
  assert.equal(success.body.count,500);
  assert.equal(success.body.stocks.length,500);
  assert.equal(new Set(success.body.stocks.map(x=>x.instrumentKey)).size,500);

@@ -61,6 +61,11 @@ jobs:
     const byIsin = new Map();
     for (const item of eq) {
       const symbol = String(item.trading_symbol).toUpperCase();
+      if (!bySymbol.has(symbol) || item.instrument_type === "EQ") bySymbol.set(symbol, item);
+      if (item.isin) byIsin.set(String(item.isin).toUpperCase(), item);
+    }
+    for (const item of eq) {
+      const symbol = String(item.trading_symbol).toUpperCase();
       const prior = bySymbol.get(symbol);
       if (!prior || item.instrument_type === "EQ") bySymbol.set(symbol, item);
       if (item.isin) byIsin.set(String(item.isin).toUpperCase(), item);

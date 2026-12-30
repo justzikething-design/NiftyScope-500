@@ -50,7 +50,7 @@
     if(/[?&]fresh=true(?:&|$)/.test(url))return 0;
     if(url.includes("/api/upstox/candles"))return 9000;
     if(url.includes("/api/stocks"))return 300000;
-    if(url.includes("/api/universe"))return 3600000;
+    if(url.includes("/api/universe")||url.includes("/api/model/scanner-universe"))return 3600000;
     if(url.includes("/api/upstox/quote"))return 1500;
     return 0;
   }

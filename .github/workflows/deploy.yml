@@ -36,6 +36,8 @@ jobs:
           timeout 30s node tests/trade-plan.test.cjs
           node --check tests/replay-today.test.cjs
           timeout 30s node tests/replay-today.test.cjs
+          node --check tests/scanner-contract.test.cjs
+          timeout 30s node tests/scanner-contract.test.cjs
           node --check tests/after-close-candles.test.cjs
           timeout 30s node tests/after-close-candles.test.cjs
           node --check original-replay.js
@@ -299,6 +301,15 @@ jobs:
           console.log("Upstox company-name search verified · SWIGGY · "+x.instrument_key);
           NODE
           fetch_page "/api/universe"
+          fetch_page "/api/model/scanner-universe"
+          node - "$TMP" <<'NODE'
+          const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[2],"utf8"));
+          const rows=j.stocks||[],keys=new Set(rows.map(x=>x.instrumentKey));
+          if(rows.length<450||keys.size!==rows.length||!rows.every(x=>x.symbol&&/^NSE_EQ\\|[A-Za-z0-9]+$/.test(x.instrumentKey||""))) {
+            throw new Error("Upstox-matched Nifty 500 scanner universe failed: "+JSON.stringify({count:rows.length,uniqueKeys:keys.size,error:j.error,detail:j.detail}));
+          }
+          console.log("Scanner universe verified · "+rows.length+" official NSE constituents matched to unique Upstox EQ keys");
+          NODE
           SCAN_REQUEST="$RUNNER_TEMP/niftyscope-scan-request.json"
           SCAN_RESPONSE="$RUNNER_TEMP/niftyscope-scan-response.json"
           node - "$SCAN_REQUEST" <<'NODE'

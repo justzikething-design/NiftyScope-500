@@ -72,7 +72,11 @@ jobs:
             fs.writeFileSync("out/nifty500-core.csv", ["symbol,company,instrument_key,universe", ...core.map(x => [x.symbol, '"' + x.company.replace(/"/g, '""') + '"', x.instrument_key || "", x.universe].join(","))].join("\n"));
             fs.writeFileSync("out/universe-audit.json", JSON.stringify({ source: NSE_CSV, source_date: new Date().toISOString(), official_constituent_rows: core.length, resolved_upstox_equity_instruments: core.length - missing.length, missing_symbols: missing.map(x => x.symbol), upstox_nse_equity_master_rows: eq.length, next_step: "Resolve 50 non-index candidates using a dated live price and traded-value snapshot; do not infer price eligibility from stale lists." }, null, 2));
             console.log(JSON.stringify({ official_constituent_rows: core.length, resolved: core.length - missing.length, missing: missing.map(x => x.symbol), master_rows: eq.length }, null, 2));
-            if (missing.length) throw new Error("Unresolved Nifty 500 symbols: " + missing.map(x => x.symbol).join(", "));
+            if (missing.length) {
+      const diagnostic = master.filter(x => missing.some(m => String(x.trading_symbol || "").toUpperCase() === m.symbol)).map(x => ({ symbol: x.trading_symbol, segment: x.segment, instrument_type: x.instrument_type, instrument_key: x.instrument_key }));
+      console.error("Unresolved symbol diagnostics:", JSON.stringify(diagnostic));
+      throw new Error("Unresolved Nifty 500 symbols: " + missing.map(x => x.symbol).join(", "));
+    }
           }
           main().catch(e => { console.error(e); process.exit(1); });
           NODE

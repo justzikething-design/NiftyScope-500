@@ -279,7 +279,7 @@ loadModelStockDirectory();
 
 
 
-const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v11-verified-universe";
+const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v12-mode-aware-universe";
 let scannerRunSequence=0;
 function scannerMode(){return $("scannerMode")?.value==="swing"?"swing":"intraday";}
 function scannerCacheKey(tf=state.tf,mode=scannerMode()){return SCANNER_CACHE_KEY+"-"+mode+"-"+String(tf||"1m");}
@@ -423,7 +423,7 @@ async function scanModelOpportunities(){
    if(runId===scannerRunSequence&&status)status.textContent="Stage 2/3 · "+detailed+"/"+shortlist.length+" detailed · "+pullbackResults.length+" pullbacks · "+alignmentResults.length+" full alignments"+(rateLimited?" · rate limited; remaining candidates stopped":"");
   }
   pullbackResults.sort((a,b)=>b.score-a.score);alignmentResults.sort((a,b)=>b.score-a.score);
-  const selectedPullbacks=pullbackResults.slice(0,10),selectedAlignments=alignmentResults.slice(0,10),savedAt=new Date().toISOString(),notDeeplyChecked=Math.max(0,oneHourDirectional-shortlist.length);
+  const selectedPullbacks=pullbackResults.slice(0,10),selectedAlignments=alignmentResults.slice(0,10),savedAt=new Date().toISOString(),notDeeplyChecked=Math.max(0,modeEligible.length-shortlist.length);
   const snapshot={savedAt,asOf:new Date(scanAsOf).toISOString(),timeframe:scanTf,mode,universeCount:stocks.length,quoteEligible,scanned:completed,oneHourDirectional,oneHourDirectionFiltered,shortlisted:shortlist.length,detailed,oneHourNonDirectional,rejectionCounts,pullbackResults:selectedPullbacks,alignmentResults:selectedAlignments,unavailable:failures.length,rateLimited,priceCeiling:SCANNER_PRICE_CEILING};
   try{localStorage.setItem(scannerCacheKey(scanTf,mode),JSON.stringify(snapshot));}catch{}
   if(runId===scannerRunSequence&&scannerMode()===mode){

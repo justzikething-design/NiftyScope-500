@@ -399,8 +399,12 @@ async function scanModelOpportunities(){
   };
   for(let i=0;i<candidates.length&&!rateLimited;i+=2)await Promise.all(candidates.slice(i,i+2).map(prefilterWorker));
   oneHourDirectional=prefiltered.length;
-  prefiltered.sort((a,b)=>Math.abs(b.score-50)-Math.abs(a.score-50));
-  const shortlist=prefiltered.slice(0,15),pullbackResults=[],alignmentResults=[];
+  // Swing equity is BUY-only; bearish 1H names cannot pass its later HTF/entry rules,
+  // so do not let them occupy the limited deep-analysis slots.
+  const modeEligible=prefiltered.filter(item=>mode!=="swing"||item.state==="BUY");
+  const oneHourDirectionFiltered=prefiltered.length-modeEligible.length;
+  modeEligible.sort((a,b)=>Math.abs(b.score-50)-Math.abs(a.score-50));
+  const shortlist=modeEligible.slice(0,15),pullbackResults=[],alignmentResults=[];
   if(rows)rows.innerHTML='<tr><td colspan="5">Stage 2/3 · evaluating strict multi-timeframe conditions for '+shortlist.length+' candidates…</td></tr>';
   if(status)status.textContent="Stage 2/3 · "+shortlist.length+" directional 1H candidates · strict multi-timeframe confirmation…";
   let detailed=0;
@@ -420,10 +424,10 @@ async function scanModelOpportunities(){
   }
   pullbackResults.sort((a,b)=>b.score-a.score);alignmentResults.sort((a,b)=>b.score-a.score);
   const selectedPullbacks=pullbackResults.slice(0,10),selectedAlignments=alignmentResults.slice(0,10),savedAt=new Date().toISOString(),notDeeplyChecked=Math.max(0,oneHourDirectional-shortlist.length);
-  const snapshot={savedAt,asOf:new Date(scanAsOf).toISOString(),timeframe:scanTf,mode,universeCount:stocks.length,quoteEligible,scanned:completed,oneHourDirectional,shortlisted:shortlist.length,detailed,oneHourNonDirectional,rejectionCounts,pullbackResults:selectedPullbacks,alignmentResults:selectedAlignments,unavailable:failures.length,rateLimited,priceCeiling:SCANNER_PRICE_CEILING};
+  const snapshot={savedAt,asOf:new Date(scanAsOf).toISOString(),timeframe:scanTf,mode,universeCount:stocks.length,quoteEligible,scanned:completed,oneHourDirectional,oneHourDirectionFiltered,shortlisted:shortlist.length,detailed,oneHourNonDirectional,rejectionCounts,pullbackResults:selectedPullbacks,alignmentResults:selectedAlignments,unavailable:failures.length,rateLimited,priceCeiling:SCANNER_PRICE_CEILING};
   try{localStorage.setItem(scannerCacheKey(scanTf,mode),JSON.stringify(snapshot));}catch{}
   if(runId===scannerRunSequence&&scannerMode()===mode){
-   const finalStatus="Scan "+(rateLimited?"partially complete · Upstox rate limit; stopped safely":"complete")+" · Nifty 500: "+stocks.length+" · live quotes ≤₹"+SCANNER_PRICE_CEILING+": "+quoteEligible+" · 1H checked: "+completed+"/"+candidates.length+  " · directional: "+oneHourDirectional+" · 1H non-directional: "+oneHourNonDirectional+" · detailed: "+detailed+"/"+shortlist.length+" · directional not deeply checked: "+notDeeplyChecked+" · HTF mixed: "+rejectionCounts.HTF_MIXED+" · direction not allowed: "+rejectionCounts.DIRECTION_NOT_ALLOWED+" · no pullback: "+rejectionCounts.ENTRY_NOT_RETRACED+" · full alignment absent: "+rejectionCounts.FULL_ALIGNMENT_NOT_MET+" · retracements: "+selectedPullbacks.length+" · full alignment: "+selectedAlignments.length+(failures.length?" · data gaps: "+failures.length:"")+" · "+new Date(savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST";
+   const finalStatus="Scan "+(rateLimited?"partially complete · Upstox rate limit; stopped safely":"complete")+" · Nifty 500: "+stocks.length+" · live quotes ≤₹"+SCANNER_PRICE_CEILING+": "+quoteEligible+" · 1H checked: "+completed+"/"+candidates.length+  " · directional: "+oneHourDirectional+" · mode-filtered: "+oneHourDirectionFiltered+" · 1H non-directional: "+oneHourNonDirectional+" · detailed: "+detailed+"/"+shortlist.length+" · directional not deeply checked: "+notDeeplyChecked+" · HTF mixed: "+rejectionCounts.HTF_MIXED+" · direction not allowed: "+rejectionCounts.DIRECTION_NOT_ALLOWED+" · no pullback: "+rejectionCounts.ENTRY_NOT_RETRACED+" · full alignment absent: "+rejectionCounts.FULL_ALIGNMENT_NOT_MET+" · retracements: "+selectedPullbacks.length+" · full alignment: "+selectedAlignments.length+(failures.length?" · data gaps: "+failures.length:"")+" · "+new Date(savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST";
    renderOpportunityResults([],{timeframe:scanTf,mode,savedAt,status:finalStatus,pullbackResults:selectedPullbacks,alignmentResults:selectedAlignments});
    if(!selectedPullbacks.length&&!selectedAlignments.length&&status)status.textContent=finalStatus+" · No candidate passed the unchanged strict timeframe rules"+(failures.length?" · First data issue: "+failures.slice(0,2).join(" | "):"");
   }

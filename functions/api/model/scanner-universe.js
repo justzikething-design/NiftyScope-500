@@ -4,7 +4,7 @@ function reply(data,status=200){return new Response(JSON.stringify(data),{status
 async function readGzipJson(response,url){
  const source=url||response.url||"Upstox instrument master";
  if(!response.ok||!response.body)throw new Error(source+" download failed: HTTP "+response.status);
- const bytes=await response.arrayBuffer(),decoder=new TextDecoder();
+ const bytes=new Uint8Array(await response.arrayBuffer()),decoder=new TextDecoder();
  if(!bytes.length)throw new Error(source+" returned an empty response.");
  const prefix=decoder.decode(bytes.slice(0,96)).trimStart();
  if(prefix.startsWith("<")||/^(<!doctype|<html)/i.test(prefix))

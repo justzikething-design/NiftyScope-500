@@ -33,11 +33,30 @@ async function main(){
  if(!sf)throw new Error("Official NSE constituent CSV has no SYMBOL column.");
  const core=nseRows.map(r=>{const symbol=norm(r[sf]),m=bySymbol.get(symbol);return {symbol,display_name:cf?r[cf]:m?.name||symbol,isin:(ifield?r[ifield]:"")||m?.isin||null,instrument_key:m?.instrument_key||null,exchange:"NSE",segment:"NSE_EQ",instrument_type:m?.instrument_type||"UNKNOWN",universe:"NIFTY500",is_active:true,metadata:{source:"NSE official Nifty 500 constituents"}};}).filter(x=>x.symbol);
  const missing=core.filter(x=>!x.instrument_key);if(core.length!==500||missing.length)throw new Error("Nifty 500 resolution failed: rows="+core.length+" missing="+missing.map(x=>x.symbol).join(","));
- const extraNames="BLS;KALYANKJIL;KFINTECH;CAMS;PAYTM;NYKAA;POLICYBZR;DELHIVERY;ZOMATO;IDEAFORGE;JIOFIN;HONASA;DOMS;CLEAN;KPITTECH;PERSISTENT;COFORGE;LTTS;TATAELXSI;DIXON;POLYCAB;VGUARD;CROMPTON;WHIRLPOOL;BLUESTARCO;VOLTAS;AMBER;EASEMYTRIP;TRIDENT;CESC;IRCTC;IRFC;RVNL;RAILTEL;RITES;HUDCO;NBCC;NCC;PNBHOUSING;CANFINHOME;LICHSGFIN;M&MFIN;CHOLAFIN;SUNDARMFIN;MANAPPURAM;MOTILALOFS;ANGELONE;BSE;MCX;CDSL;IEX;PFC;RECLTD;SUZLON;INOXWIND;NH;FORTIS;ASTERDM;MAXHEALTH;MEDANTA;KIMS;SAPPHIRE;DEVYANI;WESTLIFE;JUBLFOOD;ABFRL;TRENT;SHOPERSTOP;V-MART;RELAXO;CAMPUS;BATAINDIA;JYOTHYLAB;EMAMILTD;GODFRYPHLP;GILLETTE;CASTROLIND;ATUL;DEEPAKNTR;NAVINFLUOR;AARTIIND;GNFC;CHAMBLFERT;FACT;GSFC;UJJIVANSFB;IDFCFIRSTB;BANDHANBNK;RBLBANK;YESBANK;FEDERALBNK;KARURVYSYA;SOUTHBANK;CENTRALBK;BANKINDIA;MAHABANK;IOB;UCOBANK;UNIONBANK".split(";");
- const coreSet=new Set(core.map(x=>x.symbol));const supplements=extraNames.filter(s=>!coreSet.has(s)&&bySymbol.has(s)).map(s=>{const m=bySymbol.get(s);return {symbol:s,display_name:m.name||s,isin:m.isin||null,instrument_key:m.instrument_key,exchange:"NSE",segment:"NSE_EQ",instrument_type:"EQ",universe:"SUPPLEMENTAL",is_active:true,metadata:{source:"curated supplemental liquid/popular NSE candidate; outside Nifty 500"}};});
- const chosen=supplements.slice(0,50);if(chosen.length<50)throw new Error("Only "+chosen.length+" supplemental candidates mapped; refusing to silently invent the remaining "+(50-chosen.length)+".");
+ const coreSet=new Set(core.map(x=>x.symbol));
+ const quoteCandidates=eq.filter(x=>!coreSet.has(norm(x.trading_symbol)));
+ const quoteByKey=new Map();
+ for(let i=0;i<quoteCandidates.length;i+=500){
+   const batch=quoteCandidates.slice(i,i+500);
+   const keys=batch.map(x=>x.instrument_key).join(",");
+   try{
+     const q=await upstox("https://api.upstox.com/v2/market-quote/quotes?instrument_key="+encodeURIComponent(keys));
+     for(const v of Object.values(q?.data||{})){
+       const key=v.instrument_token||v.instrument_key;
+       if(key)quoteByKey.set(key,{last_price:Number(v.last_price),volume:Number(v.volume||0),average_price:Number(v.average_price||0)});
+     }
+   }catch(e){console.log("SUPPLEMENT_QUOTE_BATCH_WARNING "+i+" "+String(e).slice(0,250));}
+   await sleep(1200);
+ }
+ const supplements=quoteCandidates.map(m=>({m,q:quoteByKey.get(m.instrument_key)}))
+   .filter(x=>x.q&&Number.isFinite(x.q.last_price)&&x.q.last_price>0&&x.q.last_price<=1000&&x.q.volume>0)
+   .sort((a,b)=>b.q.volume-a.q.volume)
+   .slice(0,50)
+   .map(({m,q})=>({symbol:norm(m.trading_symbol),display_name:m.name||m.trading_symbol,isin:m.isin||null,instrument_key:m.instrument_key,exchange:"NSE",segment:"NSE_EQ",instrument_type:m.instrument_type||"EQ",universe:"SUPPLEMENTAL",is_active:true,last_price_paise:Math.round(q.last_price*100),price_as_of:new Date().toISOString(),metadata:{source:"Upstox full-market-quote snapshot; outside Nifty 500; price <= INR 1000; ranked by session volume",session_volume:q.volume,average_price:q.average_price}}));
+ const chosen=supplements;
+ if(chosen.length<50)throw new Error("Only "+chosen.length+" verified supplemental NSE equities at or below INR 1000 with quote volume were found; not fabricating missing symbols.");
  const instruments=[...core,...chosen];
- const dbRows=instruments.map(x=>({...x,last_price_paise:null,price_as_of:null}));
+ const dbRows=instruments.map(x=>({...x,last_price_paise:x.last_price_paise??null,price_as_of:x.price_as_of??null}));
  const saved=await supa("market_instruments?on_conflict=symbol&select=id,symbol,instrument_key,universe","POST",dbRows,"resolution=merge-duplicates,return=representation");
  const idMap=new Map(saved.map(x=>[x.symbol,x.id]));if(idMap.size!==550)throw new Error("Supabase instrument upsert returned "+idMap.size+" rows; expected 550.");
  fs.mkdirSync("out",{recursive:true});fs.writeFileSync("out/universe-audit.json",JSON.stringify({generated_at:new Date().toISOString(),nifty500:core.length,supplemental:chosen.length,supplemental_symbols:chosen.map(x=>x.symbol),total:instruments.length},null,2));

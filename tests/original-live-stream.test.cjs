@@ -150,6 +150,9 @@ assert.match(originalSource,/niftyscope-original-opportunities-v11-verified-univ
 assert.match(originalSource,/getScannerUniverse\(\)/,"scanner must source the verified Nifty 500 universe");
 assert.match(originalSource,/getScannerQuotes\(stocks\)/,"scanner must batch quote the full universe before selecting price-eligible stocks");
 assert.match(originalSource,/quoteEligible<SCANNER_TARGET/,"scanner must refuse to claim a 100-stock scan unless 100 verified under-ceiling stocks exist");
+assert.match(originalSource,/rejectionReasons\.push\("HTF_MIXED"\)/,"scanner must report when higher timeframes do not agree");
+assert.match(originalSource,/rejectionReasons\.push\("ENTRY_NOT_RETRACED"\)/,"scanner must report when the lower timeframe has not retraced");
+assert.match(originalSource,/rejectionCounts\.FULL_ALIGNMENT_NOT_MET/,"scanner must expose strict full-alignment rejection counts");
 assert.match(originalSource,/quoteEligible,scanned:completed,oneHourDirectional/,"scanner snapshots must retain accurate stage counts");
 assert.match(privateDataSource,/async function getScannerQuotes\(stocks,options=\{\}\)/,"scanner quotes must be fetched in batches");
 assert.match(privateDataSource,/i\+=100/,"scanner quote requests must be batched in groups of 100");

@@ -29,6 +29,8 @@ async function upstream(url,token) {
 async function upstreamCached(url,token,ttlSeconds) {
   const cache=typeof caches!=="undefined"?caches.default:null;
   const key=new Request(url,{method:"GET"});
+  const staleUrl=new URL(url);staleUrl.searchParams.set("__niftyscope_stale","1");
+  const staleKey=new Request(staleUrl.toString(),{method:"GET"});
   if(cache) {
     try {
       const hit=await cache.match(key);
@@ -38,10 +40,22 @@ async function upstreamCached(url,token,ttlSeconds) {
   const result=await upstream(url,token);
   if(result.ok&&cache) {
     try {
-      await cache.put(key,new Response(JSON.stringify(result.body),{status:200,headers:{
+      const payload=JSON.stringify(result.body);
+      await cache.put(key,new Response(payload,{status:200,headers:{
         "content-type":"application/json; charset=utf-8",
         "cache-control":"public, max-age="+ttlSeconds
       }}));
+      const staleTtl=ttlSeconds<=10?120:86400;
+      await cache.put(staleKey,new Response(payload,{status:200,headers:{
+        "content-type":"application/json; charset=utf-8",
+        "cache-control":"public, max-age="+staleTtl
+      }}));
+    } catch {}
+  }
+  if(!result.ok&&result.status===429&&cache) {
+    try {
+      const stale=await cache.match(staleKey);
+      if(stale)return {ok:true,status:200,body:{...(await stale.json()),_niftyscope_cache_fallback:true,_niftyscope_upstream_status:429},cached:true,stale:true,upstreamStatus:429};
     } catch {}
   }
   return result;
@@ -114,7 +128,8 @@ export async function onRequestGet({ request, env }) {
       }
       const merged=[...historicalCandles,...liveCandles];
       const unique=[...new Map(merged.map(c=>[String(c[0]),c])).values()].sort((a,b)=>Date.parse(a[0])-Date.parse(b[0]));
-      return await cachedReply(request,{status:"success",data:{candles:unique},partial:Boolean(historyIssue||liveIssue),warnings:[historyIssue?.message,liveIssue?.message].filter(Boolean)},200,10);
+      const liveWasCached=Boolean(live?.stale||live?.body?._niftyscope_cache_fallback);
+      return await cachedReply(request,{status:"success",data:{candles:unique},partial:Boolean(historyIssue||liveIssue||liveWasCached),_niftyscope_cache_fallback:liveWasCached,warnings:[historyIssue?.message,liveIssue?.message,liveWasCached?"Current-session candles served from recent cache after Upstox rate limit":null].filter(Boolean)},200,10);
     }
     const historicalUrl=base+encodeURIComponent(key)+"/"+unit+"/"+interval+"/"+to+(from?"/"+from:"");
     const history=await upstream(historicalUrl,env.UPSTOX_ACCESS_TOKEN);

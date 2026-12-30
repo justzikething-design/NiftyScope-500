@@ -56,6 +56,7 @@ jobs:
           node --check functions/api/upstox/instruments.js
           node --check functions/api/universe.js
           node --check functions/api/model/scan.js
+          node --check functions/api/model/scanner-universe.js
 
       - name: Validate required frontend files
         run: |

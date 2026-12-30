@@ -3,8 +3,10 @@ const CACHE_KEY="https://niftyscope-500.pages.dev/api/model/scanner-universe";
 function reply(data,status=200){return new Response(JSON.stringify(data),{status,headers:HEADERS});}
 async function readGzipJson(response){
  if(!response.ok||!response.body)throw new Error("Upstox NSE instrument master download failed: HTTP "+response.status);
+ const bytes=await response.arrayBuffer(),decoder=new TextDecoder();
+ try{return JSON.parse(decoder.decode(bytes));}catch{}
  if(typeof DecompressionStream==="undefined")throw new Error("This runtime cannot decompress the Upstox instrument master.");
- const stream=response.body.pipeThrough(new DecompressionStream("gzip"));
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
  return JSON.parse(await new Response(stream).text());
 }
 function parseNseCsv(text){

@@ -64,7 +64,7 @@
     };
     ws.onmessage=async ev=>{
      if(run!==generation||socket!==ws)return;
-     try{const buffer=ev.data instanceof Blob?await ev.data.arrayBuffer():ev.data;if(run!==generation||socket!==ws)return;for(const q of decodeResponse(new Uint8Array(buffer))){if(q.instrumentKey!==key)continue;lastTickAt=Date.now();latest={...q,symbol,receivedAt:lastTickAt,source:"Upstox WebSocket"};status("connected","Live exchange ticks received · "+symbol);}}
+     try{const buffer=ev.data instanceof Blob?await ev.data.arrayBuffer():ev.data;if(run!==generation||socket!==ws)return;for(const q of decodeResponse(new Uint8Array(buffer))){if(q.instrumentKey!==key)continue;lastTickAt=Date.now();latest={...q,symbol,receivedAt:lastTickAt,source:"Upstox WebSocket"};status("connected","Exchange tick received · waiting for dashboard processing · "+symbol);}}
      catch(e){if(run===generation)status("decode-error",e.message);}
     };
     ws.onerror=()=>{
@@ -91,7 +91,7 @@
   if(activeSymbol===sym&&!manual&&(openingRun===generation||retryTimer||(socket&&socket.readyState<=1))){handlers=callbacks;return;}
   stop();manual=false;activeSymbol=sym;handlers=callbacks;retryDelay=1000;
   if(window.NiftyScopePrivate.isMarketOpen())open();else status("closed","Waiting for the next NSE market session");
-  pulseTimer=setInterval(()=>{if(!latest)return;const newTick=latest!==lastDelivered;if(newTick){lastDelivered=latest;handlers.onTick?.(latest);}handlers.onPulse?.(latest,{newTick,at:Date.now()});},1000);
+  pulseTimer=setInterval(()=>{if(!latest)return;const newTick=latest!==lastDelivered;let delivered=false;if(newTick){try{delivered=handlers.onTick?.(latest)!==false;if(delivered)lastDelivered=latest;}catch(e){status("handler-error",e?.message||"Dashboard tick handler failed");}}handlers.onPulse?.(latest,{newTick:newTick&&delivered,at:Date.now(),pending:newTick&&!delivered});},1000);
   sessionTimer=setInterval(()=>{if(manual)return;if(window.NiftyScopePrivate.isMarketOpen()){if(openingRun!==generation&&(!socket||socket.readyState>1))open();}else if(socket){socket.close();status("closed","NSE market session ended");}},60000);
   watchdogTimer=setInterval(()=>{if(manual||!window.NiftyScopePrivate.isMarketOpen())return;if(socket&&socket.readyState===1){const anchor=lastTickAt||connectedAt;if(anchor&&Date.now()-anchor>90000){status("stale","No exchange ticks for 90 seconds; reconnecting "+activeSymbol);try{socket.close();}catch{socket=null;schedule();}}}else if(openingRun!==generation&&(!socket||socket.readyState>1)){open();}},15000);
  }

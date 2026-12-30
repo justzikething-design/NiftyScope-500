@@ -54,7 +54,7 @@ assert.ok(!original.includes('function choose(sym){state.symbol=sym;saveOriginal
 const replaySource=fs.readFileSync("original-replay.js","utf8");
 assert.ok(replaySource.includes("function modelCaptureScrollAnchor()"),"refresh must capture the visible page anchor");
 assert.ok(replaySource.includes("state.marketAsOf=Number(data.marketAsOf)||Date.now()"),"REST refresh must preserve the common market snapshot without moving it backwards");
-assert.ok(replaySource.includes("if(modelReplayBusy||modelReplaySymbol!==state.symbol||modelReplayTimeframe!==state.tf||tick.symbol!==state.symbol)return;state.marketAsOf=Math.max(Number(state.marketAsOf)||0,Number(tick.lastTradeTime)||Number(tick.receivedAt)||Date.now())"),"new exchange ticks must advance the shared live snapshot");
+assert.ok(replaySource.includes("if(modelReplayBusy||modelReplaySymbol!==state.symbol||modelReplayTimeframe!==state.tf||tick.symbol!==state.symbol)return false;state.marketAsOf=Math.max(Number(state.marketAsOf)||0,Number(tick.lastTradeTime)||Number(tick.receivedAt)||Date.now())"),"new exchange ticks must advance the shared live snapshot");
 assert.ok(replaySource.includes("function modelRestoreScrollAnchor(anchor)"),"refresh must restore the visible page anchor");
 assert.ok(replaySource.includes("modelReplaySymbol=state.symbol;modelReplayTimeframe=state.tf"),"loaded candle history must be tagged with its stock and timeframe");
 assert.ok(replaySource.includes('if(!meta.newTick&&!modelReplayBusy&&state.replayMode==="live"&&modelReplayCandles.length)'),"old live pulses must not render a previous selection while new data is loading");

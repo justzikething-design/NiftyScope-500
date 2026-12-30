@@ -77,4 +77,4 @@ assert.ok(original.includes('frames.every(tf=>evaluations[tf].state===evaluation
 assert.ok(html.includes('id="retracementRows"'),"the dashboard must show the separate full-alignment table");
 assert.ok(html.includes("RETRACEMENT SETUPS · 50%")&&html.includes("FULL ALIGNMENT · CONTINUATION SETUPS"),"the two scanner groups must be clearly identified and split equally");
 assert.ok(original.includes('const pendingAlignment=alignmentInFlight.get(requestKey)'),"superseded alignment requests must be replaceable");
-assert.ok(privateData.includes("const API_MAX_CONCURRENT=3"),"Upstox requests must have bounded concurrency");
+assert.ok(privateData.includes("const API_MAX_CONCURRENT=2,API_MIN_START_GAP=350"),"Upstox requests must have bounded concurrency and paced starts");

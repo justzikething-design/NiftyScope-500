@@ -146,7 +146,7 @@ assert.match(originalSource,/const reuseMs=\{"1m":30000,"5m":90000,"15m":180000/
 assert.match(originalSource,/snapshotKey===alignmentActiveKey\|\|snapshotKey===alignmentCompletedKey/,"live ticks inside the same candle buckets must not restart multi-timeframe requests");
 assert.match(originalSource,/alignmentCompletedKey=snapshotKey/,"completed alignment snapshots must be retained until a timeframe bucket changes");
 assert.match(originalSource,/panel\.dataset\.alignmentInitialized==="true"/,"normal chart renders must not reset completed alignment cards to loading");
-assert.match(originalSource,/niftyscope-original-opportunities-v11-verified-universe/);
+assert.match(originalSource,/niftyscope-original-opportunities-v12-mode-aware-universe/);
 assert.match(originalSource,/getScannerUniverse\(\)/,"scanner must source the verified Nifty 500 universe");
 assert.match(originalSource,/getScannerQuotes\(stocks\)/,"scanner must batch quote the full universe before selecting price-eligible stocks");
 assert.match(originalSource,/quoteEligible<SCANNER_TARGET/,"scanner must refuse to claim a 100-stock scan unless 100 verified under-ceiling stocks exist");

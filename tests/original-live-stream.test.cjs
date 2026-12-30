@@ -123,6 +123,6 @@ assert.match(html,/FULL ALIGNMENT · CONTINUATION SETUPS/);
 console.log("Dual opportunity scanner regression assertions passed.");
 
 assert.match(privateDataSource,/API_MAX_CONCURRENT=2,API_MIN_START_GAP=350/,"Upstox requests must be paced to avoid request bursts");
-assert.match(privateSource,/CACHED FALLBACK · UPSTOX RATE LIMITED/,"rate-limited candle fallback must be identified");
+assert.match(privateDataSource,/CACHED FALLBACK · UPSTOX RATE LIMITED/,"rate-limited candle fallback must be identified");
 assert.match(candleApiSource,/__niftyscope_stale/,"candle API must keep a short-lived stale cache for rate-limit recovery");
 assert.match(candleApiSource,/liveWasCached/,"partial candle response must report stale live data");

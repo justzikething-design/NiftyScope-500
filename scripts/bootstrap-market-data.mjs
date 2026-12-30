@@ -60,7 +60,7 @@ async function main(){
  const saved=await supa("market_instruments?on_conflict=symbol&select=id,symbol,instrument_key,universe","POST",dbRows,"resolution=merge-duplicates,return=representation");
  const idMap=new Map(saved.map(x=>[x.symbol,x.id]));if(idMap.size!==550)throw new Error("Supabase instrument upsert returned "+idMap.size+" rows; expected 550.");
  fs.mkdirSync("out",{recursive:true});fs.writeFileSync("out/universe-audit.json",JSON.stringify({generated_at:new Date().toISOString(),nifty500:core.length,supplemental:chosen.length,supplemental_symbols:chosen.map(x=>x.symbol),total:instruments.length},null,2));
- const now=new Date(),today=date(now),dailyFrom="2021-01-01",hourFrom=shiftDays(today,-365),m15From=shiftDays(today,-31);
+ const now=new Date(),today=date(now),dailyFrom=shiftDays(today,-1825),hourFrom=shiftDays(today,-30),m15From=shiftDays(today,-7);
  const jobs=[{tf:1440,unit:"days",interval:"1",from:dailyFrom,to:shiftDays(today,-1),chunk:3650},{tf:60,unit:"minutes",interval:"60",from:hourFrom,to:shiftDays(today,-1),chunk:30},{tf:15,unit:"minutes",interval:"15",from:m15From,to:shiftDays(today,-1),chunk:30}];
  let reqCount=0,totalCandles=0,errors=[];
  for(let ix=0;ix<instruments.length;ix++){

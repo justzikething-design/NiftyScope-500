@@ -75,7 +75,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     onTick:()=>{deliveryAttempts++;if(deliveryAttempts===1)return false;acceptedTick=true;return true;}
   });
   await wait(20);
-  const varint=n=>{const a=[];let v=n;while(v>127){a.push((v&127)|128);v>>=7;}a.push(v);return a;};
+  const varint=n=>{const a=[];let v=BigInt(n);while(v>127n){a.push(Number(v&127n)|128);v>>=7n;}a.push(Number(v));return a;};
   const msg=(field,wire,payload)=>[...varint((field<<3)|wire),...(wire===2?[...varint(payload.length),...payload]:payload)];
   const f64=n=>{const b=new Uint8Array(8);new DataView(b.buffer).setFloat64(0,n,true);return [...b];};
   const ltpc=[...msg(1,1,f64(123.45)),...msg(2,0,varint(Date.now())),...msg(3,0,varint(25)),...msg(4,1,f64(122.9))];

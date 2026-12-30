@@ -22,7 +22,7 @@ assert.ok(replay.includes("if(group?.length&&!isToday){modelShowCandles(group,\"
 assert.ok(replay.includes('Could not load "+selected'));
 assert.ok(!replay.includes("dateSelect.value=Object.keys(modelReplayGroups)"));
 assert.ok(html.includes("original-replay.js?v=request-cancellation-v2-20261228"));
-assert.ok(html.includes("private-data.js?v=request-queue-recovery-v2-20261228"));
+assert.ok(html.includes("private-data.js?v=market-fetch-resilience-v7-20261230"));
 assert.ok(html.includes("original.js?v=market-fetch-resilience-v7-20261230"));
 
 const original=fs.readFileSync("original.js","utf8");

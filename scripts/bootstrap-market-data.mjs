@@ -14,7 +14,7 @@ function date(d){return d.toISOString().slice(0,10);}
 function shiftDays(s,n){const d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return date(d);}
 async function upstox(url){return get(url,{Authorization:"Bearer "+TOKEN});}
 async function supa(path,method="GET",body=null,prefer=""){const h={apikey:DBKEY,Authorization:"Bearer "+DBKEY,Accept:"application/json"};if(body!==null)h["Content-Type"]="application/json";if(prefer)h.Prefer=prefer;const r=await fetch(SUPLUE(path),{method,headers:h,body:body===null?undefined:JSON.stringify(body)});const t=await r.text();if(!r.ok)throw new Error("Supabase "+r.status+": "+t.slice(0,800));return t?JSON.parse(t):null;}
-function SUPLUE(path){return SUPABLUE+"/rest/v1/"+path;}
+function SUPLUE(path){return SUPABLUE_URL+"/rest/v1/"+path;}
 async function writeRows(table,rows,conflict){for(let i=0;i<rows.length;i+=400){const q=table+"?on_conflict="+encodeURIComponent(conflict);await supa(q,"POST",rows.slice(i,i+400),"resolution=merge-duplicates,return=minimal");}}
 async function main(){
  if(!TOKEN||!DBKEY)throw new Error("Missing UPSTOX_ACCESS_TOKEN or SUPABASE_SERVICE_ROLE_KEY GitHub secret.");

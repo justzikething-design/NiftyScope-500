@@ -91,7 +91,8 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   context.window.NiftyScopeLive.stop();
   console.log("Original live-stream regression test passed: connect → stop/refresh → reconnect → resubscribe → pending tick delivery retry.");
   console.log("Original refresh-failure guard and script isolation checks passed.");
-})().catch(error => { console.error(error); process.exitCode = 1; });
+  process.exit(0);
+})().catch(error => { console.error(error); context.window.NiftyScopeLive.stop(); process.exit(1); });
 
 
 // Live instrument resolution must not wait for the NSE constituent CSV:

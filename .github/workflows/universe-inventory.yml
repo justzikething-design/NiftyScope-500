@@ -61,11 +61,12 @@ jobs:
             const symbolField = ["Symbol", "SYMBOL", "symbol"].find(k => constituents[0] && k in constituents[0]);
             if (!symbolField) throw new Error("Could not identify Symbol column in official NSE CSV. Headers: " + Object.keys(constituents[0] || {}).join(","));
             const core = constituents.map(row => {
-              const symbol = String(row[symbolField] || "").toUpperCase();
-              const match = bySymbol.get(symbol);
-              return { symbol, company: row["Company Name"] || row["Company"] || row["companyName"] || "", instrument_key: match?.instrument_key || null, instrument_type: match?.instrument_type || null, segment: match?.segment || null, universe: "NIFTY500" };
-            }).filter(x => x.symbol);
-            const missing = core.filter(x => !x.instrument_key);
+      const symbol = String(row[symbolField] || "").toUpperCase();
+      const isin = String(row["ISIN Code"] || row["ISIN"] || row["isin"] || "").toUpperCase();
+      const match = (isin && byIsin.get(isin)) || bySymbol.get(symbol);
+      return { symbol, company: row["Company Name"] || row["Company"] || row["companyName"] || "", isin: isin || match?.isin || null, instrument_key: match?.instrument_key || null, instrument_type: match?.instrument_type || null, segment: match?.segment || null, universe: "NIFTY500" };
+    }).filter(x => x.symbol);
+    const missing = core.filter(x => !x.instrument_key);
             if (core.length < 490 || core.length > 510) throw new Error("Unexpected NSE constituent count: " + core.length);
             fs.mkdirSync("out", { recursive: true });
             fs.writeFileSync("out/nifty500-core.json", JSON.stringify(core, null, 2));

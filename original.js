@@ -312,8 +312,9 @@ function scannerTrendDirection(evaluations,frames){
  if(states.length&&states.every(x=>x==="SELL"))return {direction:"BEARISH",count:states.length,confidence:frames.reduce((sum,tf)=>sum+(100-evaluations[tf].score),0)/frames.length};
  return {direction:"MIXED",count:0,confidence:0};
 }
-// Fast core-timeframe scanner: 40-symbol 1H pre-screen, then up to 15 detailed
-// candidates across 5m, 15m, 1H and 4H. This avoids the old 9-TF x 24 request burst.
+// Scanner universe: match the official NSE Nifty 500 to Upstox instruments, qualify by live LTP <= ₹1,000,
+// then pre-screen 100 eligible stocks on 1H. Deep evaluation is deliberately limited to the 15 strongest 1H
+// directional candidates; this is shown in the scan diagnostics and does not relax any setup condition.
 async function scannerPrefilterSymbol(symbol,asOf,quote){
  const bars=await getAlignmentBars(symbol,"1h",asOf,null,true);
  if(!Array.isArray(bars)||bars.length<50)throw new Error("1H has only "+(bars?.length||0)+" completed candles");
@@ -422,7 +423,7 @@ async function scanModelOpportunities(){
   const snapshot={savedAt,asOf:new Date(scanAsOf).toISOString(),timeframe:scanTf,mode,universeCount:stocks.length,quoteEligible,scanned:completed,oneHourDirectional,shortlisted:shortlist.length,detailed,oneHourNonDirectional,rejectionCounts,pullbackResults:selectedPullbacks,alignmentResults:selectedAlignments,unavailable:failures.length,rateLimited,priceCeiling:SCANNER_PRICE_CEILING};
   try{localStorage.setItem(scannerCacheKey(scanTf,mode),JSON.stringify(snapshot));}catch{}
   if(runId===scannerRunSequence&&scannerMode()===mode){
-   const finalStatus="Scan "+(rateLimited?"partially complete · Upstox rate limit; stopped safely":"complete")+" · Nifty 500: "+stocks.length+" · live quotes ≤₹"+SCANNER_PRICE_CEILING+": "+quoteEligible+" · 1H checked: "+completed+"/"+candidates.length+  " · directional: "+oneHourDirectional+" · 1H non-directional: "+oneHourNonDirectional+" · detailed: "+detailed+"/"+shortlist.length+" · directional not deeply checked: "+notDeeplyChecked+" · HTF mixed: "+rejectionCounts.HTF_MIXED+" · no pullback: "+rejectionCounts.ENTRY_NOT_RETRACED+" · full alignment absent: "+rejectionCounts.FULL_ALIGNMENT_NOT_MET+" · retracements: "+selectedPullbacks.length+" · full alignment: "+selectedAlignments.length+(failures.length?" · data gaps: "+failures.length:"")+" · "+new Date(savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST";
+   const finalStatus="Scan "+(rateLimited?"partially complete · Upstox rate limit; stopped safely":"complete")+" · Nifty 500: "+stocks.length+" · live quotes ≤₹"+SCANNER_PRICE_CEILING+": "+quoteEligible+" · 1H checked: "+completed+"/"+candidates.length+  " · directional: "+oneHourDirectional+" · 1H non-directional: "+oneHourNonDirectional+" · detailed: "+detailed+"/"+shortlist.length+" · directional not deeply checked: "+notDeeplyChecked+" · HTF mixed: "+rejectionCounts.HTF_MIXED+" · direction not allowed: "+rejectionCounts.DIRECTION_NOT_ALLOWED+" · no pullback: "+rejectionCounts.ENTRY_NOT_RETRACED+" · full alignment absent: "+rejectionCounts.FULL_ALIGNMENT_NOT_MET+" · retracements: "+selectedPullbacks.length+" · full alignment: "+selectedAlignments.length+(failures.length?" · data gaps: "+failures.length:"")+" · "+new Date(savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST";
    renderOpportunityResults([],{timeframe:scanTf,mode,savedAt,status:finalStatus,pullbackResults:selectedPullbacks,alignmentResults:selectedAlignments});
    if(!selectedPullbacks.length&&!selectedAlignments.length&&status)status.textContent=finalStatus+" · No candidate passed the unchanged strict timeframe rules"+(failures.length?" · First data issue: "+failures.slice(0,2).join(" | "):"");
   }

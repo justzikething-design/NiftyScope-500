@@ -24,12 +24,14 @@ async function main(){
  ]);
  const masterBytes=masterRaw[0]===31&&masterRaw[1]===139?zlib.gunzipSync(masterRaw):masterRaw;
  const raw=JSON.parse(masterBytes.toString("utf8"));const master=Array.isArray(raw)?raw:(raw.data||raw.instruments||[]);
- const eq=master.filter(x=>x.segment==="NSE_EQ"&&x.instrument_type==="EQ"&&x.trading_symbol&&x.instrument_key);
- const bySymbol=new Map(eq.map(x=>[norm(x.trading_symbol),x]));
+ const cash=master.filter(x=>x.segment==="NSE_EQ"&&x.trading_symbol&&x.instrument_key);
+ const bySymbol=new Map();
+ for(const x of cash){const s=norm(x.trading_symbol),old=bySymbol.get(s);if(!old||(x.instrument_type==="EQ"&&old.instrument_type!=="EQ"))bySymbol.set(s,x);}
+ const eq=[...bySymbol.values()].filter(x=>x.instrument_type==="EQ");
  const nseRows=parseCsv(csvBytes.toString("utf8"));const headers=Object.keys(nseRows[0]||{});
  const sf=headers.find(k=>norm(k)==="SYMBOL"),ifield=headers.find(k=>norm(k).includes("ISIN")),cf=headers.find(k=>norm(k).includes("COMPANY"));
  if(!sf)throw new Error("Official NSE constituent CSV has no SYMBOL column.");
- const core=nseRows.map(r=>{const symbol=norm(r[sf]),m=bySymbol.get(symbol);return {symbol,display_name:cf?r[cf]:m?.name||symbol,isin:(ifield?r[ifield]:"")||m?.isin||null,instrument_key:m?.instrument_key||null,exchange:"NSE",segment:"NSE_EQ",instrument_type:"EQ",universe:"NIFTY500",is_active:true,metadata:{source:"NSE official Nifty 500 constituents"}};}).filter(x=>x.symbol);
+ const core=nseRows.map(r=>{const symbol=norm(r[sf]),m=bySymbol.get(symbol);return {symbol,display_name:cf?r[cf]:m?.name||symbol,isin:(ifield?r[ifield]:"")||m?.isin||null,instrument_key:m?.instrument_key||null,exchange:"NSE",segment:"NSE_EQ",instrument_type:m?.instrument_type||"UNKNOWN",universe:"NIFTY500",is_active:true,metadata:{source:"NSE official Nifty 500 constituents"}};}).filter(x=>x.symbol);
  const missing=core.filter(x=>!x.instrument_key);if(core.length!==500||missing.length)throw new Error("Nifty 500 resolution failed: rows="+core.length+" missing="+missing.map(x=>x.symbol).join(","));
  const extraNames="BLS;KALYANKJIL;KFINTECH;CAMS;PAYTM;NYKAA;POLICYBZR;DELHIVERY;ZOMATO;IDEAFORGE;JIOFIN;HONASA;DOMS;CLEAN;KPITTECH;PERSISTENT;COFORGE;LTTS;TATAELXSI;DIXON;POLYCAB;VGUARD;CROMPTON;WHIRLPOOL;BLUESTARCO;VOLTAS;AMBER;EASEMYTRIP;TRIDENT;CESC;IRCTC;IRFC;RVNL;RAILTEL;RITES;HUDCO;NBCC;NCC;PNBHOUSING;CANFINHOME;LICHSGFIN;M&MFIN;CHOLAFIN;SUNDARMFIN;MANAPPURAM;MOTILALOFS;ANGELONE;BSE;MCX;CDSL;IEX;PFC;RECLTD;SUZLON;INOXWIND;NH;FORTIS;ASTERDM;MAXHEALTH;MEDANTA;KIMS;SAPPHIRE;DEVYANI;WESTLIFE;JUBLFOOD;ABFRL;TRENT;SHOPERSTOP;V-MART;RELAXO;CAMPUS;BATAINDIA;JYOTHYLAB;EMAMILTD;GODFRYPHLP;GILLETTE;CASTROLIND;ATUL;DEEPAKNTR;NAVINFLUOR;AARTIIND;GNFC;CHAMBLFERT;FACT;GSFC;UJJIVANSFB;IDFCFIRSTB;BANDHANBNK;RBLBANK;YESBANK;FEDERALBNK;KARURVYSYA;SOUTHBANK;CENTRALBK;BANKINDIA;MAHABANK;IOB;UCOBANK;UNIONBANK".split(";");
  const coreSet=new Set(core.map(x=>x.symbol));const supplements=extraNames.filter(s=>!coreSet.has(s)&&bySymbol.has(s)).map(s=>{const m=bySymbol.get(s);return {symbol:s,display_name:m.name||s,isin:m.isin||null,instrument_key:m.instrument_key,exchange:"NSE",segment:"NSE_EQ",instrument_type:"EQ",universe:"SUPPLEMENTAL",is_active:true,metadata:{source:"curated supplemental liquid/popular NSE candidate; outside Nifty 500"}};});

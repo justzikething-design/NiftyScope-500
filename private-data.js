@@ -198,6 +198,28 @@
       fetchedAt:nowIso()
     };
   }
+  async function getScannerUniverse(options={}) {
+    const body=await requestJson("/api/model/scanner-universe",options);
+    if(!Array.isArray(body.stocks)||body.stocks.length<450)throw new Error("Verified Nifty 500 scanner universe is incomplete.");
+    return body;
+  }
+  async function getScannerQuotes(stocks,options={}) {
+    const list=(stocks||[]).filter(x=>x?.instrumentKey);
+    const output={};
+    // Upstox accepts up to 500 keys per request. Keep batches at 100 to avoid oversized URLs.
+    for(let i=0;i<list.length;i+=100){
+      if(options.signal?.aborted)throw apiAbortError();
+      const batch=list.slice(i,i+100),keys=batch.map(x=>x.instrumentKey);
+      const url="/api/upstox/quote?instrument_key="+encodeURIComponent(keys.join(","));
+      const body=await requestJson(url,options),rows=body?.data||{};
+      for(const item of batch){
+        const raw=rows[item.instrumentKey];
+        if(!raw||!Number.isFinite(Number(raw.last_price)))continue;
+        output[item.symbol]={...normalizeQuote({data:{[item.instrumentKey]:raw}},item.instrumentKey),symbol:item.symbol,instrumentKey:item.instrumentKey};
+      }
+    }
+    return output;
+  }
   async function getQuoteByKey(instrumentKey) {
     const body = await requestJson("/api/upstox/quote?instrument_key=" + encodeURIComponent(instrumentKey));
     return normalizeQuote(body, instrumentKey);
@@ -328,7 +350,7 @@
     return result;
   }
   window.NiftyScopePrivate = {
-    getMarket, getQuote, getUniverse, getStockDirectory, searchStocks, getInstrument, getHistoricalMarket, getCachedMarket:(symbol,timeframe)=>readMarketCache(String(symbol||"").trim().toUpperCase(),timeframe), isMarketOpen:marketSession, hasKey:() => connected,
+    getMarket, getQuote, getUniverse, getStockDirectory, getScannerUniverse, getScannerQuotes, searchStocks, getInstrument, getHistoricalMarket, getCachedMarket:(symbol,timeframe)=>readMarketCache(String(symbol||"").trim().toUpperCase(),timeframe), isMarketOpen:marketSession, hasKey:() => connected,
     forget:() => { connected = false; instrumentCache.clear(); }
   };
 })();

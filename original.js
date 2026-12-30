@@ -346,6 +346,11 @@ async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({for
  const alignedDirection=["BUY","SELL"].includes(evaluations["5m"].state)?(evaluations["5m"].state==="BUY"?"BULLISH":"BEARISH"):null;
  const allAligned=!!alignedDirection&&frames.every(tf=>evaluations[tf].state===evaluations["5m"].state);
  const alignedAllowed=allAligned&&(!isSwing||alignedDirection==="BULLISH");
+ const rejectionReasons=[];
+ if(highTrend.direction==="MIXED")rejectionReasons.push("HTF_MIXED");
+ else if(!directionAllowed)rejectionReasons.push("DIRECTION_NOT_ALLOWED");
+ if(directionAllowed&&!divergence)rejectionReasons.push("ENTRY_NOT_RETRACED");
+ if(!alignedAllowed)rejectionReasons.push("FULL_ALIGNMENT_NOT_MET");
  const alignedScore=allAligned?Math.round(frames.reduce((sum,tf)=>sum+(alignedDirection==="BEARISH"?100-evaluations[tf].score:evaluations[tf].score),0)/frames.length):0;
  const pullbackScore=divergence?Math.min(99,Math.round(highTrend.confidence*.78+(entryState===(highTrend.direction==="BULLISH"?"SELL":"BUY")?12:5))):0;
  const why=frames.map(tf=>tf.toUpperCase()+" "+evaluations[tf].signal).join(" · ");
@@ -353,7 +358,7 @@ async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({for
  const common={symbol,price,mode,asOf,timeframes:Object.fromEntries(frames.map(tf=>[tf,{state:evaluations[tf].state,signal:evaluations[tf].signal,score:evaluations[tf].score,price:evaluations[tf].price,bars:evaluations[tf].bars}]))};
  const pullback=divergence?{...common,category:"RETRACEMENT",direction:highTrend.direction,score:pullbackScore,why:"Trend "+highFrames.map(tf=>tf.toUpperCase()+" "+evaluations[tf].signal).join(" · ")+" | Reversal "+entryTf.toUpperCase()+" "+evaluations[entryTf].signal}:null;
  const alignment=alignedAllowed?{...common,category:"FULL ALIGNMENT",direction:alignedDirection,score:alignedScore,why:"All five timeframes agree: "+why}:null;
- return {symbol,price,why,mode,asOf,pullback,alignment,evaluations};
+ return {symbol,price,why,mode,asOf,pullback,alignment,evaluations,rejectionReasons};
 }
 async function scanModelOpportunities(){
  const mode=scannerMode(),scanTf="5m+15m+30m+1h+4h",scanAsOf=alignmentAsOf({forceLive:true}),runId=++scannerRunSequence,btn=$("scanOpportunitiesBtn"),status=$("scannerStatus"),rows=$("opportunityRows");
@@ -366,7 +371,8 @@ async function scanModelOpportunities(){
  if(btn){btn.disabled=true;btn.textContent="Scanning…";}
  if(rows)rows.innerHTML='<tr><td colspan="5">Loading verified NSE Nifty 500 universe and checking live prices…</td></tr>';
  if(status)status.textContent="Stage 0/3 · matching official Nifty 500 stocks with Upstox instruments…";
- const failures=[],prefiltered=[];let completed=0,rateLimited=false,quoteEligible=0,oneHourDirectional=0;
+ const failures=[],prefiltered=[];let completed=0,rateLimited=false,quoteEligible=0,oneHourDirectional=0,oneHourNonDirectional=0;
+ const rejectionCounts={HTF_MIXED:0,DIRECTION_NOT_ALLOWED:0,ENTRY_NOT_RETRACED:0,FULL_ALIGNMENT_NOT_MET:0};
  try{
   const universe=await market.getScannerUniverse();
   const stocks=(universe.stocks||[]).filter(x=>x.instrumentKey&&x.symbol).slice(0,SCANNER_POOL_LIMIT);
@@ -386,6 +392,7 @@ async function scanModelOpportunities(){
    try{
     const item=await scannerPrefilterSymbol(stock.symbol,scanAsOf,stock.quote);
     if(item&&Number(item.price)>0&&Number(item.price)<=SCANNER_PRICE_CEILING)prefiltered.push({...item,turnover:(Number(stock.quote.volume)||0)*(Number(stock.quote.lastPrice)||0)});
+    else if(!item)oneHourNonDirectional++;
    }catch(e){const message=e?.message||"1H data unavailable";failures.push(stock.symbol+": "+message);if(/429|rate limit/i.test(message))rateLimited=true;}
    finally{completed++;if(runId===scannerRunSequence&&status)status.textContent="Stage 1/3 · "+completed+"/"+candidates.length+" eligible stocks checked · "+prefiltered.length+" directional 1H candidates"+(rateLimited?" · Upstox rate limit; stopping safely":"");}
   };
@@ -401,6 +408,7 @@ async function scanModelOpportunities(){
    try{
     const scored=await scannerEvaluateMultiTimeframe(item.symbol,mode,scanAsOf,item);
     if(scored.error)throw new Error(scored.error);
+    for(const reason of scored.rejectionReasons||[])if(Object.prototype.hasOwnProperty.call(rejectionCounts,reason))rejectionCounts[reason]++;
     if(Number(scored.price)>0&&Number(scored.price)<=SCANNER_PRICE_CEILING){
      if(scored.pullback)pullbackResults.push(scored.pullback);
      if(scored.alignment)alignmentResults.push(scored.alignment);
@@ -411,10 +419,10 @@ async function scanModelOpportunities(){
   }
   pullbackResults.sort((a,b)=>b.score-a.score);alignmentResults.sort((a,b)=>b.score-a.score);
   const selectedPullbacks=pullbackResults.slice(0,10),selectedAlignments=alignmentResults.slice(0,10),savedAt=new Date().toISOString(),notDeeplyChecked=Math.max(0,oneHourDirectional-shortlist.length);
-  const snapshot={savedAt,asOf:new Date(scanAsOf).toISOString(),timeframe:scanTf,mode,universeCount:stocks.length,quoteEligible,scanned:completed,oneHourDirectional,shortlisted:shortlist.length,detailed,pullbackResults:selectedPullbacks,alignmentResults:selectedAlignments,unavailable:failures.length,rateLimited,priceCeiling:SCANNER_PRICE_CEILING};
+  const snapshot={savedAt,asOf:new Date(scanAsOf).toISOString(),timeframe:scanTf,mode,universeCount:stocks.length,quoteEligible,scanned:completed,oneHourDirectional,shortlisted:shortlist.length,detailed,oneHourNonDirectional,rejectionCounts,pullbackResults:selectedPullbacks,alignmentResults:selectedAlignments,unavailable:failures.length,rateLimited,priceCeiling:SCANNER_PRICE_CEILING};
   try{localStorage.setItem(scannerCacheKey(scanTf,mode),JSON.stringify(snapshot));}catch{}
   if(runId===scannerRunSequence&&scannerMode()===mode){
-   const finalStatus="Scan "+(rateLimited?"partially complete · Upstox rate limit; stopped safely":"complete")+" · Nifty 500: "+stocks.length+" · live quotes ≤₹"+SCANNER_PRICE_CEILING+": "+quoteEligible+" · 1H checked: "+completed+"/"+candidates.length+ " · directional: "+oneHourDirectional+" · detailed: "+detailed+"/"+shortlist.length+" · directional not deeply checked: "+notDeeplyChecked+" · retracements: "+selectedPullbacks.length+" · full alignment: "+selectedAlignments.length+(failures.length?" · data gaps: "+failures.length:"")+" · "+new Date(savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST";
+   const finalStatus="Scan "+(rateLimited?"partially complete · Upstox rate limit; stopped safely":"complete")+" · Nifty 500: "+stocks.length+" · live quotes ≤₹"+SCANNER_PRICE_CEILING+": "+quoteEligible+" · 1H checked: "+completed+"/"+candidates.length+  " · directional: "+oneHourDirectional+" · 1H non-directional: "+oneHourNonDirectional+" · detailed: "+detailed+"/"+shortlist.length+" · directional not deeply checked: "+notDeeplyChecked+" · HTF mixed: "+rejectionCounts.HTF_MIXED+" · no pullback: "+rejectionCounts.ENTRY_NOT_RETRACED+" · full alignment absent: "+rejectionCounts.FULL_ALIGNMENT_NOT_MET+" · retracements: "+selectedPullbacks.length+" · full alignment: "+selectedAlignments.length+(failures.length?" · data gaps: "+failures.length:"")+" · "+new Date(savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST";
    renderOpportunityResults([],{timeframe:scanTf,mode,savedAt,status:finalStatus,pullbackResults:selectedPullbacks,alignmentResults:selectedAlignments});
    if(!selectedPullbacks.length&&!selectedAlignments.length&&status)status.textContent=finalStatus+" · No candidate passed the unchanged strict timeframe rules"+(failures.length?" · First data issue: "+failures.slice(0,2).join(" | "):"");
   }

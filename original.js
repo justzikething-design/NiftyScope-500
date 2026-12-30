@@ -1,7 +1,7 @@
 let STOCKS=[["RELIANCE","Reliance Industries Ltd."],["HDFCBANK","HDFC Bank Ltd."],["ICICIBANK","ICICI Bank Ltd."],["INFY","Infosys Ltd."],["TCS","Tata Consultancy Services"],["SBIN","State Bank of India"],["BHARTIARTL","Bharti Airtel Ltd."],["ITC","ITC Ltd."],["LT","Larsen & Toubro Ltd."],["AXISBANK","Axis Bank Ltd."],["TATAMOTORS","Tata Motors Ltd."],["MARUTI","Maruti Suzuki India Ltd."],["SUNPHARMA","Sun Pharmaceutical Industries"],["BAJFINANCE","Bajaj Finance Ltd."],["KOTAKBANK","Kotak Mahindra Bank Ltd."]];
 const SCANNER_PRICE_CEILING=1000;
 const SCANNER_TARGET=100;
-const SCANNER_SYMBOLS=["SBIN","PNB","BANKBARODA","CANBK","UNIONBANK","INDIANB","BANKINDIA","MAHABANK","IOB","FEDERALBNK","IDFCFIRSTB","YESBANK","IDBI","RBLBANK","AUBANK","HDFCBANK","ICICIBANK","AXISBANK","KOTAKBANK","BAJFINANCE","M&MFIN","ABCAPITAL","LICHSGFIN","CANFINHOME","MANAPPURAM","IRFC","IREDA","PFC","RECLTD","HUDCO","RVNL","IRCON","RITES","RAILTEL","CONCOR","TITAGARH","NHPC","SJVN","BHEL","BEL","IOC","BPCL","HPCL","GAIL","ONGC","OIL","COALINDIA","NMDC","SAIL","NATIONALUM","HINDZINC","VEDL","HINDALCO","TATASTEEL","JINDALSTEL","CESC","TATAPOWER","ADANIPOWER","SUZLON","JPPOWER","RPOWER","IDEA","HFCL","TRIDENT","WELSPUNLIV","IEX","MOTHERSON","ASHOKLEY","EICHERMOT","TATAMOTORS","MARUTI","M&M","HEROMOTOCO","TVSMOTOR","ZEEL","SUNTV","NETWORK18","PVRINOX","DEVYANI","JUBLFOOD","SWIGGY","ETERNAL","NYKAA","TRENT","DMART","VOLTAS","CROMPTON","BLUESTARCO","WHIRLPOOL","RELAXO","BATAINDIA","CAMPUS","BIOCON","AUROPHARMA","GRANULES","NATCOPHARM","LALPATHLAB","METROPOLIS","FORTIS","MAXHEALTH"];
+const SCANNER_POOL_LIMIT=500;
 const ORIGINAL_PREFERENCE_KEY="niftyscope.original.last-selection.v1";
 function readOriginalPreferences(){try{const v=JSON.parse(localStorage.getItem(ORIGINAL_PREFERENCE_KEY)||"null");const validTf=["1m","5m","15m","30m","1h","2h","4h","1D","1W"];return {symbol:typeof v?.symbol==="string"&&/^[A-Z0-9&_-]{1,30}$/.test(v.symbol)?v.symbol:"RELIANCE",tf:validTf.includes(v?.tf)?v.tf:"1m"};}catch{return {symbol:"RELIANCE",tf:"1m"};}}
 const originalPreferences=readOriginalPreferences();
@@ -279,7 +279,7 @@ loadModelStockDirectory();
 
 
 
-const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v10-mode-reversal";
+const SCANNER_CACHE_KEY="niftyscope-original-opportunities-v11-verified-universe";
 let scannerRunSequence=0;
 function scannerMode(){return $("scannerMode")?.value==="swing"?"swing":"intraday";}
 function scannerCacheKey(tf=state.tf,mode=scannerMode()){return SCANNER_CACHE_KEY+"-"+mode+"-"+String(tf||"1m");}
@@ -314,12 +314,12 @@ function scannerTrendDirection(evaluations,frames){
 }
 // Fast core-timeframe scanner: 40-symbol 1H pre-screen, then up to 15 detailed
 // candidates across 5m, 15m, 1H and 4H. This avoids the old 9-TF x 24 request burst.
-async function scannerPrefilterSymbol(symbol,asOf){
+async function scannerPrefilterSymbol(symbol,asOf,quote){
  const bars=await getAlignmentBars(symbol,"1h",asOf,null,true);
  if(!Array.isArray(bars)||bars.length<50)throw new Error("1H has only "+(bars?.length||0)+" completed candles");
  const reading=alignmentSignalForBars(bars),stateName=classifyScannerTimeframe(reading);
  if(stateName!=="BUY"&&stateName!=="SELL")return null;
- return {symbol,state:stateName,signal:reading.signal,score:reading.score,price:Number(bars.at(-1).close),bars:bars.length};
+ return {symbol,state:stateName,signal:reading.signal,score:reading.score,price:Number(quote?.lastPrice||bars.at(-1).close),candleClose:Number(bars.at(-1).close),bars:bars.length};
 }
 async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({forceLive:true}),prefilter=null){
  const frames=["5m","15m","30m","1h","4h"],evaluations={},errors=[];
@@ -356,25 +356,45 @@ async function scannerEvaluateMultiTimeframe(symbol,mode,asOf=alignmentAsOf({for
  return {symbol,price,why,mode,asOf,pullback,alignment,evaluations};
 }
 async function scanModelOpportunities(){
- const mode=scannerMode(),scanTf="5m+15m+1h+4h",scanAsOf=alignmentAsOf({forceLive:true}),runId=++scannerRunSequence,btn=$("scanOpportunitiesBtn"),status=$("scannerStatus"),rows=$("opportunityRows");
- if(!window.NiftyScopePrivate){if(status)status.textContent="Scanner stopped: market-data module is unavailable.";return;}
+ const mode=scannerMode(),scanTf="5m+15m+30m+1h+4h",scanAsOf=alignmentAsOf({forceLive:true}),runId=++scannerRunSequence,btn=$("scanOpportunitiesBtn"),status=$("scannerStatus"),rows=$("opportunityRows");
+ const market=window.NiftyScopePrivate;
+ if(!market?.getScannerUniverse||!market?.getScannerQuotes){if(status)status.textContent="Scanner stopped: verified Nifty 500 quote module is unavailable.";return;}
+ if(typeof market.isMarketOpen==="function"&&!market.isMarketOpen()){
+  if(status)status.textContent="Market closed · no Upstox requests made. Showing the last saved scan; run a fresh scan during NSE market hours.";
+  restoreOpportunitySnapshot(scanTf,mode);return;
+ }
  if(btn){btn.disabled=true;btn.textContent="Scanning…";}
- if(rows)rows.innerHTML='<tr><td colspan="5">Screening 100 stocks on 1H…</td></tr>';
- if(status)status.textContent="Stage 1/2 · 100-stock 1H screen · using cached data where available…";
- const failures=[],prefiltered=[];let completed=0,rateLimited=false;
- const candidates=SCANNER_SYMBOLS.slice(0,SCANNER_TARGET);
- const prefilterWorker=async symbol=>{
-  if(rateLimited)return;
-  try{const item=await scannerPrefilterSymbol(symbol,scanAsOf);if(item&&Number(item.price)>0&&Number(item.price)<=SCANNER_PRICE_CEILING)prefiltered.push(item);else if(item&&Number(item.price)>SCANNER_PRICE_CEILING)failures.push(symbol+": above ₹"+SCANNER_PRICE_CEILING+" price limit");}
-  catch(e){const message=e?.message||"1H data unavailable";failures.push(symbol+": "+message);if(/429|rate limit/i.test(message))rateLimited=true;}
-  finally{completed++;if(runId===scannerRunSequence&&status)status.textContent="Stage 1/2 · "+completed+"/"+candidates.length+" screened · "+prefiltered.length+" directional candidates"+(rateLimited?" · Upstox rate limit; stopping new requests":"");}
- };
+ if(rows)rows.innerHTML='<tr><td colspan="5">Loading verified NSE Nifty 500 universe and checking live prices…</td></tr>';
+ if(status)status.textContent="Stage 0/3 · matching official Nifty 500 stocks with Upstox instruments…";
+ const failures=[],prefiltered=[];let completed=0,rateLimited=false,quoteEligible=0,oneHourDirectional=0;
  try{
+  const universe=await market.getScannerUniverse();
+  const stocks=(universe.stocks||[]).filter(x=>x.instrumentKey&&x.symbol).slice(0,SCANNER_POOL_LIMIT);
+  if(stocks.length<450)throw new Error("Verified scanner universe is incomplete ("+stocks.length+" matched stocks). No smaller fallback list will be presented as a 100-stock scan.");
+  if(status)status.textContent="Stage 0/3 · checking live prices for "+stocks.length+" verified Nifty 500 stocks in batches…";
+  const quotes=await market.getScannerQuotes(stocks);
+  const eligible=stocks.map(stock=>({...stock,quote:quotes[stock.symbol]}))
+   .filter(x=>x.quote&&Number.isFinite(Number(x.quote.lastPrice))&&Number(x.quote.lastPrice)>0&&Number(x.quote.lastPrice)<=SCANNER_PRICE_CEILING)
+   .sort((a,b)=>(Number(b.quote.volume)||0)*(Number(b.quote.lastPrice)||0)-(Number(a.quote.volume)||0)*(Number(a.quote.lastPrice)||0));
+  quoteEligible=eligible.length;
+  if(quoteEligible<SCANNER_TARGET)throw new Error("Only "+quoteEligible+" of "+stocks.length+" Nifty 500 stocks have a verified live quote at or below ₹"+SCANNER_PRICE_CEILING+". The scanner requires "+SCANNER_TARGET+" eligible stocks and will not silently substitute higher-priced or unverified stocks.");
+  const candidates=eligible.slice(0,SCANNER_TARGET);
+  if(rows)rows.innerHTML='<tr><td colspan="5">Stage 1/3 · checking completed 1H candles for '+candidates.length+' live-price-eligible stocks…</td></tr>';
+  if(status)status.textContent="Stage 1/3 · 0/"+candidates.length+" under-₹"+SCANNER_PRICE_CEILING+" stocks checked on 1H · "+quoteEligible+" eligible in Nifty 500";
+  const prefilterWorker=async stock=>{
+   if(rateLimited)return;
+   try{
+    const item=await scannerPrefilterSymbol(stock.symbol,scanAsOf,stock.quote);
+    if(item&&Number(item.price)>0&&Number(item.price)<=SCANNER_PRICE_CEILING)prefiltered.push({...item,turnover:(Number(stock.quote.volume)||0)*(Number(stock.quote.lastPrice)||0)});
+   }catch(e){const message=e?.message||"1H data unavailable";failures.push(stock.symbol+": "+message);if(/429|rate limit/i.test(message))rateLimited=true;}
+   finally{completed++;if(runId===scannerRunSequence&&status)status.textContent="Stage 1/3 · "+completed+"/"+candidates.length+" eligible stocks checked · "+prefiltered.length+" directional 1H candidates"+(rateLimited?" · Upstox rate limit; stopping safely":"");}
+  };
   for(let i=0;i<candidates.length&&!rateLimited;i+=2)await Promise.all(candidates.slice(i,i+2).map(prefilterWorker));
+  oneHourDirectional=prefiltered.length;
   prefiltered.sort((a,b)=>Math.abs(b.score-50)-Math.abs(a.score-50));
   const shortlist=prefiltered.slice(0,15),pullbackResults=[],alignmentResults=[];
-  if(rows)rows.innerHTML='<tr><td colspan="5">Stage 2/2 · checking 5m, 15m, 1H and 4H for '+shortlist.length+' candidates…</td></tr>';
-  if(status)status.textContent="Stage 2/2 · four core timeframes · "+shortlist.length+" shortlisted stocks…";
+  if(rows)rows.innerHTML='<tr><td colspan="5">Stage 2/3 · evaluating strict multi-timeframe conditions for '+shortlist.length+' candidates…</td></tr>';
+  if(status)status.textContent="Stage 2/3 · "+shortlist.length+" directional 1H candidates · strict multi-timeframe confirmation…";
   let detailed=0;
   for(const item of shortlist){
    if(rateLimited)break;
@@ -387,18 +407,18 @@ async function scanModelOpportunities(){
     }
    }catch(e){const message=e?.message||"core timeframe data unavailable";failures.push(item.symbol+": "+message);if(/429|rate limit/i.test(message))rateLimited=true;}
    detailed++;
-   if(runId===scannerRunSequence&&status)status.textContent="Stage 2/2 · "+detailed+"/"+shortlist.length+" detailed · "+pullbackResults.length+" pullbacks · "+alignmentResults.length+" full alignments"+(rateLimited?" · rate limited; remaining candidates stopped":"");
+   if(runId===scannerRunSequence&&status)status.textContent="Stage 2/3 · "+detailed+"/"+shortlist.length+" detailed · "+pullbackResults.length+" pullbacks · "+alignmentResults.length+" full alignments"+(rateLimited?" · rate limited; remaining candidates stopped":"");
   }
   pullbackResults.sort((a,b)=>b.score-a.score);alignmentResults.sort((a,b)=>b.score-a.score);
-  const selectedPullbacks=pullbackResults.slice(0,10),selectedAlignments=alignmentResults.slice(0,10);
-  const snapshot={savedAt:new Date().toISOString(),asOf:new Date(scanAsOf).toISOString(),timeframe:scanTf,mode,pullbackResults:selectedPullbacks,alignmentResults:selectedAlignments,unavailable:failures.length,analysed:completed,shortlisted:shortlist.length,rateLimited};
+  const selectedPullbacks=pullbackResults.slice(0,10),selectedAlignments=alignmentResults.slice(0,10),savedAt=new Date().toISOString();
+  const snapshot={savedAt,asOf:new Date(scanAsOf).toISOString(),timeframe:scanTf,mode,universeCount:stocks.length,quoteEligible,scanned:completed,oneHourDirectional,shortlisted:shortlist.length,detailed,pullbackResults:selectedPullbacks,alignmentResults:selectedAlignments,unavailable:failures.length,rateLimited,priceCeiling:SCANNER_PRICE_CEILING};
   try{localStorage.setItem(scannerCacheKey(scanTf,mode),JSON.stringify(snapshot));}catch{}
   if(runId===scannerRunSequence&&scannerMode()===mode){
-   const finalStatus="Scan "+(rateLimited?"partially complete · Upstox rate limit; stopped safely":"complete")+" · "+completed+"/"+candidates.length+" screened · "+detailed+"/"+shortlist.length+" detailed · "+selectedPullbacks.length+" retracement · "+selectedAlignments.length+" full alignment"+(failures.length?" · "+failures.length+" data gaps":"")+" · "+new Date(snapshot.savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST";
-   renderOpportunityResults([],{timeframe:scanTf,mode,savedAt:snapshot.savedAt,status:finalStatus,pullbackResults:selectedPullbacks,alignmentResults:selectedAlignments});
-   if(!selectedPullbacks.length&&!selectedAlignments.length&&failures.length&&status)status.textContent=finalStatus+" First issue: "+failures.slice(0,2).join(" | ");
+   const finalStatus="Scan "+(rateLimited?"partially complete · Upstox rate limit; stopped safely":"complete")+" · Nifty 500: "+stocks.length+" · live quotes ≤₹"+SCANNER_PRICE_CEILING+": "+quoteEligible+" · 1H checked: "+completed+"/"+candidates.length+" · directional: "+oneHourDirectional+" · detailed: "+detailed+"/"+shortlist.length+" · retracements: "+selectedPullbacks.length+" · full alignment: "+selectedAlignments.length+(failures.length?" · data gaps: "+failures.length:"")+" · "+new Date(savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST";
+   renderOpportunityResults([],{timeframe:scanTf,mode,savedAt,status:finalStatus,pullbackResults:selectedPullbacks,alignmentResults:selectedAlignments});
+   if(!selectedPullbacks.length&&!selectedAlignments.length&&failures.length&&status)status.textContent=finalStatus+" · First data issue: "+failures.slice(0,2).join(" | ");
   }
- }catch(e){if(runId===scannerRunSequence&&status)status.textContent="Scanner error: "+(e?.message||"Unknown error");if(rows)rows.innerHTML='<tr><td colspan="5">Scanner error: '+String(e?.message||"Unknown error").replace(/[<>]/g,"")+'</td></tr>';}
+ }catch(e){if(runId===scannerRunSequence&&status)status.textContent="Scanner not completed: "+(e?.message||"Unknown error");if(rows)rows.innerHTML='<tr><td colspan="5">'+String(e?.message||"Scanner error").replace(/[<>]/g,"")+'</td></tr>';}
  finally{if(runId===scannerRunSequence&&btn){btn.disabled=false;btn.textContent="↻ Scan opportunities";}}
 }
 const scanButton=$("scanOpportunitiesBtn");

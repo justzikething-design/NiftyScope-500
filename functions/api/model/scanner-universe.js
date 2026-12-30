@@ -76,7 +76,7 @@ export async function onRequestGet({request}){
    industry:r.industry||""
   })).filter(x=>x.symbol&&x.symbol!=="DUMMYHEG"&&/^[A-Z0-9&._-]+$/.test(x.symbol));
 
-  if(nseStocks.length<450)throw new Error("Nifty 500 source returned only "+nseStocks.length+" stocks: "+(nseBody.detail||nseBody.error||"unknown source error"));
+  if(nseStocks.length<450)throw new Error("Official NSE Nifty 500 CSV parsed only "+nseStocks.length+" constituents; expected at least 450.");
   const constituents=new Map(nseStocks.map(x=>[String(x.symbol||"").toUpperCase(),{symbol:String(x.symbol||"").toUpperCase(),name:x.name||"",industry:x.industry||""}]).filter(([symbol])=>symbol));
   if(constituents.size<450)throw new Error("Official NSE list returned only "+constituents.size+" equity constituents.");
   const instruments=await fetchInstrumentMaster();

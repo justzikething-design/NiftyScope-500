@@ -1,4 +1,4 @@
-name: NiftyScope market data bootstrap v2 # v2
+name: NiftyScope market data bootstrap v2 # v3
 on:
   push:
     branches: [main]

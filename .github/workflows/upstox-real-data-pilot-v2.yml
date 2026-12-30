@@ -4,7 +4,7 @@ on:
   push:
     branches: [capacity-pilot-real-upstox]
     paths:
-      - ".github/workflows/upstox-real-data-pilot.yml"
+      - ".github/workflows/upstox-real-data-pilot-v2.yml"
   workflow_dispatch:
 
 permissions:

@@ -102,7 +102,7 @@
         let body={};
         if(rawBody){
           if(!contentType.toLowerCase().includes("json")){
-            const looksHtml=/^\\s*(?:<!doctype\\s+html|<html|<head|<body)/i.test(rawBody);
+            const looksHtml=/^\s*(?:<!doctype\s+html|<html|<head|<body)/i.test(rawBody);
             throw new Error("Scanner/API endpoint "+url+" returned "+(looksHtml?"an HTML page":"non-JSON content")+" (HTTP "+response.status+", content-type "+(contentType||"unknown")+", final URL "+(response.url||"unknown")+"). This usually indicates a missing Pages Function route or a Cloudflare Access/redirect response; JSON was expected.");
           }
           try{body=JSON.parse(rawBody);}

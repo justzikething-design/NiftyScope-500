@@ -77,4 +77,7 @@ assert.ok(original.includes('frames.every(tf=>evaluations[tf].state===evaluation
 assert.ok(html.includes('id="retracementRows"'),"the dashboard must show the separate full-alignment table");
 assert.ok(html.includes("RETRACEMENT SETUPS · 50%")&&html.includes("FULL ALIGNMENT · CONTINUATION SETUPS"),"the two scanner groups must be clearly identified and split equally");
 assert.ok(original.includes('const pendingAlignment=alignmentInFlight.get(requestKey)'),"superseded alignment requests must be replaceable");
-assert.ok(privateData.includes("const API_MAX_CONCURRENT=2,API_MIN_START_GAP=350"),"Upstox requests must have bounded concurrency and paced starts");
+assert.ok(privateData.includes("const API_MAX_CONCURRENT=1,API_MIN_START_GAP=1200"),"Upstox requests must have bounded concurrency and paced starts");
+assert.ok(privateData.includes("niftyscope.upstox.cooldownUntil"),"429 cooldown must persist across page reloads");
+assert.ok(privateData.includes("rejectQueuedRateLimited()"),"queued API calls must be rejected after a 429 instead of bursting when cooldown expires");
+assert.ok(privateData.includes("Math.min(300000,30000*Math.pow(2,api429Count-1))"),"429 recovery must use a bounded escalating cooldown");

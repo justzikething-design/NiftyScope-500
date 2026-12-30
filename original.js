@@ -186,7 +186,8 @@ async function getAlignmentBars(symbol,tf,asOf,selectedBars=null,forceLive=false
  if(!historical&&typeof window.NiftyScopePrivate.getCachedMarket==="function"){
   const local=window.NiftyScopePrivate.getCachedMarket(symbol,tf);
   const fetchedAt=Date.parse(local?.fetchedAt||"");
-  if(Array.isArray(local?.candles)&&local.candles.length>=50&&Number.isFinite(fetchedAt)&&Date.now()-fetchedAt<45000){
+  const reuseMs={"1m":30000,"5m":90000,"15m":180000,"30m":300000,"1h":600000,"2h":1200000,"4h":2400000,"1D":7200000,"1W":21600000}[tf]||45000;
+  if(Array.isArray(local?.candles)&&local.candles.length>=50&&Number.isFinite(fetchedAt)&&Date.now()-fetchedAt>=0&&Date.now()-fetchedAt<reuseMs){
    alignmentDataCache.set(cacheKey,{bucket,bars:local.candles});
    return alignmentCompletedBars(local.candles,tf,asOf,true);
   }

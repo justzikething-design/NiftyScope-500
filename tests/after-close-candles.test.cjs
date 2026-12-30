@@ -7,5 +7,5 @@ assert.match(source,/if\(sessionOpen\)\{\s*candles=\[\.\.\.prior/);
 assert.match(source,/candles=fresh\.length\?fresh:cachedMarket\.candles/);
 assert.match(source,/marketAsOf:now\.getTime\(\)/);
 assert.match(source,/if\(!live\|\|!fresh\.length\|\|live\?\._niftyscope_cache_fallback\)/);
-assert.match(html,/private-data\.js\?v=request-queue-recovery-v2-20261228/);
+assert.match(html,/private-data\.js\?v=market-fetch-resilience-v7-20261230/);
 console.log("After-close candle refresh checks passed: closed sessions use historical endpoint; open sessions use intraday endpoint.");

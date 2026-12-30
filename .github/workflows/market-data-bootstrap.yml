@@ -1,0 +1,43 @@
+name: NiftyScope market data bootstrap
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/market-data-bootstrap.yml"
+      - "scripts/bootstrap-market-data.mjs"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: niftyscope-market-data-bootstrap
+  cancel-in-progress: false
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate credentials are present
+        env:
+          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          test -n "$UPSTOX_ACCESS_TOKEN"
+          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+      - name: Populate instruments and historical candles
+        env:
+          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_URL: https://iqsmovlrlolrdtqbgieu.supabase.co
+        run: node scripts/bootstrap-market-data.mjs
+      - name: Preserve audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: niftyscope-market-data-audit
+          path: out/
+          if-no-files-found: warn
+          retention-days: 30

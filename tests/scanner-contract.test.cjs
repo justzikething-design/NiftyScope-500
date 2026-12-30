@@ -11,7 +11,7 @@ assert.ok(original.includes("getScannerUniverse")&&original.includes("getScanner
 assert.ok(original.includes("eligible.slice(0,SCANNER_TARGET)"));
 assert.ok(original.includes("Number(x.quote.lastPrice)<=SCANNER_PRICE_CEILING"));
 assert.ok(!original.includes("SCANNER_SYMBOLS"),"no hardcoded stock-list fallback");
-assert.ok(universe.includes("https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv"));
+assert.ok(universe.includes('new URL("/api/universe",request.url)'),"scanner should reuse the established NSE universe endpoint");
 assert.ok(universe.includes("https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"));
 assert.ok(universe.includes('x.segment==="NSE_EQ"&&x.instrument_type==="EQ"'));
 assert.ok(universe.includes("unique.length<450"),"incomplete universe must fail closed");

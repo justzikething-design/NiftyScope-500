@@ -135,6 +135,9 @@ assert.match(originalSource,/entryFrames=isSwing\?\["15m"\]:\["5m"\]/,"5m and 15
 assert.match(originalSource,/frames\.every\(tf=>evaluations\[tf\]\.state===evaluations\["5m"\]\.state\)/,"full-alignment candidates must agree across every timeframe");
 assert.match(originalSource,/pullbackResults\.slice\(0,10\)/,"retracement allocation must be capped at ten candidates");
 assert.match(originalSource,/alignmentResults\.slice\(0,10\)/,"full-alignment allocation must be capped at ten candidates");
+assert.match(originalSource,/const priority=\[selectedTf,"5m","15m","1h","4h"/,"selected and core timeframes must be evaluated first");
+assert.match(originalSource,/for\(const tf of order\)/,"alignment must render incrementally instead of waiting for a nine-request Promise.all");
+assert.match(originalSource,/renderProgress\(\);/,"alignment must publish partial results as each timeframe completes");
 assert.match(originalSource,/niftyscope-original-opportunities-v10-mode-reversal/);
 assert.match(html,/RETRACEMENT SETUPS · 50%/);
 assert.match(html,/FULL ALIGNMENT · CONTINUATION SETUPS/);

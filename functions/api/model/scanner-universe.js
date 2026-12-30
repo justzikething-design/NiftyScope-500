@@ -59,17 +59,23 @@ export async function onRequestGet({request}){
  const key=new Request(new URL("/api/model/scanner-universe",request.url).toString());
  if(cache){const hit=await cache.match(key);if(hit)return hit;}
  try{
-  // Reuse the existing NSE-universe endpoint that powers the main stock selector,
-  // rather than independently scraping NSE a second time from the scanner route.
-  const nseResponse=await fetch(new URL("/api/universe",request.url).toString(),{headers:{Accept:"application/json"}});
-  if(!nseResponse.ok)throw new Error("Nifty 500 universe endpoint failed: HTTP "+nseResponse.status);
+  // Fetch the official NSE constituent CSV directly. Do not make an internal
+  // request back through the public Pages hostname: Access/routing can return an
+  // HTML login or SPA fallback page to a Worker subrequest.
+  const nseUrl="https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv";
+  const nseResponse=await fetch(nseUrl,{headers:{Accept:"text/csv","User-Agent":"Mozilla/5.0 NiftyScope500/1.0"}});
+  if(!nseResponse.ok)throw new Error("Official NSE Nifty 500 CSV download failed: HTTP "+nseResponse.status+" ("+(nseResponse.url||nseUrl)+").");
   const nseType=nseResponse.headers.get("content-type")||"";
-  if(!nseType.toLowerCase().includes("json"))throw new Error("Nifty 500 universe endpoint returned "+(nseType||"an unknown content type")+" instead of JSON (HTTP "+nseResponse.status+"). Check Pages Functions routing; an HTML fallback page is not a valid universe response.");
-  let nseBody;
-  try{nseBody=await nseResponse.json();}
-  catch(e){throw new Error("Nifty 500 universe endpoint returned invalid JSON: "+(e?.message||"parse failed"));}
+  const nseText=await nseResponse.text();
+  if(!nseText.trim()||nseText.trimStart().startsWith("<")||/html/i.test(nseType))
+   throw new Error("Official NSE Nifty 500 source returned HTML/empty content instead of CSV (content-type "+(nseType||"unknown")+", final URL "+(nseResponse.url||nseUrl)+").");
+  const nseRows=parseNseCsv(nseText);
+  const nseStocks=nseRows.map(r=>({
+   symbol:(r.symbol||r.tradingsymbol||"").toUpperCase(),
+   name:r.companyname||r.company||r.name||"",
+   industry:r.industry||""
+  })).filter(x=>x.symbol&&x.symbol!=="DUMMYHEG"&&/^[A-Z0-9&._-]+$/.test(x.symbol));
 
-  const nseStocks=Array.isArray(nseBody.stocks)?nseBody.stocks:[];
   if(nseStocks.length<450)throw new Error("Nifty 500 source returned only "+nseStocks.length+" stocks: "+(nseBody.detail||nseBody.error||"unknown source error"));
   const constituents=new Map(nseStocks.map(x=>[String(x.symbol||"").toUpperCase(),{symbol:String(x.symbol||"").toUpperCase(),name:x.name||"",industry:x.industry||""}]).filter(([symbol])=>symbol));
   if(constituents.size<450)throw new Error("Official NSE list returned only "+constituents.size+" equity constituents.");

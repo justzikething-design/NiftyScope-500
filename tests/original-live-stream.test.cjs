@@ -7,6 +7,7 @@ const replaySource = fs.readFileSync("original-replay.js", "utf8");
 const originalSource = fs.readFileSync("original.js", "utf8");
 const privateDataSource = fs.readFileSync("private-data.js", "utf8");
 const candleApiSource = fs.readFileSync("functions/api/upstox/candles/index.js", "utf8");
+const scannerUniverseSource = fs.readFileSync("functions/api/model/scanner-universe.js", "utf8");
 const html = fs.readFileSync("original.html", "utf8");
 
 assert.match(html, /src="\.\/original-live-stream\.js(?:\?[^"]*)?"/);
@@ -132,7 +133,7 @@ assert.match(originalSource,/const pendingAlignment=alignmentInFlight\.get\(requ
 
 
 // Opportunity scanner must implement the user's two equal-priority setup families.
-assert.match(originalSource,/frames=\["5m","15m","30m","1h","4h"\]/,"scanner must evaluate four core timeframes");
+assert.match(originalSource,/frames=\["5m","15m","30m","1h","4h"\]/,"scanner must evaluate all five declared core timeframes");
 assert.match(originalSource,/highFrames=isSwing\?\["30m","1h","4h"\]:\["15m","1h","4h"\]/,"1H and 4H must confirm the major direction");
 assert.match(originalSource,/entryFrames=isSwing\?\["15m"\]:\["5m"\]/,"5m and 15m are the entry timeframes");
 assert.match(originalSource,/frames\.every\(tf=>evaluations\[tf\]\.state===evaluations\["5m"\]\.state\)/,"full-alignment candidates must agree across every timeframe");
@@ -145,8 +146,17 @@ assert.match(originalSource,/const reuseMs=\{"1m":30000,"5m":90000,"15m":180000/
 assert.match(originalSource,/snapshotKey===alignmentActiveKey\|\|snapshotKey===alignmentCompletedKey/,"live ticks inside the same candle buckets must not restart multi-timeframe requests");
 assert.match(originalSource,/alignmentCompletedKey=snapshotKey/,"completed alignment snapshots must be retained until a timeframe bucket changes");
 assert.match(originalSource,/panel\.dataset\.alignmentInitialized==="true"/,"normal chart renders must not reset completed alignment cards to loading");
-assert.match(originalSource,/niftyscope-original-opportunities-v10-mode-reversal/);
-assert.match(html,/RETRACEMENT SETUPS · 50%/);
+assert.match(originalSource,/niftyscope-original-opportunities-v11-verified-universe/);
+assert.match(originalSource,/getScannerUniverse\(\)/,"scanner must source the verified Nifty 500 universe");
+assert.match(originalSource,/getScannerQuotes\(stocks\)/,"scanner must batch quote the full universe before selecting price-eligible stocks");
+assert.match(originalSource,/quoteEligible<SCANNER_TARGET/,"scanner must refuse to claim a 100-stock scan unless 100 verified under-ceiling stocks exist");
+assert.match(originalSource,/quoteEligible,scanned:completed,oneHourDirectional/,"scanner snapshots must retain accurate stage counts");
+assert.match(privateDataSource,/async function getScannerQuotes\(stocks,options=\{\}\)/,"scanner quotes must be fetched in batches");
+assert.match(privateDataSource,/i\+=100/,"scanner quote requests must be batched in groups of 100");
+assert.match(scannerUniverseSource,/NSE\.json\.gz/,"scanner universe must match official constituents to the Upstox instrument master");
+assert.match(scannerUniverseSource,/x\.segment==="NSE_EQ"&&x\.instrument_type==="EQ"/,"scanner universe must exclude non-equity NSE instruments");
+assert.match(html,/100 live-quoted Nifty 500 stocks priced at or below ₹1,000/);
+assert.match(html,/Full alignment requires 5m, 15m, 30m, 1H and 4H/);
 assert.match(html,/FULL ALIGNMENT · CONTINUATION SETUPS/);
 console.log("Dual opportunity scanner regression assertions passed.");
 

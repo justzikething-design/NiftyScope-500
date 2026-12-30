@@ -224,26 +224,37 @@ async function loadMultiTimeframeTrendAlignment(){
  const asOf=alignmentAsOf(),selectedBars=(state.bars||[]).map(c=>({...c}));
  const historical=state.replayMode!=="live";
  if(!historical){const selectedKey=symbol+"|"+selectedTf+"|LIVE";alignmentDataCache.set(selectedKey,{bucket:alignmentBucketKey(selectedTf,asOf),bars:selectedBars.filter(c=>!c.forming)});}
- const results=await Promise.all(ALIGNMENT_TIMEFRAMES.map(async tf=>{
+ const results=new Map();
+ const renderProgress=()=>{
+  if(sequence!==alignmentRequestSequence||symbol!==state.symbol||selectedTf!==state.tf)return;
+  panel.innerHTML=ALIGNMENT_TIMEFRAMES.map(tf=>{
+   const x=results.get(tf);
+   if(!x)return '<div class="align-cell" data-align-tf="'+tf+'"><span>'+tf.toUpperCase()+'</span><b class="align-loading">LOADING</b><small class="align-score">Queued · shared market snapshot</small></div>';
+   const cls=x.signal.includes("BUY")?"align-buy":x.signal.includes("SELL")?"align-sell":"align-neutral";
+   const detail=x.score==null?(x.reason||"Unavailable"):"Score "+x.score+"/100 · "+x.count+" candles";
+   return '<div class="align-cell" data-align-tf="'+tf+'"><span>'+tf.toUpperCase()+'</span><b class="'+cls+'">'+x.signal+'</b><small class="align-score">'+detail+'</small></div>';
+  }).join("");
+  const note=$("alignmentStatus"),done=results.size;
+  if(note)note.textContent=(historical?"Historical as-of ":"Common live as-of ")+new Date(asOf).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST · "+done+"/"+ALIGNMENT_TIMEFRAMES.length+" timeframes checked"+(done<ALIGNMENT_TIMEFRAMES.length?" · priority timeframes load first":"")+(Array.from(results.values()).some(x=>x.signal==="N/A")?" · unavailable timeframes are not scored":"");
+ };
+ renderProgress();
+ // Selected chart and the four core trading timeframes are evaluated first.
+ // Remaining timeframes follow without blocking already-computed cards.
+ const priority=[selectedTf,"5m","15m","1h","4h","1m","30m","2h","1D","1W"];
+ const order=[...new Set(priority)].filter(tf=>ALIGNMENT_TIMEFRAMES.includes(tf));
+ for(const tf of order){
+  if(signal.aborted||sequence!==alignmentRequestSequence)return;
   try{
    const bars=await getAlignmentBars(symbol,tf,asOf,selectedBars,false,signal);
-   if(!bars||bars.length<50)return {tf,signal:"N/A",score:null,count:bars?.length||0,reason:"Need at least 50 completed candles"};
-   return {tf,...alignmentSignalForBars(bars)};
-  }catch(e){return {tf,signal:"N/A",score:null,count:0,reason:e?.message||"Data unavailable"};}
- }));
- if(sequence!==alignmentRequestSequence||symbol!==state.symbol||selectedTf!==state.tf)return;
- const selected=results.find(x=>x.tf===selectedTf);
- if(selected&&selectedBars.length>=50){
-  const main=calc();
-  if(main)Object.assign(selected,alignmentSignalForBars(selectedBars));
+   let reading=bars&&bars.length>=50?alignmentSignalForBars(bars):{signal:"N/A",score:null,count:bars?.length||0,reason:"Need at least 50 completed candles"};
+   if(tf===selectedTf&&selectedBars.length>=50){const main=calc();if(main)reading=alignmentSignalForBars(selectedBars);}
+   results.set(tf,{tf,...reading});
+  }catch(e){
+   if(e?.name==="AbortError"||signal.aborted)return;
+   results.set(tf,{tf,signal:"N/A",score:null,count:0,reason:e?.message||"Data unavailable"});
+  }
+  renderProgress();
  }
- panel.innerHTML=results.map(x=>{
-  const cls=x.signal.includes("BUY")?"align-buy":x.signal.includes("SELL")?"align-sell":"align-neutral";
-  const detail=x.score==null?(x.reason||"Unavailable"):"Score "+x.score+"/100 · "+x.count+" candles";
-  return '<div class="align-cell" data-align-tf="'+x.tf+'"><span>'+x.tf.toUpperCase()+'</span><b class="'+cls+'">'+x.signal+'</b><small class="align-score">'+detail+'</small></div>';
- }).join("");
- const note=$("alignmentStatus");
- if(note)note.textContent=(historical?"Historical as-of ":"Common live as-of ")+new Date(asOf).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST · all nine signals use the same cutoff and the chart's exact calculation"+(results.some(x=>x.signal==="N/A")?" · unavailable timeframes are not scored":"");
 }
 function choose(sym){state.symbol=sym;saveOriginalPreferences();$("symbolInput").value=sym;$("symbolSuggestions").classList.add("hidden");if(typeof modelLoadLatest==="function")modelLoadLatest()}
 let modelStockSearchSequence=0,modelStockSearchTimer=null;

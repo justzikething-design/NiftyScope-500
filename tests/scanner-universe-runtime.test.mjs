@@ -1,57 +1,50 @@
 import assert from "node:assert/strict";
 import {onRequestGet} from "../functions/api/model/scanner-universe.js";
 
-const makeCsv=(count=500)=>{
- const rows=["Company Name,Industry,Symbol,Series"];
- for(let i=0;i<count;i++)rows.push("Company "+i+",Industry "+(i%12)+",TEST"+String(i).padStart(3,"0")+",EQ");
- return rows.join("\n");
-};
-const makeMaster=async(count=500)=>{
- const rows=[];
- for(let i=0;i<count;i++)rows.push({segment:"NSE_EQ",instrument_type:"EQ",trading_symbol:"TEST"+String(i).padStart(3,"0"),instrument_key:"NSE_EQ|INE"+String(i).padStart(9,"0"),isin:"INE"+String(i).padStart(9,"0")});
- const stream=new Blob([JSON.stringify(rows)]).stream().pipeThrough(new CompressionStream("gzip"));
- return new Response(await new Response(stream).arrayBuffer(),{status:200,headers:{"content-type":"application/gzip"}});
-};
-async function run(csvResponse,masterResponses){
+const makeRows=(count=500)=>Array.from({length:count},(_,i)=>({
+ symbol:"TEST"+String(i).padStart(3,"0"),
+ display_name:"Company "+i,
+ isin:"INE"+String(i).padStart(9,"0"),
+ instrument_key:"NSE_EQ|INE"+String(i).padStart(9,"0"),
+ universe:"NIFTY500",
+ instrument_type:i===0?"BE":i<4?"RR":"EQ"
+}));
+const response=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json"}});
+async function run(rows,status=200,secret="service-role-test"){
  const calls=[];
- global.fetch=async url=>{
-  const target=String(url);calls.push(target);
-  if(target.includes("nsearchives.nseindia.com"))return csvResponse;
-  if(target.includes("assets.upstox.com"))return masterResponses.shift();
-  throw new Error("Unexpected network request: "+target);
+ globalThis.fetch=async(url,options)=>{
+  calls.push({url:String(url),headers:options?.headers||{}});
+  return response(rows,status);
  };
- const response=await onRequestGet({request:new Request("https://example.pages.dev/api/model/scanner-universe")});
- return {response,body:await response.json(),calls};
+ const result=await onRequestGet({
+  request:new Request("https://example.pages.dev/api/model/scanner-universe"),
+  env:{SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:secret}
+ });
+ return {result,body:await result.json(),calls};
 }
 (async()=>{
- const goodMaster=await makeMaster();
- const success=await run(new Response(makeCsv(),{status:200,headers:{"content-type":"text/csv"}}),[goodMaster.clone()]);
- assert.equal(success.response.status,200,JSON.stringify(success.body));
+ const success=await run(makeRows());
+ assert.equal(success.result.status,200,JSON.stringify(success.body));
  assert.equal(success.body.count,500);
  assert.equal(success.body.stocks.length,500);
  assert.equal(new Set(success.body.stocks.map(x=>x.instrumentKey)).size,500);
  assert.ok(success.body.stocks.every(x=>x.instrumentKey.startsWith("NSE_EQ|")));
- assert.equal(success.calls.length,2,"scanner fetches NSE and Upstox sources only; no Pages self-fetch");
+ assert.ok(success.calls[0].url.includes("/rest/v1/market_instruments"));
+ assert.ok(success.calls[0].url.includes("universe=eq.NIFTY500"));
+ assert.ok(!success.calls[0].url.includes("instrument_type"));
+ assert.equal(success.calls[0].headers.apikey,"service-role-test");
 
- const fallback=await run(new Response(makeCsv(),{status:200,headers:{"content-type":"text/csv"}}),[
-  new Response("<!doctype html><html>blocked</html>",{status:200,headers:{"content-type":"text/html"}}),
-  goodMaster.clone()
- ]);
- assert.equal(fallback.response.status,200);
- assert.equal(fallback.body.count,500);
- assert.equal(fallback.calls.length,3,"complete instrument master fallback is used after HTML from NSE-specific URL");
+ const incomplete=await run(makeRows(499));
+ assert.equal(incomplete.result.status,502);
+ assert.match(incomplete.body.error,/expected exactly 500/);
 
- const badMaster=await run(new Response(makeCsv(),{status:200,headers:{"content-type":"text/csv"}}),[
-  new Response("<!doctype html><html>blocked</html>",{status:200,headers:{"content-type":"text/html"}}),
-  new Response("<!doctype html><html>blocked</html>",{status:200,headers:{"content-type":"text/html"}})
- ]);
- assert.equal(badMaster.response.status,502);
- assert.match(badMaster.body.error,/HTML page instead of instrument JSON/);
- assert.doesNotMatch(badMaster.body.error,/Unexpected token/);
+ const denied=await run({message:"denied"},403);
+ assert.equal(denied.result.status,502);
+ assert.match(denied.body.error,/HTTP 403/);
 
- const badNse=await run(new Response("<!doctype html><html>Access denied</html>",{status:200,headers:{"content-type":"text/html"}}),[]);
- assert.equal(badNse.response.status,502);
- assert.match(badNse.body.error,/HTML\/empty content instead of CSV/);
+ const missingSecret=await run(makeRows(),200,"");
+ assert.equal(missingSecret.result.status,502);
+ assert.match(missingSecret.body.error,/SUPABASE_SERVICE_ROLE_KEY is not configured/);
 
- console.log("Scanner universe runtime tests passed: 500 verified matches, no self-fetch, gzip decoding, fallback, and safe HTML failure handling.");
+ console.log("Scanner universe runtime tests passed: all 500 Nifty 500 instruments including BE/RR series, unique keys, secure Supabase access, and fail-closed errors.");
 })().catch(error=>{console.error(error);process.exitCode=1;});

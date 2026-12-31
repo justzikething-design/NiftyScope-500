@@ -157,7 +157,8 @@ assert.match(originalSource,/quoteEligible,scanned:completed,oneHourDirectional/
 assert.match(privateDataSource,/async function getScannerQuotes\(stocks,options=\{\}\)/,"scanner quotes must be fetched in batches");
 assert.match(privateDataSource,/i\+=500/,"scanner quote requests should use the Upstox-supported 500-key batch");
 assert.match(scannerUniverseSource,/market_instruments/,"scanner universe must use the verified instrument directory already stored in Supabase");
-assert.match(scannerUniverseSource,/universe","eq\.NIFTY500"/,"scanner universe must be restricted to the 500 verified Nifty 500 constituents");\nassert.doesNotMatch(scannerUniverseSource,/instrument_type","eq\.EQ"/,"scanner must retain valid BE and RR series in the Nifty 500");
+assert.match(scannerUniverseSource,/universe","eq\.NIFTY500"/,"scanner universe must be restricted to the 500 verified Nifty 500 constituents");
+assert.doesNotMatch(scannerUniverseSource,/instrument_type","eq\.EQ"/,"scanner must retain valid BE and RR series in the Nifty 500");
 assert.match(html,/100 live-quoted Nifty 500 stocks priced at or below ₹1,000/);
 assert.match(html,/Full alignment requires 5m, 15m, 30m, 1H and 4H/);
 assert.match(html,/FULL ALIGNMENT · CONTINUATION SETUPS/);

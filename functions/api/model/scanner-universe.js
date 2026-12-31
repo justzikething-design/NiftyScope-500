@@ -9,7 +9,7 @@ export async function onRequestGet({request,env}){
   // The verified instrument_key mapping is already maintained in market_instruments
   // by the scheduled bootstrap. Do not download Upstox's public instrument-master CDN
   // at request time: that asset can return HTTP 403 from Pages Functions.
-  const base=String(env.SUPABASE_URL||"https://iqsmovlrlolrdtqbgieu.supabase.co").replace(/\\/$/,"");
+  const base=String(env.SUPABASE_URL||"https://iqsmovlrlolrdtqbgieu.supabase.co").replace(/\/$/,"");
   const secret=env.SUPABASE_SERVICE_ROLE_KEY;
   if(!secret)throw new Error("SUPABASE_SERVICE_ROLE_KEY is not configured on Cloudflare Pages.");
   const url=new URL(base+"/rest/v1/market_instruments");

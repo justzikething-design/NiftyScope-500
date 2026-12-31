@@ -20,7 +20,7 @@ async function runScenario({rows,status=200,secret="test-service-role-key"}){
  const context={Response,Request,URL,Date,Map,Set,String,Array,Object,JSON,RegExp,Error,Math,Promise,
   fetch:async(url,options)=>{calls.push({url:String(url),headers:options?.headers||{}});return response(rows,status);}
  };
- vm.runInNewContext(source+"\\n;globalThis.__scannerHandler=onRequestGet;",context);
+ vm.runInNewContext(source+"\n;globalThis.__scannerHandler=onRequestGet;",context);
  const result=await context.__scannerHandler({
   request:new Request("https://test.pages.dev/api/model/scanner-universe"),
   env:{SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:secret}

@@ -54,6 +54,8 @@ assert.ok(!interface2Private.includes("apiQueue")&&!interface2Private.includes("
 assert.ok(interface2Private.includes("if(inFlightRequests.has(key))return inFlightRequests.get(key)")&&interface2Private.includes("fetch(url,{headers:{Accept:\"application/json\"}"),"normal market-data requests must retain deduplication and direct responsive fetches");
 assert.ok(interface2.includes("Scanner-only pacing")&&interface2.includes("setTimeout(resolve,250)"),"only scanner candle batches may be paced");
 assert.ok(interface2Private.includes("async function getScannerQuotes(stocks)")&&interface2Private.includes("keys.join(",")"),"main interface must batch up to 500 live quotes in one request");
+assert.ok(interface2Private.indexOf("if(ttl){const hit=scannerQuoteCache.get(key)")<interface2Private.indexOf("if(isUpstoxRequest&&now<upstoxCooldownUntil)"),"valid in-memory cached responses must be returned before rate-limit cooldown checks");
+assert.ok(interface2Private.includes("const isUpstoxRequest=key.startsWith(\"/api/upstox/\")")&&interface2Private.includes("if(isUpstoxRequest&&now<upstoxCooldownUntil)"),"Upstox cooldown must not block independent NSE universe or Supabase directory requests");
 assert.ok(interface2Private.includes("getScannerUniverse, getScannerQuotes"),"scanner data methods must be exposed to the main interface");
 assert.ok(mainHtml.includes("all 500 verified Nifty 500 constituents")&&mainHtml.includes("up to 100 stocks priced at or below ₹1,000"),"main scanner UI must accurately describe the 500-to-100 selection process");
 console.log("Main interface scanner regression checks passed: verified 500-stock live quotes, price-qualified 100-stock pool, paced candle fetches and non-blocking alignment.");

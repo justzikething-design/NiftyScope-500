@@ -50,7 +50,9 @@ assert.ok(interface2.includes("eligible.slice(0,SCANNER_TARGET)"),"main scanner 
 assert.ok(interface2.includes("Number(x.quote.lastPrice)<=SCANNER_PRICE_CEILING"),"main scanner must apply the live ₹1,000 ceiling before scoring");
 assert.ok(interface2.includes("value.price=Number(stock.quote.lastPrice)"),"displayed scanner price must come from the live quote, not a stale candle close");
 assert.ok(interface2.includes('signal:"NOT CHECKED"'),"main scan must not launch expensive extra alignment requests; uncached alignment must be labelled honestly");
-assert.ok(interface2Private.includes("const API_MAX_CONCURRENT=1,API_MIN_START_GAP=1200"),"main interface REST calls must be serialized and paced to protect Upstox quota");
+assert.ok(!interface2Private.includes("apiQueue")&&!interface2Private.includes("API_MIN_START_GAP"),"normal market-data requests must not be blocked by a global scanner queue");
+assert.ok(interface2Private.includes("if(inFlightRequests.has(key))return inFlightRequests.get(key)")&&interface2Private.includes("fetch(url,{headers:{Accept:\"application/json\"}"),"normal market-data requests must retain deduplication and direct responsive fetches");
+assert.ok(interface2.includes("Scanner-only pacing")&&interface2.includes("setTimeout(resolve,250)"),"only scanner candle batches may be paced");
 assert.ok(interface2Private.includes("async function getScannerQuotes(stocks)")&&interface2Private.includes("keys.join(",")"),"main interface must batch up to 500 live quotes in one request");
 assert.ok(interface2Private.includes("getScannerUniverse, getScannerQuotes"),"scanner data methods must be exposed to the main interface");
 assert.ok(mainHtml.includes("all 500 verified Nifty 500 constituents")&&mainHtml.includes("up to 100 stocks priced at or below ₹1,000"),"main scanner UI must accurately describe the 500-to-100 selection process");

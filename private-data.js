@@ -218,10 +218,11 @@
   async function getScannerQuotes(stocks,options={}) {
     const list=(stocks||[]).filter(x=>x?.instrumentKey);
     const output={};
-    // Upstox accepts up to 500 keys per request. Keep batches at 100 to avoid oversized URLs.
-    for(let i=0;i<list.length;i+=100){
+    // Upstox accepts up to 500 keys per request. Fetch the full verified Nifty 500
+    // universe in one call to avoid five separate requests and reduce 429 exposure.
+    for(let i=0;i<list.length;i+=500){
       if(options.signal?.aborted)throw apiAbortError();
-      const batch=list.slice(i,i+100),keys=batch.map(x=>x.instrumentKey);
+      const batch=list.slice(i,i+500),keys=batch.map(x=>x.instrumentKey);
       const url="/api/upstox/quote?instrument_key="+encodeURIComponent(keys.join(","));
       const body=await requestJson(url,options),rows=body?.data||{};
       for(const item of batch){

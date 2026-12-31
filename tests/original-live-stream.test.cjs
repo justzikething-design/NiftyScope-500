@@ -149,7 +149,8 @@ assert.match(originalSource,/panel\.dataset\.alignmentInitialized==="true"/,"nor
 assert.match(originalSource,/niftyscope-original-opportunities-v12-mode-aware-universe/);
 assert.match(originalSource,/getScannerUniverse\(\)/,"scanner must source the verified Nifty 500 universe");
 assert.match(originalSource,/getScannerQuotes\(stocks\)/,"scanner must batch quote the full universe before selecting price-eligible stocks");
-assert.match(originalSource,/quoteEligible<SCANNER_TARGET/,"scanner must refuse to claim a 100-stock scan unless 100 verified under-ceiling stocks exist");
+assert.match(originalSource,/if\(!quoteEligible\)throw new Error/,"scanner must stop only when no verified under-ceiling quotes exist");
+assert.doesNotMatch(originalSource,/quoteEligible<SCANNER_TARGET/,"100 is a target, not a hard minimum that disables a smaller valid scan");
 assert.match(originalSource,/rejectionReasons\.push\("HTF_MIXED"\)/,"scanner must report when higher timeframes do not agree");
 assert.match(originalSource,/rejectionReasons\.push\("ENTRY_NOT_RETRACED"\)/,"scanner must report when the lower timeframe has not retraced");
 assert.match(originalSource,/rejectionCounts\.FULL_ALIGNMENT_NOT_MET/,"scanner must expose strict full-alignment rejection counts");

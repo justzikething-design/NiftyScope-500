@@ -155,9 +155,9 @@ assert.match(originalSource,/rejectionReasons\.push\("ENTRY_NOT_RETRACED"\)/,"sc
 assert.match(originalSource,/rejectionCounts\.FULL_ALIGNMENT_NOT_MET/,"scanner must expose strict full-alignment rejection counts");
 assert.match(originalSource,/quoteEligible,scanned:completed,oneHourDirectional/,"scanner snapshots must retain accurate stage counts");
 assert.match(privateDataSource,/async function getScannerQuotes\(stocks,options=\{\}\)/,"scanner quotes must be fetched in batches");
-assert.match(privateDataSource,/i\+=100/,"scanner quote requests must be batched in groups of 100");
-assert.match(scannerUniverseSource,/NSE\.json\.gz/,"scanner universe must match official constituents to the Upstox instrument master");
-assert.match(scannerUniverseSource,/x\.segment==="NSE_EQ"&&x\.instrument_type==="EQ"/,"scanner universe must exclude non-equity NSE instruments");
+assert.match(privateDataSource,/i\+=500/,"scanner quote requests should use the Upstox-supported 500-key batch");
+assert.match(scannerUniverseSource,/market_instruments/,"scanner universe must use the verified instrument directory already stored in Supabase");
+assert.match(scannerUniverseSource,/universe","eq\.NIFTY500"/,"scanner universe must be restricted to the 500 verified Nifty 500 constituents");\nassert.doesNotMatch(scannerUniverseSource,/instrument_type","eq\.EQ"/,"scanner must retain valid BE and RR series in the Nifty 500");
 assert.match(html,/100 live-quoted Nifty 500 stocks priced at or below ₹1,000/);
 assert.match(html,/Full alignment requires 5m, 15m, 30m, 1H and 4H/);
 assert.match(html,/FULL ALIGNMENT · CONTINUATION SETUPS/);

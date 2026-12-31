@@ -16,7 +16,6 @@ export async function onRequestGet({request,env}){
   url.searchParams.set("select","symbol,display_name,isin,instrument_key,universe");
   url.searchParams.set("exchange","eq.NSE");
   url.searchParams.set("segment","eq.NSE_EQ");
-  url.searchParams.set("instrument_type","eq.EQ");
   url.searchParams.set("is_active","eq.true");
   url.searchParams.set("universe","eq.NIFTY500");
   url.searchParams.set("order","symbol.asc");

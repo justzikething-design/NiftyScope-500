@@ -338,6 +338,9 @@ async function scanModelOpportunities(){
   for(let i=0;i<candidates.length;i+=2){
    await Promise.all(candidates.slice(i,i+2).map(worker));
    if(runId!==scannerRunSequence)return;
+   // Scanner-only pacing: keep two candle requests in flight at a time and
+   // briefly yield between batches. This must never queue/block chart requests.
+   if(i+2<candidates.length)await new Promise(resolve=>setTimeout(resolve,250));
   }
   if(runId!==scannerRunSequence)return;
   const actionable=results.filter(x=>x.signal==="BUY"||x.signal==="SELL")

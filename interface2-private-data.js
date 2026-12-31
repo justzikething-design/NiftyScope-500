@@ -89,9 +89,18 @@
     const normalized=String(symbol||"").trim().toUpperCase();
     if(!normalized)throw new Error("Enter an NSE trading symbol or company name.");
     if(instrumentCache.has(normalized))return instrumentCache.get(normalized);
-    const directory=await getStockDirectory();
-    const local=directory.stocks.find(x=>x.symbol===normalized);
+    // Resolve Nifty 500 symbols from the already verified Supabase/Upstox
+    // mapping first. The public NSE CSV is useful for the directory UI, but
+    // must not be a hard dependency for chart/history requests.
+    let directory=null;
+    try{directory=await getStockDirectory();}catch{}
+    const local=directory?.stocks?.find(x=>x.symbol===normalized);
     if(local?.instrumentKey){const match={segment:"NSE_EQ",instrument_type:"EQ",trading_symbol:local.symbol,name:local.name,instrument_key:local.instrumentKey,isin:local.isin};instrumentCache.set(normalized,match);return match;}
+    try{
+      const verified=await getScannerUniverse();
+      const mapped=verified.stocks.find(x=>String(x.symbol).toUpperCase()===normalized);
+      if(mapped?.instrumentKey){const match={segment:"NSE_EQ",instrument_type:"EQ",trading_symbol:mapped.symbol,name:mapped.name||mapped.symbol,instrument_key:mapped.instrumentKey,isin:mapped.isin||""};instrumentCache.set(normalized,match);return match;}
+    }catch{}
     const rows=await searchStocks(normalized);
     const match=rows.find(x=>x.symbol===normalized)||rows.find(x=>x.name.toUpperCase()===normalized)||rows.find(x=>x.name.toUpperCase().includes(normalized));
     if(!match)throw new Error("No matching NSE-listed equity found for "+normalized+". Try its trading symbol or company name.");

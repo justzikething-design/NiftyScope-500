@@ -38,3 +38,21 @@ assert.ok(original.includes("DIRECTION_NOT_ALLOWED"));
 assert.ok(original.includes("directional not deeply checked"));
 assert.ok(html.includes('id="scannerMode"')&&html.includes('id="scannerStatus"'));
 console.log("Scanner contract checks passed: dynamic 100-stock scan and unchanged strict filters.");
+
+const interface2=fs.readFileSync("interface2.js","utf8");
+const interface2Private=fs.readFileSync("interface2-private-data.js","utf8");
+const mainHtml=fs.readFileSync("index.html","utf8");
+assert.ok(interface2.includes("const SCANNER_TARGET=100,SCANNER_PRICE_CEILING=1000"),"main scanner must target 100 stocks under the configured price ceiling");
+assert.doesNotMatch(interface2,/SCANNER_SYMBOLS/,"main scanner must not rely on a hardcoded 100-symbol shortlist");
+assert.ok(interface2.includes("getScannerUniverse()")&&interface2.includes("getScannerQuotes(stocks)"),"main scanner must use the verified Nifty 500 directory and one batched live quote snapshot");
+assert.ok(interface2.includes("Number(universe.count)!==500")&&interface2.includes("stocks.length!==500"),"main scanner must fail closed unless all 500 verified Nifty 500 mappings are present");
+assert.ok(interface2.includes("eligible.slice(0,SCANNER_TARGET)"),"main scanner must select up to 100 price-eligible stocks after screening all 500 quotes");
+assert.ok(interface2.includes("Number(x.quote.lastPrice)<=SCANNER_PRICE_CEILING"),"main scanner must apply the live ₹1,000 ceiling before scoring");
+assert.ok(interface2.includes("value.price=Number(stock.quote.lastPrice)"),"displayed scanner price must come from the live quote, not a stale candle close");
+assert.ok(interface2.includes('signal:"NOT CHECKED"'),"main scan must not launch expensive extra alignment requests; uncached alignment must be labelled honestly");
+assert.ok(interface2Private.includes("const API_MAX_CONCURRENT=1,API_MIN_START_GAP=1200"),"main interface REST calls must be serialized and paced to protect Upstox quota");
+assert.ok(interface2Private.includes("async function getScannerQuotes(stocks)")&&interface2Private.includes("keys.join(",")"),"main interface must batch up to 500 live quotes in one request");
+assert.ok(interface2Private.includes("getScannerUniverse, getScannerQuotes"),"scanner data methods must be exposed to the main interface");
+assert.ok(mainHtml.includes("all 500 verified Nifty 500 constituents")&&mainHtml.includes("up to 100 stocks priced at or below ₹1,000"),"main scanner UI must accurately describe the 500-to-100 selection process");
+console.log("Main interface scanner regression checks passed: verified 500-stock live quotes, price-qualified 100-stock pool, paced candle fetches and non-blocking alignment.");
+

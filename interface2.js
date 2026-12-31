@@ -353,7 +353,7 @@ async function scanModelOpportunities(){
   const notActionable=results.length-actionable.length,firstFailure=failures[0]||"";
   const summary="Scan complete · verified Nifty 500: "+stocks.length+" · live quotes: "+quoteAvailable+" · ≤₹"+SCANNER_PRICE_CEILING+": "+quoteEligible+" (target "+SCANNER_TARGET+") · deeply scored: "+results.length+"/"+candidates.length+" · BUY/SELL: "+actionable.length+" · above cap: "+aboveCap+" · quote missing: "+snapshot.quoteUnavailable+" · candle/scoring issues: "+failures.length+" · WATCH: "+notActionable+(firstFailure?" · first issue: "+firstFailure:"");
   renderOpportunityResults(actionable,{timeframe:scanTf,savedAt,unavailable:failures.length,scored:results.length,status:summary});
-  if(count=$("scannerCount"))count.textContent=actionable.length+" actionable BUY/SELL · "+results.length+" scored";
+  const countEl=$("scannerCount");if(countEl)countEl.textContent=actionable.length+" actionable BUY/SELL · "+results.length+" scored";
  }catch(e){
   if(runId===scannerRunSequence){
    if(status)status.textContent="Nifty 500 scanner not completed: "+(e?.message||"Unknown error");

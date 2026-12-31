@@ -252,9 +252,14 @@ async function loadMultiTimeframeTrendAlignment(){
  for(const tf of order){
   if(signal.aborted||sequence!==alignmentRequestSequence)return;
   try{
-   const bars=await getAlignmentBars(symbol,tf,asOf,selectedBars,false,signal);
-   let reading=bars&&bars.length>=50?alignmentSignalForBars(bars):{signal:"N/A",score:null,count:bars?.length||0,reason:"Need at least 50 completed candles"};
-   if(tf===selectedTf&&selectedBars.length>=50){const main=calc();if(main)reading=alignmentSignalForBars(selectedBars);}
+   let bars=null;
+   if(tf===selectedTf&&selectedBars.length)bars=selectedBars;
+   else{
+    const cached=window.NiftyScopePrivate?.getCachedMarket(symbol,tf);
+    if(Array.isArray(cached?.candles)&&cached.candles.length)bars=cached.candles;
+   }
+   const completed=bars?alignmentCompletedBars(bars,tf,asOf,!historical):[];
+   const reading=completed.length>=50?alignmentSignalForBars(completed):{signal:"N/A",score:null,count:completed.length,reason:"Not loaded locally; use the manual scanner for a deliberate multi-timeframe request."};
    results.set(tf,{tf,...reading});
   }catch(e){
    if(e?.name==="AbortError"||signal.aborted)return;

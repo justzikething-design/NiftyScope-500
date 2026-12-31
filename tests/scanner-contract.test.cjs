@@ -17,6 +17,7 @@ assert.ok(universe.includes('url.searchParams.set("universe","eq.NIFTY500")'),"s
 assert.ok(universe.includes("unique.length!==500"),"incomplete or oversized Nifty 500 universe must fail closed");
 assert.ok(!universe.includes("assets.upstox.com/market-quote/instruments"),"scanner must not depend on the Upstox instrument-master CDN at runtime");
 assert.ok(privateData.includes('requestJson("/api/model/scanner-universe",options)'));
+assert.ok(privateData.includes("for(let i=0;i<list.length;i+=500)"),"scanner fetches up to 500 live quotes in one Upstox request to reduce rate-limit exposure");
 assert.ok(privateData.includes("looksHtml="),"API client must diagnose HTML instead of throwing Unexpected token '<'");
 assert.ok(privateData.includes("content-type"),"API client must inspect response content type");
 assert.ok(privateData.includes('"/api/upstox/quote?instrument_key="+encodeURIComponent(keys.join(","))'));

@@ -57,6 +57,7 @@ assert.ok(interface2Private.includes("async function getScannerQuotes(stocks)")&
 assert.ok(interface2Private.indexOf("if(ttl){const hit=scannerQuoteCache.get(key)")<interface2Private.indexOf("if(isUpstoxRequest&&now<upstoxCooldownUntil)"),"valid in-memory cached responses must be returned before rate-limit cooldown checks");
 assert.ok(interface2Private.includes("const isUpstoxRequest=key.startsWith(\"/api/upstox/\")")&&interface2Private.includes("if(isUpstoxRequest&&now<upstoxCooldownUntil)"),"Upstox cooldown must not block independent NSE universe or Supabase directory requests");
 assert.ok(interface2Private.includes("getScannerUniverse, getScannerQuotes"),"scanner data methods must be exposed to the main interface");
+assert.ok(interface2Private.includes("const verified=await getScannerUniverse()")&&interface2Private.includes("try{directory=await getStockDirectory();}catch{}"),"Nifty 500 chart data must resolve through verified Supabase mappings even if the public NSE CSV directory is unavailable");
 assert.ok(mainHtml.includes("all 500 verified Nifty 500 constituents")&&mainHtml.includes("up to 100 stocks priced at or below ₹1,000"),"main scanner UI must accurately describe the 500-to-100 selection process");
 console.log("Main interface scanner regression checks passed: verified 500-stock live quotes, price-qualified 100-stock pool, paced candle fetches and non-blocking alignment.");
 

@@ -93,21 +93,16 @@ function updateTradePlan(){
  renderTradePlanVariant("intraday",intraday?.candles||null,tradePlanLiveQuote);
  renderTradePlanVariant("swing",swing?.candles||null,tradePlanLiveQuote);
 }
-async function loadTradePlanVariants(symbol=state.symbol){
- const request=++tradePlanRequest;
- try{
-  const quote=await window.NiftyScopePrivate.getQuote(symbol);
-  if(request===tradePlanRequest&&symbol===state.symbol)tradePlanLiveQuote=quote;
- }catch{if(request===tradePlanRequest&&symbol===state.symbol)tradePlanLiveQuote=null;}
+function loadTradePlanVariants(symbol=state.symbol){
+ ++tradePlanRequest;
+ tradePlanLiveQuote=state.liveQuote||null;
  for(const tf of ["5m","2h"]){
-  try{
-   const cached=window.NiftyScopePrivate?.getCachedMarket(symbol,tf);
-   const age=cached?.fetchedAt?Date.now()-Date.parse(cached.fetchedAt):Infinity;
-   const data=cached?.candles?.length&&age<300000?cached:await window.NiftyScopePrivate.getMarket(symbol,tf);
-   if(request===tradePlanRequest&&symbol===state.symbol)tradePlanData.set(tf,data);
-  }catch(e){if(request===tradePlanRequest&&symbol===state.symbol)tradePlanData.delete(tf);}
+  const cached=window.NiftyScopePrivate?.getCachedMarket(symbol,tf);
+  const data=state.symbol===symbol&&state.tf===tf?{candles:state.bars}:cached;
+  if(data?.candles?.length)tradePlanData.set(tf,data);
+  else tradePlanData.delete(tf);
  }
- if(request===tradePlanRequest&&symbol===state.symbol)updateTradePlan();
+ updateTradePlan();
 }
 function signal(s){return s>=75?"STRONG BUY":s>=60?"BUY BIAS":s>=43?"NEUTRAL":s>=25?"SELL BIAS":"STRONG SELL"}
 function fmt(n){return n==null?"—":Number(n).toFixed(2)}
@@ -137,28 +132,18 @@ function paintAlignment(values){
  const note=box.parentElement?.querySelector(".method-note");
  if(note)note.textContent="Alignment: "+counts+". BUY/SELL require price vs EMA20/EMA50, EMA20 slope and a recent range break. MIXED = conditions disagree. INSUFFICIENT = not enough candles. Each timeframe is independent of chart selection.";
 }
-async function renderIndependentTrendAlignment(){
+function renderIndependentTrendAlignment(){
  const box=$("alignment");if(!box)return;
- const symbol=state.symbol,req=++alignmentRequest,now=Date.now(),values=new Map(),pending=[];
+ const symbol=state.symbol,now=Date.now(),values=new Map();
  for(const tf of ALIGNMENT_TFS){
-  const key=symbol+"|"+tf,cached=alignmentCache.get(key);
+  const key=symbol+"|"+tf,cached=alignmentCache.get(key),local=window.NiftyScopePrivate?.getCachedMarket(symbol,tf);
   if(cached&&now-cached.at<300000){values.set(tf,cached.value);continue;}
-  const local=window.NiftyScopePrivate?.getCachedMarket(symbol,tf);
-  if(local?.candles?.length){const value=independentTrend(local.candles),at=Date.parse(local.fetchedAt)||0;values.set(tf,value);alignmentCache.set(key,{value,at});if(now-at<300000)continue;}
-  pending.push(tf);
+  if(local?.candles?.length){const value=independentTrend(local.candles),at=Date.parse(local.fetchedAt)||0;values.set(tf,value);alignmentCache.set(key,{value,at});}
+  else values.set(tf,{signal:"NOT LOADED",reason:"No cached candles. Use the deliberate alignment scan to request this timeframe."});
  }
  paintAlignment(values);
- await Promise.all(pending.map(async tf=>{
-  const key=symbol+"|"+tf;
-  try{
-   let task=alignmentInflight.get(key);
-   if(!task){task=window.NiftyScopePrivate.getMarket(symbol,tf).then(data=>{const value=independentTrend(data.candles);alignmentCache.set(key,{value,at:Date.now()});return value;});alignmentInflight.set(key,task);}
-   values.set(tf,await task);
-  }catch{values.set(tf,{signal:"INSUFFICIENT"});}
-  finally{alignmentInflight.delete(key);}
- }));
- if(req===alignmentRequest&&symbol===state.symbol)paintAlignment(values);
-}function render(){let x=calc();if(!x){$("lastPrice").textContent="—";$("priceChange").textContent="Select cached candles";$("scoreValue").textContent="—";$("overallSignal").textContent="AWAITING REPLAY";$("outlookTitle").textContent="No replay data loaded";$("outlookText").textContent="Choose a cached date and candle position below to calculate a historical snapshot.";["trend","momentum","participation","structure"].forEach(k=>{$(k+"Score").textContent="—";$(k+"Bar").style.width="0%";});$("indicatorRows").innerHTML="";$("contributionList").innerHTML="";$("levels").innerHTML="";updateTradePlan(null,null);return;}let s=score(x),sig=signal(s.overall),positive=x.last.close>=x.prev.close;updateTradePlan(x,s); $("companyName").textContent=(STOCKS.find(z=>z[0]===state.symbol)||[state.symbol,state.symbol])[1];$("priceTitle").textContent=state.symbol+" · "+state.tf.toUpperCase();$("lastPrice").textContent="₹"+fmt(x.last.close);$("priceChange").innerHTML=(positive?"+":"")+(((x.last.close/x.prev.close)-1)*100).toFixed(2)+"% <small>replay</small>";$("priceChange").className=positive?"positive":"negative";$("scoreValue").textContent=s.overall;$("scoreRing").style.background="conic-gradient("+(s.overall>=60?"var(--green)":s.overall>=43?"var(--amber)":"var(--red)")+" 0 "+s.overall+"%,#263348 "+s.overall+"% 100%)";$("overallSignal").textContent=sig;$("overallSignal").className="signal-pill "+(s.overall>=60?"buy":s.overall<43?"sell":"neutral");$("outlookTitle").textContent=s.overall>=60?"Constructive technical backdrop":s.overall<43?"Weak technical backdrop":"Mixed / consolidating";$("outlookText").textContent="Composite built from trend, momentum, participation and price-structure modules. Not a probability forecast.";const diff=scoreDifference(x),diffBox=$("scoreDifference");if(diffBox)diffBox.innerHTML="<div><span>TREND STRENGTH</span><b>"+diff.trend+"/100</b></div><div><span>EXTENSION / RETRACEMENT RISK</span><b>"+diff.extension+"/100</b></div><div class=\"score-diff-net\"><span>INTERPRETATION</span><b>"+diff.reading+"</b></div><small>Trend strength measures directional force. Extension risk measures stretch from EMA20 relative to ATR, with momentum and candle-shape warnings. It is not a reversal prediction.</small>";for(let [k,v] of Object.entries({trend:s.trend,momentum:s.momentum,participation:s.participation,structure:s.structure})){ $(k+"Score").textContent=v;$(k+"Bar").style.width=v+"%";$(k+"Bar").style.background=v>=60?"var(--green)":v<43?"var(--red)":"var(--amber)"}$("rsiValue").textContent=fmt(x.r);$("rsiState").textContent=x.r>70?"Momentum: overbought":x.r<30?"Momentum: oversold":x.r>=50?"Momentum: positive":"Momentum: negative";$("adxValue").textContent=fmt(x.d);$("adxState").textContent=x.d>25?"Trend strength: elevated":"Trend strength: not established";$("atrValue").textContent="ATR(14) · ₹"+fmt(x.a);$("volRegime").textContent=x.a/x.last.close>.025?"HIGH":x.a/x.last.close<.01?"LOW":"NORMAL";$("relVolume").textContent=fmt(x.rv)+"×";$("contributionList").innerHTML=[["Trend",s.trend],["Momentum",s.momentum],["Participation",s.participation],["Structure",s.structure]].map(([n,v])=>'<div class="contribution"><span>'+n+'</span><div class="bar"><i style="width:'+v+'%;background:'+(v>=60?"var(--green)":v<43?"var(--red)":"var(--amber)")+'"></i></div><b>'+v+'</b></div>').join("");$("indicatorRows").innerHTML=x.indicators.filter(q=>state.filter==="all"||q.cat===state.filter).map(q=>'<tr><td>'+q.name+'</td><td>'+fmt(q.value)+'</td><td><span class="reading '+(q.reading==="Buy"?"buy":q.reading==="Sell"?"sell":"neutral")+'">'+q.reading+'</span></td><td>'+q.desc+'</td></tr>').join("");let hi=Math.max(...x.b.slice(-25).map(z=>z.high)),lo=Math.min(...x.b.slice(-25).map(z=>z.low)),p=(hi+lo+x.last.close)/3;$("levels").innerHTML=[["R2",p+(hi-lo)*.5],["R1",2*p-lo],["PIVOT",p],["S1",2*p-hi],["S2",p-(hi-lo)*.5]].map(([n,v])=>'<div class="level"><span>'+n+'</span><b>₹'+fmt(v)+'</b></div>').join("");drawChart(x)}
+}
+function render(){let x=calc();if(!x){$("lastPrice").textContent="—";$("priceChange").textContent="Select cached candles";$("scoreValue").textContent="—";$("overallSignal").textContent="AWAITING REPLAY";$("outlookTitle").textContent="No replay data loaded";$("outlookText").textContent="Choose a cached date and candle position below to calculate a historical snapshot.";["trend","momentum","participation","structure"].forEach(k=>{$(k+"Score").textContent="—";$(k+"Bar").style.width="0%";});$("indicatorRows").innerHTML="";$("contributionList").innerHTML="";$("levels").innerHTML="";updateTradePlan(null,null);return;}let s=score(x),sig=signal(s.overall),positive=x.last.close>=x.prev.close;updateTradePlan(x,s); $("companyName").textContent=(STOCKS.find(z=>z[0]===state.symbol)||[state.symbol,state.symbol])[1];$("priceTitle").textContent=state.symbol+" · "+state.tf.toUpperCase();$("lastPrice").textContent="₹"+fmt(x.last.close);$("priceChange").innerHTML=(positive?"+":"")+(((x.last.close/x.prev.close)-1)*100).toFixed(2)+"% <small>replay</small>";$("priceChange").className=positive?"positive":"negative";$("scoreValue").textContent=s.overall;$("scoreRing").style.background="conic-gradient("+(s.overall>=60?"var(--green)":s.overall>=43?"var(--amber)":"var(--red)")+" 0 "+s.overall+"%,#263348 "+s.overall+"% 100%)";$("overallSignal").textContent=sig;$("overallSignal").className="signal-pill "+(s.overall>=60?"buy":s.overall<43?"sell":"neutral");$("outlookTitle").textContent=s.overall>=60?"Constructive technical backdrop":s.overall<43?"Weak technical backdrop":"Mixed / consolidating";$("outlookText").textContent="Composite built from trend, momentum, participation and price-structure modules. Not a probability forecast.";const diff=scoreDifference(x),diffBox=$("scoreDifference");if(diffBox)diffBox.innerHTML="<div><span>TREND STRENGTH</span><b>"+diff.trend+"/100</b></div><div><span>EXTENSION / RETRACEMENT RISK</span><b>"+diff.extension+"/100</b></div><div class=\"score-diff-net\"><span>INTERPRETATION</span><b>"+diff.reading+"</b></div><small>Trend strength measures directional force. Extension risk measures stretch from EMA20 relative to ATR, with momentum and candle-shape warnings. It is not a reversal prediction.</small>";for(let [k,v] of Object.entries({trend:s.trend,momentum:s.momentum,participation:s.participation,structure:s.structure})){ $(k+"Score").textContent=v;$(k+"Bar").style.width=v+"%";$(k+"Bar").style.background=v>=60?"var(--green)":v<43?"var(--red)":"var(--amber)"}$("rsiValue").textContent=fmt(x.r);$("rsiState").textContent=x.r>70?"Momentum: overbought":x.r<30?"Momentum: oversold":x.r>=50?"Momentum: positive":"Momentum: negative";$("adxValue").textContent=fmt(x.d);$("adxState").textContent=x.d>25?"Trend strength: elevated":"Trend strength: not established";$("atrValue").textContent="ATR(14) · ₹"+fmt(x.a);$("volRegime").textContent=x.a/x.last.close>.025?"HIGH":x.a/x.last.close<.01?"LOW":"NORMAL";$("relVolume").textContent=fmt(x.rv)+"×";$("contributionList").innerHTML=[["Trend",s.trend],["Momentum",s.momentum],["Participation",s.participation],["Structure",s.structure]].map(([n,v])=>'<div class="contribution"><span>'+n+'</span><div class="bar"><i style="width:'+v+'%;background:'+(v>=60?"var(--green)":v<43?"var(--red)":"var(--amber)")+'"></i></div><b>'+v+'</b></div>').join("");$("indicatorRows").innerHTML=x.indicators.filter(q=>state.filter==="all"||q.cat===state.filter).map(q=>'<tr><td>'+q.name+'</td><td>'+fmt(q.value)+'</td><td><span class="reading '+(q.reading==="Buy"?"buy":q.reading==="Sell"?"sell":"neutral")+'">'+q.reading+'</span></td><td>'+q.desc+'</td></tr>').join("");let hi=Math.max(...x.b.slice(-25).map(z=>z.high)),lo=Math.min(...x.b.slice(-25).map(z=>z.low)),p=(hi+lo+x.last.close)/3;$("levels").innerHTML=[["R2",p+(hi-lo)*.5],["R1",2*p-lo],["PIVOT",p],["S1",2*p-hi],["S2",p-(hi-lo)*.5]].map(([n,v])=>'<div class="level"><span>'+n+'</span><b>₹'+fmt(v)+'</b></div>').join("");drawChart(x)}
 function model1StartLiveStream(){
  const status=$("connectionText"),market=$("marketStatus");
  if(!window.NiftyScopeLive||!window.NiftyScopePrivate)return;

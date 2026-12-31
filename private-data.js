@@ -55,31 +55,28 @@
     return 0;
   }
   function drainApiQueue(){
-    if(Date.now()<apiCooldownUntil){
-      if(!apiDrainTimer)apiDrainTimer=setTimeout(()=>{apiDrainTimer=null;try{localStorage.removeItem("niftyscope.upstox.cooldownUntil");}catch{}drainApiQueue();},apiCooldownUntil-Date.now());
-      return;
-    }
-    if(apiActive<API_MAX_CONCURRENT&&apiQueue.length&&Date.now()<apiNextStartAt){
+    if(apiActive>=API_MAX_CONCURRENT||!apiQueue.length)return;
+    if(Date.now()<apiNextStartAt){
       if(!apiDrainTimer)apiDrainTimer=setTimeout(()=>{apiDrainTimer=null;drainApiQueue();},apiNextStartAt-Date.now());
       return;
     }
-    while(apiActive<API_MAX_CONCURRENT&&apiQueue.length){
-      if(Date.now()<apiNextStartAt){
-        if(!apiDrainTimer)apiDrainTimer=setTimeout(()=>{apiDrainTimer=null;drainApiQueue();},apiNextStartAt-Date.now());
-        return;
-      }
-      const job=apiQueue.shift();
-      apiNextStartAt=Date.now()+API_MIN_START_GAP;
-      if(job.signal?.aborted){job.reject(apiAbortError());continue;}
-      apiActive++;
-      Promise.resolve().then(job.run).then(job.resolve,job.reject).finally(()=>{apiActive--;drainApiQueue();});
+    const cooling=Date.now()<apiCooldownUntil;
+    const index=cooling?apiQueue.findIndex(job=>!job.isUpstox):0;
+    if(index<0){
+      if(!apiDrainTimer)apiDrainTimer=setTimeout(()=>{apiDrainTimer=null;drainApiQueue();},Math.max(1,apiCooldownUntil-Date.now()));
+      return;
     }
+    const job=apiQueue.splice(index,1)[0];
+    if(job.signal?.aborted){job.reject(apiAbortError());drainApiQueue();return;}
+    apiNextStartAt=Date.now()+API_MIN_START_GAP;
+    apiActive++;
+    Promise.resolve().then(job.run).then(job.resolve,job.reject).finally(()=>{apiActive--;drainApiQueue();});
   }
-  function enqueueApi(run,signal){
+  function enqueueApi(run,signal,isUpstox=false){
     return new Promise((resolve,reject)=>{
       if(signal?.aborted){reject(apiAbortError());return;}
-      if(Date.now()<apiCooldownUntil){reject(rateLimitError());return;}
-      apiQueue.push({run,signal,resolve,reject});drainApiQueue();
+      if(isUpstox&&Date.now()<apiCooldownUntil){reject(rateLimitError());return;}
+      apiQueue.push({run,signal,isUpstox,resolve,reject});drainApiQueue();
     });
   }
   async function requestJson(url,options={}) {
@@ -134,7 +131,7 @@
         while(apiResponseCache.size>500){apiResponseCache.delete(apiResponseCache.keys().next().value);}
         return body;
       }finally{clearTimeout(timeout);signal?.removeEventListener("abort",abort);}
-    },signal);
+    },signal,key.startsWith("/api/upstox/"));
     const requestEntry={promise:task,signal};apiInflight.set(key,requestEntry);
     try{return await task;}
     finally{if(apiInflight.get(key)===requestEntry)apiInflight.delete(key);}

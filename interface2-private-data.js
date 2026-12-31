@@ -35,8 +35,9 @@
   }
   async function requestJson(url,options={}) {
     const now=Date.now(),key=String(url),ttl=options.cacheTtl??(key.includes("/api/upstox/candles")?9000:key.includes("/api/model/scanner-universe")?900000:0);
-    if(now<upstoxCooldownUntil)throw new Error("Upstox rate-limit cooldown active for "+Math.ceil((upstoxCooldownUntil-now)/1000)+"s. Cached candles are retained; no additional requests will be sent.");
     if(ttl){const hit=scannerQuoteCache.get(key);if(hit&&hit.expires>now)return JSON.parse(hit.body);}
+    const isUpstoxRequest=key.startsWith("/api/upstox/");
+    if(isUpstoxRequest&&now<upstoxCooldownUntil)throw new Error("Upstox rate-limit cooldown active for "+Math.ceil((upstoxCooldownUntil-now)/1000)+"s. Cached candles are retained; no additional Upstox requests will be sent.");
     if(inFlightRequests.has(key))return inFlightRequests.get(key);
     const pending=(async()=>{
       const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),18000);
@@ -48,12 +49,12 @@
         if(!response.ok){
           const message=body.error||body.message||("Upstox API returned HTTP "+response.status);
           if(response.status===401)throw new Error("Upstox access token is missing, expired or unauthorized. Refresh UPSTOX_ACCESS_TOKEN and redeploy.");
-          if(response.status===429){api429Count=Math.min(6,api429Count+1);const wait=Math.min(300000,30000*Math.pow(2,api429Count-1));upstoxCooldownUntil=Date.now()+wait;throw new Error("Upstox rate limit reached. Scanner requests paused for "+Math.ceil(wait/1000)+" seconds to protect the API quota.");}
+          if(response.status===429){if(isUpstoxRequest){api429Count=Math.min(6,api429Count+1);const wait=Math.min(300000,30000*Math.pow(2,api429Count-1));upstoxCooldownUntil=Date.now()+wait;}throw new Error("Upstox rate limit reached. Upstox requests paused to protect the API quota.");}
           if(body.code==="MARKET_CLOSED")throw new Error("NSE market is closed. No live quote request was made.");
           throw new Error(message);
         }
         if(body.status&&body.status!=="success")throw new Error(body.errors?.[0]?.message||"Upstox returned an unsuccessful response.");
-        api429Count=0;
+        if(isUpstoxRequest)api429Count=0;
         if(ttl)scannerQuoteCache.set(key,{expires:Date.now()+ttl,body:JSON.stringify(body)});
         return body;
       }finally{clearTimeout(timeout);}

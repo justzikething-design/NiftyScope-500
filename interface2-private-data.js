@@ -4,9 +4,8 @@
   let stockDirectoryCache = null;
   let stockDirectoryPromise = null;
   let connected = false;
-  let upstoxCooldownUntil = 0,api429Count=0,apiNextStartAt=0,apiDrainTimer=null,apiActive=0;
-  const inFlightRequests = new Map(),apiQueue=[],scannerQuoteCache=new Map();
-  const API_MAX_CONCURRENT=1,API_MIN_START_GAP=1200;
+  let upstoxCooldownUntil = 0,api429Count=0;
+  const inFlightRequests = new Map(),scannerQuoteCache=new Map();
   const TIMEFRAMES = {
     "1m": ["minutes","1",30,60_000], "2m": ["minutes","2",30,120_000],
     "3m": ["minutes","3",30,180_000], "5m": ["minutes","5",30,300_000],
@@ -34,46 +33,22 @@
   function istDate(date) {
     return new Intl.DateTimeFormat("en-CA", { timeZone:"Asia/Kolkata", year:"numeric", month:"2-digit", day:"2-digit" }).format(date);
   }
-  function drainApiQueue(){
-    if(Date.now()<upstoxCooldownUntil){
-      if(!apiDrainTimer)apiDrainTimer=setTimeout(()=>{apiDrainTimer=null;drainApiQueue();},upstoxCooldownUntil-Date.now());
-      return;
-    }
-    if(apiActive>=API_MAX_CONCURRENT||!apiQueue.length)return;
-    if(Date.now()<apiNextStartAt){
-      if(!apiDrainTimer)apiDrainTimer=setTimeout(()=>{apiDrainTimer=null;drainApiQueue();},apiNextStartAt-Date.now());
-      return;
-    }
-    const job=apiQueue.shift();
-    apiNextStartAt=Date.now()+API_MIN_START_GAP;
-    apiActive++;
-    Promise.resolve().then(job.run).then(job.resolve,job.reject).finally(()=>{apiActive--;drainApiQueue();});
-  }
-  function enqueueApi(run){
-    return new Promise((resolve,reject)=>{apiQueue.push({run,resolve,reject});drainApiQueue();});
-  }
   async function requestJson(url,options={}) {
     const now=Date.now(),key=String(url),ttl=options.cacheTtl??(key.includes("/api/upstox/candles")?9000:key.includes("/api/model/scanner-universe")?900000:0);
     if(now<upstoxCooldownUntil)throw new Error("Upstox rate-limit cooldown active for "+Math.ceil((upstoxCooldownUntil-now)/1000)+"s. Cached candles are retained; no additional requests will be sent.");
     if(ttl){const hit=scannerQuoteCache.get(key);if(hit&&hit.expires>now)return JSON.parse(hit.body);}
     if(inFlightRequests.has(key))return inFlightRequests.get(key);
-    const pending=enqueueApi(async()=>{
-      if(Date.now()<upstoxCooldownUntil)throw new Error("Upstox rate-limit cooldown active. Queued requests were paused.");
+    const pending=(async()=>{
       const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),18000);
       try{
         const response=await fetch(url,{headers:{Accept:"application/json"},cache:"no-store",signal:controller.signal});
         const contentType=response.headers.get("content-type")||"",raw=await response.text();
-        if(!contentType.toLowerCase().includes("json"))throw new Error("API endpoint "+url+" returned non-JSON content (HTTP "+response.status+", "+(contentType||"unknown")+"). A Cloudflare Access page or missing API route may be blocking the scanner.");
+        if(!contentType.toLowerCase().includes("json"))throw new Error("API endpoint "+url+" returned non-JSON content (HTTP "+response.status+", "+(contentType||"unknown")+"). A Cloudflare Access page or missing API route may be blocking the request.");
         let body={};try{body=raw?JSON.parse(raw):{};}catch(e){throw new Error("API endpoint "+url+" returned malformed JSON: "+(e?.message||"parse error"));}
         if(!response.ok){
           const message=body.error||body.message||("Upstox API returned HTTP "+response.status);
           if(response.status===401)throw new Error("Upstox access token is missing, expired or unauthorized. Refresh UPSTOX_ACCESS_TOKEN and redeploy.");
-          if(response.status===429){
-            api429Count=Math.min(6,api429Count+1);
-            const wait=Math.min(300000,30000*Math.pow(2,api429Count-1));
-            upstoxCooldownUntil=Date.now()+wait;
-            throw new Error("Upstox rate limit reached. Scanner requests paused for "+Math.ceil(wait/1000)+" seconds to protect the API quota.");
-          }
+          if(response.status===429){api429Count=Math.min(6,api429Count+1);const wait=Math.min(300000,30000*Math.pow(2,api429Count-1));upstoxCooldownUntil=Date.now()+wait;throw new Error("Upstox rate limit reached. Scanner requests paused for "+Math.ceil(wait/1000)+" seconds to protect the API quota.");}
           if(body.code==="MARKET_CLOSED")throw new Error("NSE market is closed. No live quote request was made.");
           throw new Error(message);
         }
@@ -82,7 +57,7 @@
         if(ttl)scannerQuoteCache.set(key,{expires:Date.now()+ttl,body:JSON.stringify(body)});
         return body;
       }finally{clearTimeout(timeout);}
-    });
+    })();
     inFlightRequests.set(key,pending);
     try{return await pending;}finally{if(inFlightRequests.get(key)===pending)inFlightRequests.delete(key);}
   }

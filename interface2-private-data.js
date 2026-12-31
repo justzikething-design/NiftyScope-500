@@ -142,7 +142,7 @@
     if(scannerUniverseCache&&!force)return scannerUniverseCache;
     const body=await requestJson("/api/model/scanner-universe",{cacheTtl:900000});
     if(!Array.isArray(body.stocks)||body.stocks.length!==500||Number(body.count)!==500)throw new Error(body.error||"Verified scanner universe is incomplete; exactly 500 Nifty 500 instrument mappings are required.");
-    if(body.stocks.some(x=>!x.symbol||!/^NSE_EQ\\|[A-Za-z0-9 ._-]{1,80}$/.test(x.instrumentKey)))throw new Error("Scanner universe contains an invalid or unmapped Upstox instrument key.");
+    if(body.stocks.some(x=>!x.symbol||!/^NSE_EQ\|[A-Za-z0-9 ._-]{1,80}$/.test(x.instrumentKey)))throw new Error("Scanner universe contains an invalid or unmapped Upstox instrument key.");
     scannerUniverseCache=body;
     return body;
   }
@@ -180,7 +180,7 @@
     if (!tf) throw new Error("Unsupported timeframe: " + timeframe);
     // Historical candles remain available after NSE hours. Do not block the first load merely because the market is closed.
     const sessionOpen=marketSession();
-    const instrument = await getInstrument(normalized);
+    const instrument = options.instrumentKey&&/^NSE_EQ\|[A-Za-z0-9 ._-]{1,80}$/.test(options.instrumentKey)?{segment:"NSE_EQ",instrument_type:"EQ",trading_symbol:normalized,instrument_key:options.instrumentKey}:await getInstrument(normalized);
     const [unit, interval, days, duration] = tf;
     const now = new Date(), to = istDate(now), from = istDate(new Date(now.getTime() - days * 86_400_000));
     const url = "/api/upstox/candles?instrument_key=" + encodeURIComponent(instrument.instrument_key) +

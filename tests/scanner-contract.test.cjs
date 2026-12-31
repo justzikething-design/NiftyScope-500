@@ -9,6 +9,8 @@ assert.ok(original.includes("const SCANNER_TARGET=100"));
 assert.ok(original.includes("const SCANNER_POOL_LIMIT=500"));
 assert.ok(original.includes("getScannerUniverse")&&original.includes("getScannerQuotes"));
 assert.ok(original.includes("eligible.slice(0,SCANNER_TARGET)"));
+assert.ok(original.includes("if(!quoteEligible)throw new Error"),"scan must continue with any available verified under-ceiling quotes instead of aborting below the 100-stock target");
+assert.ok(!original.includes("if(quoteEligible<SCANNER_TARGET)throw"),"100 is a scan target, not a hard minimum that disables the scanner");
 assert.ok(original.includes("Number(x.quote.lastPrice)<=SCANNER_PRICE_CEILING"));
 assert.ok(!original.includes("SCANNER_SYMBOLS"),"no hardcoded stock-list fallback");
 assert.ok(universe.includes("/rest/v1/market_instruments"),"scanner reads the verified instrument directory already stored in Supabase");

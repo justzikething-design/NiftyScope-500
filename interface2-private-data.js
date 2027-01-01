@@ -89,9 +89,8 @@
     const normalized=String(symbol||"").trim().toUpperCase();
     if(!normalized)throw new Error("Enter an NSE trading symbol or company name.");
     if(instrumentCache.has(normalized))return instrumentCache.get(normalized);
-    // Resolve Nifty 500 symbols from the already verified Supabase/Upstox
-    // mapping first. The public NSE CSV is useful for the directory UI, but
-    // must not be a hard dependency for chart/history requests.
+    // Resolve symbols from the verified Cloudflare D1 instrument directory first.
+    // Stock search is also backed by D1; no browser-side Upstox lookup is used.
     let directory=null;
     try{directory=await getStockDirectory();}catch{}
     const local=directory?.stocks?.find(x=>x.symbol===normalized);

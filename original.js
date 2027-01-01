@@ -445,3 +445,17 @@ if(scanButton){scanButton.textContent="↻ Scan opportunities";scanButton.addEve
 $("scannerMode")?.addEventListener("change",()=>restoreOpportunitySnapshot("5m+15m+30m+1h+4h",scannerMode()));
 const opportunityRows=$("opportunityRows"),retracementRows=$("retracementRows");
 for(const tableBody of [opportunityRows,retracementRows])if(tableBody)tableBody.addEventListener("click",e=>{const b=e.target.closest("[data-symbol]");if(b)choose(b.dataset.symbol);});
+
+// Apply only live ticks to the selected chart as provisional candles. Historical data remains D1/R2.
+window.addEventListener("niftyscope:live-tick",event=>{
+ const tick=event.detail||{};
+ if(String(tick.symbol||"").toUpperCase()!==String(state.symbol||"").toUpperCase())return;
+ state.liveQuote=tick;
+ const next=window.NiftyScopeLive?.updateBars(state.bars,state.tf,tick);
+ if(Array.isArray(next)&&next.length)state.bars=next;
+ if(state.bars.length>=2)render();
+ const status=document.getElementById("calcStatus");
+ if(status&&tick.source==="Upstox WebSocket")status.textContent="LIVE PROVISIONAL · WEBSOCKET";
+ const market=document.getElementById("marketStatus");
+ if(market)market.textContent=tick.source==="Upstox WebSocket"?"LIVE · NOT YET IN D1":"LIVE · D1";
+});

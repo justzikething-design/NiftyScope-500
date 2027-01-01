@@ -1,5 +1,10 @@
 name: NiftyScope 1000-stock seven-timeframe backfill
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/backfill-1000-all-timeframes.yml"
+      - "scripts/backfill-1000-all-timeframes.mjs"
   workflow_dispatch:
   schedule:
     - cron: "15 12 * * 1-5"

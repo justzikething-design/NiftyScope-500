@@ -1,0 +1,55 @@
+name: Export Supabase market data to Cloudflare R2
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/supabase-to-r2.yml"
+      - "scripts/export-supabase-to-r2.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: niftyscope-supabase-r2-export
+  cancel-in-progress: false
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify R2 access and export Supabase data
+        env:
+          SUPABASE_URL: https://iqsmovlrlolrdtqbgieu.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_BUCKET: niftyscope-market-data
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          npm install --no-save wrangler
+          npx wrangler r2 bucket info "$R2_BUCKET"
+          node scripts/export-supabase-to-r2.mjs
+          npx wrangler r2 object put "$R2_BUCKET/migrations/supabase-2027-01-01/instruments.jsonl.gz" --file=r2-export/instruments.jsonl.gz --content-type=application/gzip
+          npx wrangler r2 object put "$R2_BUCKET/migrations/supabase-2027-01-01/candles-all.jsonl.gz" --file=r2-export/candles-all.jsonl.gz --content-type=application/gzip
+          npx wrangler r2 object put "$R2_BUCKET/migrations/supabase-2027-01-01/manifest.json" --file=r2-export/manifest.json --content-type=application/json
+          npx wrangler r2 object get "$R2_BUCKET/migrations/supabase-2027-01-01/manifest.json" --file="$RUNNER_TEMP/r2-manifest.json"
+          cmp r2-export/manifest.json "$RUNNER_TEMP/r2-manifest.json"
+          echo "R2 manifest read-back verified."
+      - name: Save export audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: niftyscope-r2-export-audit
+          path: r2-export/
+          if-no-files-found: warn
+          retention-days: 30

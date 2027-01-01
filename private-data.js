@@ -7,17 +7,7 @@
   let stockDirectoryCache = null;
   let stockDirectoryPromise = null;
   let connected = false;
-  const apiResponseCache=new Map(),apiInflight=new Map(),apiQueue=[];
-  let apiActive=0,apiCooldownUntil=(()=>{try{return Number(localStorage.getItem("niftyscope.upstox.cooldownUntil"))||0;}catch{return 0;}})(),api429Count=(()=>{try{return Number(localStorage.getItem("niftyscope.upstox.rateLimitCount"))||0;}catch{return 0;}})(),apiDrainTimer=null,apiNextStartAt=0;
-  const API_MAX_CONCURRENT=1,API_MIN_START_GAP=1200;
-  function rateLimitError(){
-    const seconds=Math.max(1,Math.ceil((apiCooldownUntil-Date.now())/1000));
-    return new Error("Upstox rate limit protection is active. No new API requests will be sent for "+seconds+" seconds; cached market data is retained and automatic retry will resume afterwards.");
-  }
-  function rejectQueuedRateLimited(){
-    const error=rateLimitError();
-    while(apiQueue.length){const job=apiQueue.shift();job.reject(error);}
-  }
+  const apiResponseCache=new Map(),apiInflight=new Map();
   const TIMEFRAMES = {
     "1m": ["minutes","1",30,60_000], "2m": ["minutes","2",30,120_000],
     "3m": ["minutes","3",30,180_000], "5m": ["minutes","5",30,300_000],
@@ -47,93 +37,39 @@
   }
   function apiAbortError(){const e=new Error("Request superseded by a newer selection.");e.name="AbortError";return e;}
   function apiCacheTtl(url){
-    if(/[?&]fresh=true(?:&|$)/.test(url))return 0;
-    if(url.includes("/api/upstox/candles"))return 9000;
-    if(url.includes("/api/stocks"))return 300000;
-    if(url.includes("/api/universe")||url.includes("/api/model/scanner-universe"))return 3600000;
-    if(url.includes("/api/upstox/quote"))return 1500;
+    if(url.includes("/api/stocks"))return 60000;
+    if(url.includes("/api/universe")||url.includes("/api/model/scanner-universe"))return 60000;
     return 0;
-  }
-  function drainApiQueue(){
-    if(apiActive>=API_MAX_CONCURRENT||!apiQueue.length)return;
-    if(Date.now()<apiNextStartAt){
-      if(!apiDrainTimer)apiDrainTimer=setTimeout(()=>{apiDrainTimer=null;drainApiQueue();},apiNextStartAt-Date.now());
-      return;
-    }
-    const cooling=Date.now()<apiCooldownUntil;
-    const index=cooling?apiQueue.findIndex(job=>!job.isUpstox):0;
-    if(index<0){
-      if(!apiDrainTimer)apiDrainTimer=setTimeout(()=>{apiDrainTimer=null;drainApiQueue();},Math.max(1,apiCooldownUntil-Date.now()));
-      return;
-    }
-    const job=apiQueue.splice(index,1)[0];
-    if(job.signal?.aborted){job.reject(apiAbortError());drainApiQueue();return;}
-    apiNextStartAt=Date.now()+API_MIN_START_GAP;
-    apiActive++;
-    Promise.resolve().then(job.run).then(job.resolve,job.reject).finally(()=>{apiActive--;drainApiQueue();});
-  }
-  function enqueueApi(run,signal,isUpstox=false){
-    return new Promise((resolve,reject)=>{
-      if(signal?.aborted){reject(apiAbortError());return;}
-      if(isUpstox&&Date.now()<apiCooldownUntil){reject(rateLimitError());return;}
-      apiQueue.push({run,signal,isUpstox,resolve,reject});drainApiQueue();
-    });
   }
   async function requestJson(url,options={}) {
     const signal=options?.signal||null,key=String(url),ttl=apiCacheTtl(key),now=Date.now();
     if(signal?.aborted)throw apiAbortError();
     const cached=ttl?apiResponseCache.get(key):null;
     if(cached&&cached.expires>now)return JSON.parse(cached.json);
-    const existingRequest=apiInflight.get(key);
-    if(existingRequest&&!existingRequest.signal?.aborted)return existingRequest.promise.then(body=>JSON.parse(JSON.stringify(body)));
-    const task=enqueueApi(async()=>{
-      if(signal?.aborted)throw apiAbortError();
-      const controller=new AbortController();
-      const abort=()=>controller.abort();
+    const existing=apiInflight.get(key);
+    if(existing&&!existing.signal?.aborted)return existing.promise.then(body=>JSON.parse(JSON.stringify(body)));
+    const requestEntry={signal,promise:null};
+    requestEntry.promise=(async()=>{
+      const controller=new AbortController(),abort=()=>controller.abort();
       signal?.addEventListener("abort",abort,{once:true});
       const timeout=setTimeout(()=>controller.abort(),18000);
       try{
         const response=await fetch(url,{headers:{Accept:"application/json"},cache:"no-store",signal:controller.signal});
-        const contentType=response.headers.get("content-type")||"";
-        const rawBody=await response.text();
+        const contentType=response.headers.get("content-type")||"",raw=await response.text();
         let body={};
-        if(rawBody){
-          if(!contentType.toLowerCase().includes("json")){
-            const looksHtml=/^\s*(?:<!doctype\s+html|<html|<head|<body)/i.test(rawBody);
-            throw new Error("Scanner/API endpoint "+url+" returned "+(looksHtml?"an HTML page":"non-JSON content")+" (HTTP "+response.status+", content-type "+(contentType||"unknown")+", final URL "+(response.url||"unknown")+"). This usually indicates a missing Pages Function route or a Cloudflare Access/redirect response; JSON was expected.");
-          }
-          try{body=JSON.parse(rawBody);}
-          catch(e){throw new Error("Scanner/API endpoint "+url+" returned malformed JSON (HTTP "+response.status+"): "+(e?.message||"parse failed"));}
-        }else if(response.ok){
-          throw new Error("Scanner/API endpoint "+url+" returned an empty response (HTTP "+response.status+").");
-        }
-        if(!response.ok){
-          const message=body.error||body.message||("Upstox API returned HTTP "+response.status);
-          if(response.status===401)throw new Error("Upstox access token is missing, expired or unauthorized. Refresh the token in GitHub secret UPSTOX_ACCESS_TOKEN and redeploy.");
-          if(response.status===429){
-            api429Count=Math.min(6,api429Count+1);
-            const rawRetry=response.headers?.get?.("retry-after");
-            const headerSeconds=Number(rawRetry);
-            const headerDate=rawRetry&&!Number.isFinite(headerSeconds)?Date.parse(rawRetry):NaN;
-            const headerDelay=Number.isFinite(headerSeconds)?headerSeconds*1000:(Number.isFinite(headerDate)?Math.max(0,headerDate-Date.now()):0);
-            const wait=Math.max(Number.isFinite(headerDelay)?headerDelay:0,Math.min(300000,30000*Math.pow(2,api429Count-1)));
-            apiCooldownUntil=Math.max(apiCooldownUntil,Date.now()+wait);
-            try{localStorage.setItem("niftyscope.upstox.cooldownUntil",String(apiCooldownUntil));localStorage.setItem("niftyscope.upstox.rateLimitCount",String(api429Count));}catch{}
-            rejectQueuedRateLimited();
-            throw rateLimitError();
-          }
-          throw new Error(message);
-        }
-        if(body.status&&body.status!=="success")throw new Error(body.errors?.[0]?.message||"Upstox returned an unsuccessful response.");
-        api429Count=0;
-        try{localStorage.removeItem("niftyscope.upstox.cooldownUntil");localStorage.removeItem("niftyscope.upstox.rateLimitCount");}catch{}
+        if(raw){
+          if(!contentType.toLowerCase().includes("json"))throw new Error("Database API "+url+" returned non-JSON content (HTTP "+response.status+", content-type "+(contentType||"unknown")+"). Check the Pages Function route and Cloudflare Access response.");
+          try{body=JSON.parse(raw);}catch(e){throw new Error("Database API "+url+" returned malformed JSON: "+e.message);}
+        }else if(response.ok)throw new Error("Database API "+url+" returned an empty response.");
+        if(!response.ok)throw new Error(body.error||body.message||("Database API returned HTTP "+response.status));
+        if(body.status&&body.status!=="success"&&body.status!=="ok")throw new Error(body.errors?.[0]?.message||body.error||"Database API returned an unsuccessful response.");
         if(ttl)apiResponseCache.set(key,{expires:Date.now()+ttl,json:JSON.stringify(body)});
-        while(apiResponseCache.size>500){apiResponseCache.delete(apiResponseCache.keys().next().value);}
+        while(apiResponseCache.size>500)apiResponseCache.delete(apiResponseCache.keys().next().value);
         return body;
       }finally{clearTimeout(timeout);signal?.removeEventListener("abort",abort);}
-    },signal,key.startsWith("/api/upstox/"));
-    const requestEntry={promise:task,signal};apiInflight.set(key,requestEntry);
-    try{return await task;}
+    })();
+    apiInflight.set(key,requestEntry);
+    try{return await requestEntry.promise;}
     finally{if(apiInflight.get(key)===requestEntry)apiInflight.delete(key);}
   }
   async function getUniverse(force=false) {
@@ -177,7 +113,7 @@
     // only delays the market-data request (especially on a cold market open).
     const rows=await searchStocks(normalized,options);
     const match=rows.find(x=>x.symbol===normalized)||rows.find(x=>x.name.toUpperCase()===normalized)||rows.find(x=>x.name.toUpperCase().includes(normalized));
-    if(!match)throw new Error("No matching NSE-listed equity found for "+normalized+". Upstox instrument search returned no matching instrument.");
+    if(!match)throw new Error("No matching NSE-listed equity found for "+normalized+". Cloudflare D1 instrument search returned no matching instrument.");
     const result={segment:"NSE_EQ",instrument_type:match.instrument_type||"EQ",trading_symbol:match.symbol,name:match.name,instrument_key:match.instrumentKey,isin:match.isin};
     instrumentCache.set(normalized,result);instrumentCache.set(match.symbol,result);
     return result;

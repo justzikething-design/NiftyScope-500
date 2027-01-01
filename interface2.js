@@ -172,7 +172,7 @@ async function model1LoadLatest(options={}) {
  const refresh=$("refreshBtn"),status=$("calcStatus"),asOf=$("asOf"),market=$("marketStatus");
  if(refresh){refresh.disabled=true;refresh.classList.add("is-loading");}
  if(status)status.textContent="FETCHING "+symbol+" · "+timeframe.toUpperCase();
- const visibleStatus=$("connectionText");if(visibleStatus)visibleStatus.textContent="Fetching "+symbol+" "+timeframe.toUpperCase()+" candles from Upstox…";
+ const visibleStatus=$("connectionText");if(visibleStatus)visibleStatus.textContent="Fetching "+symbol+" "+timeframe.toUpperCase()+" candles from market database…";
  if(asOf)asOf.textContent="Requesting completed candles from Upstox…";
  if(market)market.textContent="CONNECTING";
  try {
@@ -184,7 +184,7 @@ async function model1LoadLatest(options={}) {
   model1StartLiveStream();
   const count=data.candles.length,latest=data.latestCandleTime||data.candles.at(-1)?.time||"";
   if(status)status.textContent=(data.dataQuality||data.source||"DATA READY")+" · "+count+" CANDLES";
-  if(asOf)asOf.textContent="Latest candle: "+(latest?new Date(latest).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"time unavailable")+" IST";
+  if(asOf)asOf.textContent="Database latest candle: "+(latest?new Date(latest).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"time unavailable")+" IST";
   if(market)market.textContent=data.marketSession==="open"?"NSE LIVE SESSION":(data.cached?"CACHED DATA":"LATEST MARKET DATA");
   if(visibleStatus)visibleStatus.textContent="Data loaded · "+count+" candles · "+(data.dataQuality||data.source||"Upstox")+" · score recalculated.";
   return data;
@@ -195,14 +195,14 @@ async function model1LoadLatest(options={}) {
    state.bars=cached.candles;render();model1StartLiveStream();
    if(status)status.textContent="CACHED FALLBACK · "+cached.candles.length+" CANDLES";
    if(asOf)asOf.textContent="Refresh failed: "+(e?.message||"unknown error");
-   if(market)market.textContent="CACHED · NOT LIVE";
+   if(market)market.textContent="DATABASE SOURCE";
    if(visibleStatus)visibleStatus.textContent="Using saved candles because Upstox refresh failed: "+(e?.message||"unknown error");
   } else {
    state.bars=[];render();
    if(status)status.textContent="DATA UNAVAILABLE";
    if(asOf)asOf.textContent=e?.message||"Unable to fetch market data.";
-   if(market)market.textContent="UPSTOX ERROR";
-   if(visibleStatus)visibleStatus.textContent="Market data error: "+(e?.message||"Unable to fetch candles. Check Upstox access token and API response.");
+   if(market)market.textContent="DATABASE ERROR";
+   if(visibleStatus)visibleStatus.textContent="Market database error: "+(e?.message||"Unable to fetch candles. Check Upstox access token and API response.");
   }
   throw e;
  } finally {

@@ -20,9 +20,12 @@ const plans=[
 ];
 if(!TOKEN||!KEY)throw new Error("UPSTOX_ACCESS_TOKEN and SUPABASE_SERVICE_ROLE_KEY are required.");
 await mkdir("out",{recursive:true});
-const instruments=await supa("market_instruments?select=id,symbol,instrument_key,universe&is_active=eq.true&order=symbol.asc&limit=1200");
-if(instruments.length!==1000)throw new Error("Expected 1,000 active instruments; found "+instruments.length);
-const audit={started_at:new Date().toISOString(),instruments:1000,plans:plans.map(p=>({tf:p.tf,from:p.from,to:yesterday})),rows:0,requests:0,errors:[],by_tf:{}};
+const allInstruments=await supa("market_instruments?select=id,symbol,instrument_key,universe&is_active=eq.true&order=symbol.asc&limit=1200");
+if(allInstruments.length!==1000)throw new Error("Expected 1,000 active instruments; found "+allInstruments.length);
+const shardCount=Number(process.env.SHARD_COUNT||1),shardIndex=Number(process.env.SHARD_INDEX||0);
+if(!Number.isInteger(shardCount)||shardCount<1||!Number.isInteger(shardIndex)||shardIndex<0||shardIndex>=shardCount)throw new Error("Invalid shard configuration.");
+const instruments=allInstruments.filter((_,i)=>i%shardCount===shardIndex);
+const audit={started_at:new Date().toISOString(),universe_instruments:1000,shard_index:shardIndex,shard_count:shardCount,instruments:instruments.length,plans:plans.map(p=>({tf:p.tf,from:p.from,to:yesterday})),rows:0,requests:0,errors:[],by_tf:{}};
 let done=0;
 for(const inst of instruments){
  if(!inst.instrument_key) {audit.errors.push({symbol:inst.symbol,error:"Missing Upstox instrument_key"});continue}
@@ -42,5 +45,5 @@ for(const inst of instruments){
  done++;if(done%10===0){console.log("BACKFILL_PROGRESS "+JSON.stringify({stocks:done,total:1000,rows:audit.rows,requests:audit.requests,errors:audit.errors.length}));await writeFile("out/market-data-progress.json",JSON.stringify({...audit,progress:done},null,2))}
 }
 audit.finished_at=new Date().toISOString();await writeFile("out/market-data-backfill-audit.json",JSON.stringify(audit,null,2));
-console.log("BACKFILL_RESULT "+JSON.stringify({instruments:1000,rows:audit.rows,requests:audit.requests,by_tf:audit.by_tf,errors:audit.errors.length}));
+console.log("BACKFILL_RESULT "+JSON.stringify({universe_instruments:1000,shard_instruments:instruments.length,shard_index:shardIndex,rows:audit.rows,requests:audit.requests,by_tf:audit.by_tf,errors:audit.errors.length}));
 if(audit.errors.length)process.exitCode=2;

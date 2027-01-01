@@ -156,7 +156,7 @@
     if(stockDirectoryCache && !force) return stockDirectoryCache;
     const index=await getUniverse(force);
     const stocks=index.stocks.map(x=>({symbol:x.symbol,name:x.name||x.symbol,instrumentKey:x.instrument_key||"",isin:x.isin||""}));
-    stockDirectoryCache={source:"Official NSE Nifty 500 constituents; other NSE stocks are searched live through Upstox",count:stocks.length,stocks};
+    stockDirectoryCache={source:"Cloudflare D1 active instrument directory",count:stocks.length,stocks};
     return stockDirectoryCache;
   }
   async function searchStocks(query,options={}) {
@@ -192,172 +192,64 @@
     instrumentPromises.set(normalized,entry);
     return entry.promise;
   }
-  function normalizeQuote(body, instrumentKey) {
-    const rows = body?.data || {};
-    const quote = rows[instrumentKey] || Object.values(rows)[0] || null;
-    if (!quote || !Number.isFinite(Number(quote.last_price))) throw new Error("Upstox quote response did not contain a valid last traded price.");
-    return {
-      lastPrice:Number(quote.last_price),
-      previousClose:Number(quote.prev_close_price ?? quote.ohlc?.close ?? NaN),
-      open:Number(quote.ohlc?.open ?? NaN),
-      high:Number(quote.ohlc?.high ?? NaN),
-      low:Number(quote.ohlc?.low ?? NaN),
-      volume:Number(quote.volume ?? NaN),
-      timestamp:quote.timestamp || quote.last_trade_time || null,
-      fetchedAt:nowIso()
-    };
-  }
   async function getScannerUniverse(options={}) {
     const body=await requestJson("/api/model/scanner-universe",options);
-    if(!Array.isArray(body.stocks)||body.stocks.length<450)throw new Error("Verified Nifty 500 scanner universe is incomplete.");
+    if(!Array.isArray(body.stocks)||body.stocks.length!==500||Number(body.count)!==500)throw new Error("Verified D1 Nifty 500 scanner universe is incomplete.");
     return body;
-  }
-  async function getScannerQuotes(stocks,options={}) {
-    const list=(stocks||[]).filter(x=>x?.instrumentKey);
-    const output={};
-    // Upstox accepts up to 500 keys per request. Fetch the full verified Nifty 500
-    // universe in one call to avoid five separate requests and reduce 429 exposure.
-    for(let i=0;i<list.length;i+=500){
-      if(options.signal?.aborted)throw apiAbortError();
-      const batch=list.slice(i,i+500),keys=batch.map(x=>x.instrumentKey);
-      const url="/api/upstox/quote?instrument_key="+encodeURIComponent(keys.join(","));
-      const body=await requestJson(url,options),rows=body?.data||{};
-      for(const item of batch){
-        const raw=rows[item.instrumentKey]||rows[item.instrumentKey.replace("|",":")];
-        if(!raw||!Number.isFinite(Number(raw.last_price)))continue;
-        output[item.symbol]={...normalizeQuote({data:{[item.instrumentKey]:raw}},item.instrumentKey),symbol:item.symbol,instrumentKey:item.instrumentKey};
-      }
-    }
-    return output;
-  }
-  async function getQuoteByKey(instrumentKey) {
-    const body = await requestJson("/api/upstox/quote?instrument_key=" + encodeURIComponent(instrumentKey));
-    return normalizeQuote(body, instrumentKey);
   }
   async function getQuote(symbol) {
     const normalized=String(symbol||"").trim().toUpperCase();
-    if(!marketSession()){
-      const cached=readMarketCache(normalized,"1m") || readMarketCache(normalized,"1h") || readMarketCache(normalized,"1D");
-      if(cached?.quote) return {...cached.quote,symbol:normalized,source:"Local cache",cached:true};
-      throw new Error("Market is closed. No Upstox request was made, and no previously cached quote exists on this device.");
+    if(!normalized)throw new Error("Enter a stock symbol.");
+    let lastError=null;
+    for(const timeframe of ["15m","1h","1D"]){
+      try{
+        const market=await getMarket(normalized,timeframe);
+        const last=market.candles?.at(-1);
+        if(!last)continue;
+        return {...(market.quote||{}),lastPrice:Number(market.quote?.lastPrice??last.close),
+          previousClose:market.quote?.previousClose??market.candles.at(-2)?.close??null,
+          open:last.open,high:last.high,low:last.low,volume:last.volume,timestamp:last.time,
+          symbol:normalized,source:market.source||"Cloudflare D1/R2",cached:false,stale:!marketSession()};
+      }catch(error){lastError=error;}
     }
-    const instrument = await getInstrument(normalized);
-    return { ...await getQuoteByKey(instrument.instrument_key), instrumentKey:instrument.instrument_key, symbol:instrument.trading_symbol, source:"Upstox" };
+    throw new Error("No stored D1/R2 quote or candle data is available for "+normalized+". "+(lastError?.message||""));
   }
-  async function getMarket(symbol, timeframe, options = {}) {
+  async function getScannerQuotes(stocks,options={}) {
+    const list=(stocks||[]).filter(x=>x?.symbol);
+    if(!list.length)throw new Error("No symbols were supplied for stored-quote screening.");
+    const output={};let cursor=0;
+    const worker=async()=>{while(cursor<list.length){
+      if(options.signal?.aborted)throw apiAbortError();
+      const item=list[cursor++];
+      try{const quote=await getQuote(item.symbol);if(Number.isFinite(quote.lastPrice)&&quote.lastPrice>0)output[item.symbol]={...quote,symbol:item.symbol,instrumentKey:item.instrumentKey||"",turnover:(Number(quote.volume)||0)*quote.lastPrice};}catch{}
+    }};
+    await Promise.all(Array.from({length:Math.min(4,list.length)},worker));
+    return output;
+  }
+  async function getMarket(symbol,timeframe,options={}) {
     const normalized=String(symbol||"").trim().toUpperCase();
-    const tf = TIMEFRAMES[timeframe];
-    if (!tf) throw new Error("Unsupported timeframe: " + timeframe);
-    // Historical candles remain available after NSE hours. Do not block the first load merely because the market is closed.
-    const sessionOpen=marketSession();
-    const candlesOnly=options?.candlesOnly===true;
-    const instrument = await getInstrument(normalized,options);
-    const [unit, interval, days, duration] = tf;
-    const now = new Date(), to = istDate(now), from = istDate(new Date(now.getTime() - days * 86_400_000));
-    const url = "/api/upstox/candles?instrument_key=" + encodeURIComponent(instrument.instrument_key) +
-      "&unit=" + encodeURIComponent(unit) + "&interval=" + encodeURIComponent(interval) +
-      "&to_date=" + encodeURIComponent(to) + "&from_date=" + encodeURIComponent(from);
-    const cachedMarket=readMarketCache(normalized,timeframe);
-    let quote,candles;
-    let dataQuality="LIVE";
-    const mapCandles=rows=>(rows||[]).map(c=>({
-      time:c[0],timestamp:Date.parse(c[0]),open:Number(c[1]),high:Number(c[2]),low:Number(c[3]),close:Number(c[4]),volume:c[5]==null?null:Number(c[5])
-    })).filter(c=>Number.isFinite(c.timestamp)&&[c.open,c.high,c.low,c.close].every(Number.isFinite))
-      .sort((a,b)=>a.timestamp-b.timestamp);
-    if(cachedMarket?.candles?.length && ["minutes","hours","days"].includes(unit)) {
-      // Refresh from Upstox, but keep the last verified local data if either endpoint is rate-limited.
-      // During market hours request only today's intraday feed. After close, request the
-      // full historical range: Upstox's intraday endpoint may stop serving today's session
-      // once the exchange closes, while the historical endpoint contains completed candles.
-      const refreshUrl=sessionOpen?url+"&intraday=true":url;
-      const liveResult=await Promise.allSettled([requestJson(refreshUrl,options)]);
-      const live=liveResult[0].status==="fulfilled"?liveResult[0].value:null;
-      const fresh=mapCandles(live?.data?.candles);
-      const prior=cachedMarket.candles.filter(c=>istDate(new Date(c.timestamp))!==to);
-      const currentCached=cachedMarket.candles.filter(c=>istDate(new Date(c.timestamp))===to);
-      if(sessionOpen){
-        candles=[...prior,...(fresh.length?fresh:currentCached)].sort((a,b)=>a.timestamp-b.timestamp);
-      }else{
-        // Closed-session historical response is authoritative for the requested date range.
-        candles=fresh.length?fresh:cachedMarket.candles;
-      }
-      quote=cachedMarket.quote||null;
-      if(!live||!fresh.length||live?._niftyscope_cache_fallback){dataQuality=live?._niftyscope_cache_fallback?"CACHED FALLBACK · UPSTOX RATE LIMITED":"CACHED FALLBACK";} 
-    } else if(cachedMarket?.candles?.length) {
-      const quoteResult=candlesOnly?null:await Promise.allSettled([getQuoteByKey(instrument.instrument_key)]);
-      quote=candlesOnly?(cachedMarket.quote||null):(quoteResult[0].status==="fulfilled"?quoteResult[0].value:cachedMarket.quote||null);
-      candles=cachedMarket.candles;
-      if(!candlesOnly&&quoteResult[0].status!=="fulfilled")dataQuality="CACHED FALLBACK";
-    } else {
-      let historyResult,quoteResult;
-      if(candlesOnly){
-        [historyResult]=await Promise.allSettled([requestJson(url,options)]);
-        quoteResult={status:"rejected"};
-      }else{
-        // Candle response is sufficient for initial rendering. Live LTP arrives on the independent WebSocket.
-        [historyResult]=await Promise.allSettled([requestJson(url)]);
-        quoteResult={status:"rejected"};
-      }
-      if(historyResult.status!=="fulfilled")throw historyResult.reason;
-      candles=mapCandles(historyResult.value?.data?.candles);
-      if(historyResult.value?._niftyscope_cache_fallback)dataQuality="CACHED FALLBACK · UPSTOX RATE LIMITED";
-      quote=quoteResult.status==="fulfilled"?quoteResult.value:null;
-      if(!quote&&candles.length){
-        const last=candles.at(-1);
-        quote={lastPrice:last.close,previousClose:null,open:last.open,high:last.high,low:last.low,volume:last.volume,timestamp:last.time,fetchedAt:nowIso()};
-        dataQuality="CANDLE-ONLY FALLBACK";
-      }
-    }
-    const istParts = new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(now);
-    const ist = Object.fromEntries(istParts.map(x=>[x.type,x.value]));
-    const minuteOfDay = Number(ist.hour)*60+Number(ist.minute);
-    const sessionClosed = !["Mon","Tue","Wed","Thu","Fri"].includes(ist.weekday) || minuteOfDay >= 930 || minuteOfDay < 555;
-    if(!quote&&candles.length){const last=candles.at(-1);quote={lastPrice:last.close,previousClose:null,open:last.open,high:last.high,low:last.low,volume:last.volume,timestamp:last.time,fetchedAt:nowIso()};dataQuality="CANDLE-ONLY FALLBACK";}
-    const completed = candles.filter(c => c.timestamp + duration <= now.getTime() || (timeframe === "1D" && sessionClosed && istDate(new Date(c.timestamp)) === to)).slice(-500);
-    if (completed.length < 2) throw new Error("Upstox returned fewer than two completed candles. Try refreshing after more market data is available.");
-    if (!sessionOpen && dataQuality === "LIVE") dataQuality="LATEST MARKET DATA";
-    else if (!sessionOpen && dataQuality === "LIVE · INDICATORS WARMING UP") dataQuality="LATEST MARKET DATA · INDICATORS WARMING UP";
-    if (completed.length < 50 && dataQuality === "LIVE") dataQuality="LIVE · INDICATORS WARMING UP";
-    for (let i=1;i<completed.length;i++) {
-      if (completed[i].timestamp <= completed[i-1].timestamp) throw new Error("Duplicate or unordered candle timestamps detected.");
-      if (completed[i].high < Math.max(completed[i].open,completed[i].close) ||
-          completed[i].low > Math.min(completed[i].open,completed[i].close) ||
-          completed[i].high < completed[i].low) throw new Error("Invalid OHLC candle received from Upstox.");
-    }
-    connected = true;
-    const result={
-      status:"ok", source:dataQuality==="LIVE"?"Upstox":dataQuality, exchange:"NSE", symbol:instrument.trading_symbol,
-      instrumentKey:instrument.instrument_key, timeframe, marketAsOf:now.getTime(), fetchedAt:nowIso(),
-      quote, lastPrice:quote.lastPrice, quoteTimestamp:quote.timestamp,
-      candles:completed, candleMode:"completed_only",
-      latestCandleTime:completed.at(-1)?.time || null,marketSession:sessionOpen?"open":"closed",cached:dataQuality.includes("CACHED"),dataQuality
-    };
-    writeMarketCache(normalized,timeframe,result);
-    return result;
+    if(!normalized)throw new Error("Enter a stock symbol.");
+    if(!TIMEFRAMES[timeframe])throw new Error("Unsupported timeframe: "+timeframe);
+    const params=new URLSearchParams({symbol:normalized,timeframe,limit:String(Math.min(10000,Math.max(2,Number(options.limit)||1000)))});
+    if(options.date)params.set("date",options.date);
+    if(options.from)params.set("from",options.from);
+    if(options.to)params.set("to",options.to);
+    const response=await fetch("/api/market/candles?"+params.toString(),{headers:{Accept:"application/json"},cache:"no-store",signal:options.signal});
+    const body=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(body.error||"Stored market data request failed (HTTP "+response.status+").");
+    const candles=(body.candles||[]).map(x=>({...x,timestamp:Number(x.timestamp)||Date.parse(x.time)})).filter(x=>Number.isFinite(x.timestamp));
+    if(candles.length<2)throw new Error("Fewer than two valid stored candles were returned for "+normalized+" "+timeframe+".");
+    const result={status:"ok",source:body.source||"Cloudflare D1/R2",exchange:"NSE",symbol:normalized,
+      timeframe,fetchedAt:body.fetchedAt||nowIso(),quote:body.quote||null,
+      lastPrice:body.quote?.lastPrice??candles.at(-1).close,quoteTimestamp:candles.at(-1).time,
+      candles,candleMode:"database_completed",latestCandleTime:candles.at(-1).time,
+      marketSession:marketSession()?"open":"closed",cached:false,
+      dataQuality:"DATABASE · "+(body.source||"STORED CANDLES"),databaseRows:body.rows||candles.length};
+    writeMarketCache(normalized,timeframe,result);connected=true;return result;
   }
   async function getHistoricalMarket(symbol,timeframe,date,options={}) {
-    const normalized=String(symbol||"").trim().toUpperCase();
-    const tf=TIMEFRAMES[timeframe];
-    if(!tf) throw new Error("Unsupported timeframe: "+timeframe);
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date||"")) || Number.isNaN(Date.parse(date+"T00:00:00Z"))) throw new Error("Choose a valid trading date.");
-    const instrument=await getInstrument(normalized,options);
-    const [unit,interval,days,duration]=tf;
-    const from=istDate(new Date(Date.parse(date+"T00:00:00+05:30")-days*86_400_000));
-    const url="/api/upstox/candles?instrument_key="+encodeURIComponent(instrument.instrument_key)+"&unit="+encodeURIComponent(unit)+"&interval="+encodeURIComponent(interval)+"&to_date="+encodeURIComponent(date)+"&from_date="+encodeURIComponent(from)+(options.forceRefresh?"&fresh=true":"");
-    const history=await requestJson(url,options);
-    const source=history?.data?.candles||[];
-    const candles=source.map(c=>({time:c[0],timestamp:Date.parse(c[0]),open:Number(c[1]),high:Number(c[2]),low:Number(c[3]),close:Number(c[4]),volume:c[5]==null?null:Number(c[5])}))
-      .filter(c=>Number.isFinite(c.timestamp)&&[c.open,c.high,c.low,c.close].every(Number.isFinite))
-      .sort((a,b)=>a.timestamp-b.timestamp);
-    for(let i=0;i<candles.length;i++){
-      const c=candles[i];
-      if(c.high<Math.max(c.open,c.close)||c.low>Math.min(c.open,c.close)||c.high<c.low) throw new Error("Invalid OHLC candle received from Upstox.");
-      if(i&&c.timestamp<=candles[i-1].timestamp) throw new Error("Duplicate or unordered historical candles received.");
-    }
-    if(!candles.length) throw new Error("Upstox returned no candles for "+date+". Check the trading date, instrument and Upstox historical-data availability.");
-    const result={status:"ok",source:"Upstox historical",exchange:"NSE",symbol:instrument.trading_symbol,instrumentKey:instrument.instrument_key,timeframe,date,fetchedAt:nowIso(),candles,candleMode:"historical_completed",cached:false};
-    // Historical requests must never overwrite the latest-session cache used by Interfaces 01 and 02.
-    return result;
+    if(!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(date||"")))throw new Error("Choose a valid trading date.");
+    return getMarket(symbol,timeframe,{...options,date,limit:10000});
   }
   window.NiftyScopePrivate = {
     getMarket, getQuote, getUniverse, getStockDirectory, getScannerUniverse, getScannerQuotes, searchStocks, getInstrument, getHistoricalMarket, getCachedMarket:(symbol,timeframe)=>readMarketCache(String(symbol||"").trim().toUpperCase(),timeframe), isMarketOpen:marketSession, hasKey:() => connected,

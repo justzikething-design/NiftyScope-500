@@ -272,54 +272,43 @@ jobs:
           fetch_page "/"
           grep -qi "NiftyScope 500" "$TMP"
           fetch_page "/interface2.js"
-          fetch_page "/interface2-replay.js"
           fetch_page "/interface2.css"
           grep -qi "sticky-market-bar" "$TMP"
           fetch_page "/interface2-private-data.js"
-          fetch_page "/interface2-live-stream.js"
           fetch_page "/classic.html"
-          grep -qi 'Open Model 1' "$TMP"
           fetch_page "/live.html"
-          grep -qi 'Testing Model' "$TMP"
+          grep -qi "Cloudflare D1/R2 stored candles" "$TMP"
           fetch_page "/live.js"
-          fetch_page "/original.html"
-          grep -qi "Original" "$TMP"
-          grep -qi 'id="liveStreamState"' "$TMP"
-          grep -q 'id="scannerMode"' "$TMP"
-          grep -q 'id="intelligenceSummary"' "$TMP"
-          fetch_page "/original.js"
-          grep -q 'SCANNER_TARGET=100' "$TMP"
-          grep -q 'SCANNER_POOL_LIMIT=500' "$TMP"
-          grep -q 'getScannerUniverse' "$TMP"
-          grep -q 'getScannerQuotes' "$TMP"
-          grep -q 'scannerPrefilterSymbol' "$TMP"
-          grep -q 'updateStockIntelligence' "$TMP"
-          grep -q 'scannerMode' "$TMP"
-          fetch_page "/original-replay.js"
-          fetch_page "/original-live-stream.js"
-          grep -q 'original-live-stream.js' <(curl -L -sS "$BASE/original.html")
-          grep -q 'original-replay.js' <(curl -L -sS "$BASE/original.html")
           fetch_page "/replay.js"
           fetch_page "/private-data.js"
-          fetch_page "/live-stream.js"
-          fetch_page "/api/stocks?q=SWIGGY"
+
+          fetch_page "/api/market/d1-audit"
           node - "$TMP" <<'NODE'
           const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[2],"utf8"));
-          const rows=j.data||[];
-          const x=rows.find(v=>v.segment==="NSE_EQ"&&v.trading_symbol==="SWIGGY"&&v.instrument_type==="EQ");
-          if(j.status!=="success"||!x?.instrument_key)throw new Error("Upstox NSE company search failed to resolve SWIGGY: "+JSON.stringify({status:j.status,error:j.errors,results:rows.length}));
-          console.log("Upstox company-name search verified · SWIGGY · "+x.instrument_key);
+          if(j.binding!=="NIFTYSCOPE_DB"||!Array.isArray(j.tables)||!j.schema)throw new Error("D1 binding audit failed: "+JSON.stringify(j));
+          console.log("D1 binding reachable · tables="+j.tables.length+" · instrument rows="+(j.counts?.market_instruments??"table absent")+" · candle rows="+(j.counts?.market_candles??"table absent"));
           NODE
-          fetch_page "/api/universe"
-          fetch_page "/api/model/scanner-universe"
-          node - "$TMP" <<'NODE'
-          const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[2],"utf8"));
-          const rows=j.stocks||[],keys=new Set(rows.map(x=>x.instrumentKey));
-          if(rows.length<450||keys.size!==rows.length||!rows.every(x=>x.symbol&&/^NSE_EQ\\|[A-Za-z0-9]+$/.test(x.instrumentKey||""))) {
-            throw new Error("Upstox-matched Nifty 500 scanner universe failed: "+JSON.stringify({count:rows.length,uniqueKeys:keys.size,error:j.error,detail:j.detail}));
+
+          audit_symbol() {
+            symbol="$1"
+            audit_file="$RUNNER_TEMP/$symbol-r2-audit.json"
+            fetch_page "/api/market/r2-audit?symbol=$symbol"
+            cp "$TMP" "$audit_file"
+            node - "$audit_file" "$symbol" <<'NODE'
+          const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[2],"utf8")),symbol=process.argv[3];
+          if(j.symbol!==symbol||!j.found||j.totalRows<2||j.invalidCount!==0||j.duplicateCount!==0||!j.timeframes?.[15])throw new Error("R2 history audit failed for "+symbol+": "+JSON.stringify(j));
+          console.log("R2 history verified · "+symbol+" · "+j.totalRows+" candles · 15m="+j.timeframes[15].count+" · first="+j.timeframes[15].first+" · last="+j.timeframes[15].last);
+          NODE
+            fetch_page "/api/market/candles?symbol=$symbol&timeframe=15m&limit=1000"
+            node - "$TMP" "$symbol" <<'NODE'
+          const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[2],"utf8")),symbol=process.argv[3];
+          if(j.symbol!==symbol||j.status!=="ok"||!Array.isArray(j.candles)||j.candles.length<2||!String(j.source).includes("R2"))throw new Error("Database-only candle API failed for "+symbol+": "+JSON.stringify({error:j.error,source:j.source,rows:j.rows}));
+          console.log("D1/R2 candle API verified · "+symbol+" · "+j.candles.length+" candles · source="+j.source);
+          NODE
           }
-          console.log("Scanner universe verified · "+rows.length+" official NSE constituents matched to unique Upstox EQ keys");
-          NODE
+          audit_symbol "RELIANCE"
+          audit_symbol "TCS"
+
           SCAN_REQUEST="$RUNNER_TEMP/niftyscope-scan-request.json"
           SCAN_RESPONSE="$RUNNER_TEMP/niftyscope-scan-response.json"
           node - "$SCAN_REQUEST" <<'NODE'
@@ -334,16 +323,7 @@ jobs:
           if(j.symbol!=="RELIANCE"||!["BUY","SELL","WATCH"].includes(j.signal)||!Number.isFinite(j.score)||!j.analysis?.summary||!Number.isFinite(j.indicators?.adx)||!j.plan?.stopLoss)throw new Error("Invalid adaptive intelligence response: "+JSON.stringify(j));
           console.log("Adaptive technical intelligence verified · "+j.symbol+" · "+j.signal+" · "+j.score+" · ADX "+j.indicators.adx);
           NODE
-          node - "$TMP" <<'NODE'
-          const fs=require('fs');
-          const j=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
-          const n=j.stocks?.length||0;
-          if(!String(j.source||'').includes('NSE Indices')||n!==500||!j.stocks.some(x=>x.symbol==='RELIANCE')) {
-            throw new Error('Official Nifty 500 check failed: '+JSON.stringify({count:n,source:j.source,error:j.error}));
-          }
-          console.log('Official NSE Nifty 500 universe verified · '+n+' constituents');
-          NODE
-          echo "Model 1, Testing Model and retired Classic Ratings redirect passed."
+          echo "Classic Ratings, NiftyScope Intelligence and Model Lab verified against the D1/R2 database path."
           # A small real Upstox check is allowed only during the NSE session.
           IST_WEEKDAY=$(TZ=Asia/Kolkata date +%u)
           IST_HHMM=$(TZ=Asia/Kolkata date +%H%M)

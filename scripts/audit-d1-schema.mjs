@@ -11,7 +11,9 @@ const project=await api("/accounts/"+account+"/pages/projects/niftyscope-500");
 const configs=project.deployment_configs||{};
 const bindings=[];
 for(const [environment,config] of Object.entries(configs)){
- for(const item of config?.d1_databases||[])bindings.push({...item,environment});
+ const entries=config?.d1_databases;
+ if(Array.isArray(entries)){for(const item of entries)bindings.push({...item,environment});}
+ else if(entries&&typeof entries==="object"){for(const [bindingName,item] of Object.entries(entries))bindings.push({binding:bindingName,...item,environment});}
 }
 let binding=bindings.find(x=>x.binding==="NIFTYSCOPE_DB");
 if(!binding){

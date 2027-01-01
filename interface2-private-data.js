@@ -80,7 +80,7 @@
     if(!normalized)throw new Error("Enter an NSE trading symbol or company name.");
     if(instrumentCache.has(normalized))return instrumentCache.get(normalized);
     // Resolve symbols from the verified Cloudflare D1 instrument directory first.
-    // Stock search is also backed by D1; no browser-side Upstox lookup is used.
+    // Stock search is also backed by D1; no browser-side market-provider lookup is used.
     let directory=null;
     try{directory=await getStockDirectory();}catch{}
     const local=directory?.stocks?.find(x=>x.symbol===normalized);
@@ -97,26 +97,11 @@
     instrumentCache.set(normalized,result);instrumentCache.set(match.symbol,result);
     return result;
   }
-  function normalizeQuote(body, instrumentKey) {
-    const rows = body?.data || {};
-    const quote = rows[instrumentKey] || Object.values(rows)[0] || null;
-    if (!quote || !Number.isFinite(Number(quote.last_price))) throw new Error("Upstox quote response did not contain a valid last traded price.");
-    return {
-      lastPrice:Number(quote.last_price),
-      previousClose:Number(quote.prev_close_price ?? quote.ohlc?.close ?? NaN),
-      open:Number(quote.ohlc?.open ?? NaN),
-      high:Number(quote.ohlc?.high ?? NaN),
-      low:Number(quote.ohlc?.low ?? NaN),
-      volume:Number(quote.volume ?? NaN),
-      timestamp:quote.timestamp || quote.last_trade_time || null,
-      fetchedAt:nowIso()
-    };
-  }
   async function getScannerUniverse(force=false){
     if(scannerUniverseCache&&!force)return scannerUniverseCache;
     const body=await requestJson("/api/model/scanner-universe",{cacheTtl:900000});
     if(!Array.isArray(body.stocks)||body.stocks.length!==500||Number(body.count)!==500)throw new Error(body.error||"Verified scanner universe is incomplete; exactly 500 Nifty 500 instrument mappings are required.");
-    if(body.stocks.some(x=>!x.symbol||!/^NSE_EQ\|[A-Za-z0-9 ._-]{1,80}$/.test(x.instrumentKey)))throw new Error("Scanner universe contains an invalid or unmapped Upstox instrument key.");
+    if(body.stocks.some(x=>!x.symbol||!/^NSE_EQ\|[A-Za-z0-9 ._-]{1,80}$/.test(x.instrumentKey)))throw new Error("D1 scanner universe contains an invalid or unmapped NSE instrument key.");
     scannerUniverseCache=body;
     return body;
   }

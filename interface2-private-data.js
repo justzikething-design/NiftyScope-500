@@ -105,34 +105,18 @@
     scannerUniverseCache=body;
     return body;
   }
-  async function getScannerQuotes(stocks){
+  async function getScannerQuotes(stocks,options={}) {
     const list=(stocks||[]).filter(x=>x?.symbol);
     if(!list.length)throw new Error("No symbols were supplied for stored-quote screening.");
-    const out={};let cursor=0;
-    const worker=async()=>{while(cursor<list.length){const item=list[cursor++];try{
-      const quote=await getQuote(item.symbol);
-      if(Number.isFinite(quote.lastPrice)&&quote.lastPrice>0)out[item.symbol]={...quote,symbol:item.symbol,instrumentKey:item.instrumentKey||"",turnover:(Number(quote.volume)||0)*quote.lastPrice};
-    }catch{} }};
-    await Promise.all(Array.from({length:Math.min(4,list.length)},worker));
-    return out;
-  }
-  async function getQuote(symbol) {
-    const normalized=String(symbol||"").trim().toUpperCase();
-    if(!normalized)throw new Error("Enter a stock symbol.");
-    let lastError=null;
-    for(const timeframe of ["15m","1h","1D"]){
-      try{
-        const market=await getMarket(normalized,timeframe);
-        const last=market.candles?.at(-1);
-        if(!last)continue;
-        return {...(market.quote||{}),lastPrice:Number(market.quote?.lastPrice??last.close),
-          previousClose:market.quote?.previousClose??market.candles.at(-2)?.close??null,
-          open:last.open,high:last.high,low:last.low,volume:last.volume,timestamp:last.time,
-          symbol:normalized,source:market.source||market.dataQuality||"Cloudflare D1/R2",
-          cached:false,stale:!marketSession()};
-      }catch(error){lastError=error;}
+    const symbols=[...new Set(list.map(x=>String(x.symbol).toUpperCase()))];
+    const body=await requestJson("/api/market/quotes?symbols="+encodeURIComponent(symbols.join(",")),options);
+    const source=body.source||"Cloudflare D1 live_quotes",rows=body.quotes||{},output={};
+    for(const item of list){
+      const quote=rows[String(item.symbol).toUpperCase()];
+      if(!quote||quote.stale||!Number.isFinite(Number(quote.lastPrice))||Number(quote.lastPrice)<=0)continue;
+      output[item.symbol]={...quote,symbol:item.symbol,instrumentKey:item.instrumentKey||"",source,stale:false,turnover:(Number(quote.volume)||0)*Number(quote.lastPrice)};
     }
-    throw new Error("No stored D1/R2 quote or candle data is available for "+normalized+". "+(lastError?.message||""));
+    return output;
   }
   async function getMarket(symbol, timeframe, options={}) {
     const normalized=String(symbol||"").trim().toUpperCase();

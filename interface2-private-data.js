@@ -142,15 +142,11 @@
     await Promise.all(Array.from({length:Math.min(4,list.length)},worker));
     return out;
   }
-  async function getQuoteByKey(instrumentKey) {
-    const body = await requestJson("/api/upstox/quote?instrument_key=" + encodeURIComponent(instrumentKey));
-    return normalizeQuote(body, instrumentKey);
-  }
   async function getQuote(symbol) {
     const normalized=String(symbol||"").trim().toUpperCase();
     if(!normalized)throw new Error("Enter a stock symbol.");
     let lastError=null;
-    for(const timeframe of ["1m","5m","15m","1h","1D"]){
+    for(const timeframe of ["15m","1h","1D"]){
       try{
         const market=await getMarket(normalized,timeframe);
         const last=market.candles?.at(-1);

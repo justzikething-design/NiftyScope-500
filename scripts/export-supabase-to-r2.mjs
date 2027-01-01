@@ -61,11 +61,39 @@ await import("node:fs/promises").then(fs => fs.writeFile(`${outDir}/manifest.jso
 await import("node:fs/promises").then(fs => fs.writeFile(`${outDir}/summary.txt`, JSON.stringify(manifest, null, 2)));
 console.log(JSON.stringify(manifest, null, 2));
 
+
+const symbolRows=[];
+for (const symbol of ["RELIANCE","TCS"]) {
+  const iu=new URL("/rest/v1/market_instruments",supabaseUrl);
+  iu.searchParams.set("select","id,symbol");iu.searchParams.set("symbol","eq."+symbol);iu.searchParams.set("limit","1");
+  const ir=await fetch(iu,{headers:baseHeaders});if(!ir.ok)throw new Error("Instrument lookup failed for "+symbol+": HTTP "+ir.status);
+  const instrument=(await ir.json())[0];if(!instrument)throw new Error("No Supabase instrument for "+symbol);
+  const file=outDir+"/"+symbol.toLowerCase()+"-candles.jsonl.gz",gzip=createGzip({level:6}),sink=createWriteStream(file);
+  let offset=0,total=0;
+  const done=pipeline(Readable.from((async function*(){
+    while(true){
+      const u=new URL("/rest/v1/market_candles",supabaseUrl);
+      u.searchParams.set("select","timeframe_minutes,candle_at,open_paise,high_paise,low_paise,close_paise,volume");
+      u.searchParams.set("instrument_id","eq."+instrument.id);u.searchParams.set("order","candle_at.asc");
+      const response=await fetch(u,{headers:{...baseHeaders,Range:offset+"-"+(offset+pageSize-1)}});
+      if(!response.ok)throw new Error(symbol+" candle export failed at "+offset+": HTTP "+response.status);
+      const rows=await response.json();for(const row of rows)yield JSON.stringify(row)+"\n";
+      total+=rows.length;if(rows.length<pageSize)break;offset+=pageSize;
+    }
+  })()).pipe(gzip),sink);
+  await done;symbolRows.push({symbol,file,rows:total,compressed_bytes:(await stat(file)).size});
+  console.log(symbol+" partition ready · "+total+" candles");
+}
 const r2 = new S3Client({region:"auto",endpoint:`https://${accountId}.r2.cloudflarestorage.com`,credentials:{accessKeyId,secretAccessKey}});
 for (const item of outputs) {
   const body = await import("node:fs").then(fs=>fs.createReadStream(item.file));
   await r2.send(new PutObjectCommand({Bucket:bucket,Key:`market-data/v1/${item.key}.jsonl.gz`,Body:body,ContentType:"application/gzip"}));
   console.log(`R2 upload verified by successful PutObject · ${item.key} · ${item.rows} rows`);
+}
+for(const item of symbolRows){
+ const body=await import("node:fs").then(fs=>fs.createReadStream(item.file));
+ await r2.send(new PutObjectCommand({Bucket:bucket,Key:"market-data/v1/symbols/"+item.symbol+".jsonl.gz",Body:body,ContentType:"application/gzip"}));
+ console.log("R2 symbol partition uploaded · "+item.symbol+" · "+item.rows+" candles");
 }
 const manifestBody=await readFile(`${outDir}/manifest.json`);
 await r2.send(new PutObjectCommand({Bucket:bucket,Key:"market-data/v1/manifest.json",Body:manifestBody,ContentType:"application/json"}));

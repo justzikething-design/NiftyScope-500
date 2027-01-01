@@ -31,7 +31,7 @@ async function fromR2(env,symbol,tf,from,to,limit){
 export async function onRequestGet({request,env}){
  const q=new URL(request.url).searchParams,symbol=(q.get("symbol")||"").trim().toUpperCase(),timeframe=q.get("timeframe")||"15m",tf=TF[timeframe],date=q.get("date")||"",from=q.get("from")||"",to=q.get("to")||date,limit=Math.max(2,Math.min(10000,Number(q.get("limit"))||1000));
  if(!validSymbol(symbol)||!tf)return json({error:"Valid NSE symbol and supported timeframe are required."},400);
- if(date&&!/^\d{4}-\d{2}-\d{2}$/.test(date)||from&&!/^\d{4}-\d{2}-\d{2}$/.test(from))return json({error:"Invalid date."},400);
+ if((date&&!/^\d{4}-\d{2}-\d{2}$/.test(date))||(from&&!/^\d{4}-\d{2}-\d{2}$/.test(from))||(to&&!/^\d{4}-\d{2}-\d{2}$/.test(to))||(from&&to&&from>to))return json({error:"Invalid date range."},400);
  try{
   const [d1Rows,r2Rows]=await Promise.all([
    fromD1(env,symbol,tf,from||date,to||null,limit),

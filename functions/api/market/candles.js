@@ -13,6 +13,7 @@ function validate(rows){
 }
 async function fromD1(env,symbol,tf,from,to){
  if(!env.NIFTYSCOPE_DB)return null;
+ await env.NIFTYSCOPE_DB.prepare("CREATE TABLE IF NOT EXISTS market_candles (symbol TEXT NOT NULL, timeframe_minutes INTEGER NOT NULL, candle_at TEXT NOT NULL, open REAL NOT NULL, high REAL NOT NULL, low REAL NOT NULL, close REAL NOT NULL, volume REAL, source TEXT NOT NULL DEFAULT 'SUPABASE_MIRROR', PRIMARY KEY(symbol,timeframe_minutes,candle_at))").run();
  const clauses=["symbol = ?","timeframe_minutes = ?"],args=[symbol,tf];
  if(from){clauses.push("candle_at >= ?");args.push(from+"T00:00:00+05:30");}
  if(to){clauses.push("candle_at <= ?");args.push(to+"T23:59:59+05:30");}

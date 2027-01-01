@@ -188,7 +188,7 @@
     return result;
   }
   async function getHistoricalMarket(symbol,timeframe,date) {
-    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(date||"")))throw new Error("Choose a valid trading date.");
+    if(!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(date||"")))throw new Error("Choose a valid trading date.");
     return getMarket(symbol,timeframe,{date,limit:10000});
   }
   window.NiftyScopePrivate = {

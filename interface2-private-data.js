@@ -105,6 +105,24 @@
     scannerUniverseCache=body;
     return body;
   }
+  async function getQuote(symbol) {
+    const normalized=String(symbol||"").trim().toUpperCase();
+    if(!normalized)throw new Error("Enter a stock symbol.");
+    let lastError=null;
+    for(const timeframe of ["15m","1h","1D"]){
+      try{
+        const market=await getMarket(normalized,timeframe);
+        const last=market.candles?.at(-1);
+        if(!last)continue;
+        return {...(market.quote||{}),lastPrice:Number(market.quote?.lastPrice??last.close),
+          previousClose:market.quote?.previousClose??market.candles.at(-2)?.close??null,
+          open:last.open,high:last.high,low:last.low,volume:last.volume,timestamp:last.time,
+          symbol:normalized,source:market.source||"Cloudflare D1/R2",cached:false,
+          stale:(Date.now()-(Date.parse(last.time)||0))>Math.max((TIMEFRAMES[timeframe]?.[3]||900000)*2,120000)};
+      }catch(error){lastError=error;}
+    }
+    throw new Error("No stored D1/R2 quote or candle data is available for "+normalized+". "+(lastError?.message||""));
+  }
   async function getScannerQuotes(stocks,options={}) {
     const list=(stocks||[]).filter(x=>x?.symbol);
     if(!list.length)throw new Error("No symbols were supplied for stored-quote screening.");

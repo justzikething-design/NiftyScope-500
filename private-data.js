@@ -145,7 +145,7 @@
         return {...(market.quote||{}),lastPrice:Number(market.quote?.lastPrice??last.close),
           previousClose:market.quote?.previousClose??market.candles.at(-2)?.close??null,
           open:last.open,high:last.high,low:last.low,volume:last.volume,timestamp:last.time,
-          symbol:normalized,source:market.source||"Cloudflare D1/R2",cached:false,stale:!marketSession()};
+          symbol:normalized,source:market.source||"Cloudflare D1/R2",cached:false,stale:(Date.now()-(Date.parse(last.time)||0))>Math.max((TIMEFRAMES[timeframe]?.[3]||900000)*2,120000)};
       }catch(error){lastError=error;}
     }
     throw new Error("No stored D1/R2 quote or candle data is available for "+normalized+". "+(lastError?.message||""));

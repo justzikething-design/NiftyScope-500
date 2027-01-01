@@ -1,4 +1,4 @@
-// Model Lab: live Upstox refresh plus explicit historical date/time replay.
+// Model Lab: database-only latest candles plus explicit historical date/time replay.
 // This module owns its replay state; it does not modify Interface 01 or 02 calculations.
 let modelReplayCandles=[];
 let modelReplayGroups={};
@@ -11,7 +11,7 @@ const modelDuration={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600
 const model$=id=>document.getElementById(id);
 function modelIstDate(ts){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(ts));}
 function modelIstTime(ts){return new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(ts));}
-function modelSetStatus(message,isError=false){const el=model$("replayStatus");if(el){el.textContent=message;el.style.color=isError?"var(--red)":"";}const badge=model$("replayDataStatus");if(badge)badge.textContent=isError?"DATA UNAVAILABLE":"UPSTOX · "+(state.replayMode==="historical"?"HISTORICAL":"LIVE / CACHED");}
+function modelSetStatus(message,isError=false){const el=model$("replayStatus");if(el){el.textContent=message;el.style.color=isError?"var(--red)":"";}const badge=model$("replayDataStatus");if(badge)badge.textContent=isError?"DATABASE UNAVAILABLE":(state.replayMode==="historical"?"HISTORICAL DATABASE DATA":"LATEST DATABASE DATA");}
 function modelMoney(v){return Number.isFinite(Number(v))?"₹"+Number(v).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}):"—";}
 function modelUpdateInspector(c){
  const put=(id,value)=>{const el=model$(id);if(el)el.textContent=value;};
@@ -136,8 +136,8 @@ async function modelLoadHistorical(){
 function modelPauseLiveForReplay(){
  if(state.replayMode!=="live")return;
  window.NiftyScopeLive?.stop();state.replayMode="replay";
- modelSetStatus("Live stream paused for candle replay. Move through prior candles without the slider jumping forward; choose Return to live when ready.");
- const badge=model$("replayDataStatus");if(badge)badge.textContent="REPLAY · LIVE STREAM PAUSED";
+ modelSetStatus("Latest stored view paused for candle replay. Move through prior candles without the slider jumping forward; choose Return to latest when ready.");
+ const badge=model$("replayDataStatus");if(badge)badge.textContent="REPLAY · STORED DATA PAUSED";
  const stream=model$("liveStreamState");if(stream)stream.textContent="PAUSED FOR REPLAY";
 }
 model$("replaySlider").addEventListener("input",e=>{if(Number(e.target.value)<modelReplayCandles.length-1)modelPauseLiveForReplay();modelSetIndex(e.target.value);});

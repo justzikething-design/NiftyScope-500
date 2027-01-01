@@ -103,9 +103,11 @@ jobs:
           grep -q 'interface2-private-data.js' index.html
           grep -q 'replaySlider' live/index.html
           grep -q 'universeStatus' index.html
-          grep -q 'live-stream.js' index.html
-          grep -q 'live-stream.js' live.html
+          ! grep -q 'live-stream.js' index.html
+          ! grep -q 'live-stream.js' live.html
           grep -q 'id="liveStreamState"' live.html
+          ! grep -q 'original-live-stream.js' original.html
+          grep -q 'id="liveStreamState"' original.html
           grep -q 'id="inspectOpen"' live.html
 
       - name: Install deployment and obfuscation tools

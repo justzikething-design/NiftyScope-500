@@ -15,7 +15,7 @@ export async function onRequestGet({env}){
    symbol:String(x.symbol).toUpperCase(),name:x.name||x.symbol,isin:x.isin||"",instrumentKey:x.instrument_key
   }])).values()].sort((a,b)=>a.symbol.localeCompare(b.symbol));
   if(unique.length!==500)throw new Error("D1 contains "+unique.length+" verified active NIFTY500 instrument mappings; expected exactly 500. Scanner will not scan an incomplete universe.");
-  if(unique.some(x=>!/^NSE_EQ\\|[A-Za-z0-9 ._-]{1,80}$/.test(x.instrumentKey)))throw new Error("D1 NIFTY500 directory contains an invalid NSE_EQ instrument key.");
+  if(unique.some(x=>!/^NSE_EQ[|][A-Za-z0-9 ._-]{1,80}$/.test(x.instrumentKey)))throw new Error("D1 NIFTY500 directory contains an invalid NSE_EQ instrument key.");
   return reply({source:"Cloudflare D1 verified NIFTY500 instrument directory",updatedAt:new Date().toISOString(),count:unique.length,stocks:unique});
  }catch(e){const detail=String(e?.message||e);return reply({error:"Unable to build the verified Nifty 500 scanner universe: "+detail,detail},502);}
 }

@@ -1,3 +1,5 @@
+import { gzipSync } from "node:zlib";
+import { writeFileSync } from "node:fs";
 const BASE=(process.env.SUPABASE_URL||"https://iqsmovlrlolrdtqbgieu.supabase.co").replace(/\/$/,"");
 const KEY=process.env.SUPABASE_SERVICE_ROLE_KEY, TOKEN=process.env.UPSTOX_ACCESS_TOKEN;
 if(!KEY||!TOKEN)throw new Error("Missing Supabase/Upstox secrets");
@@ -19,7 +21,7 @@ async function upstox(key,unit,interval,from,to){
 }
 const symbols=["RELIANCE","TCS"];
 const instruments=await supa("market_instruments?select=id,symbol,instrument_key&symbol=in.("+symbols.join(",")+")&is_active=eq.true");
-if(instruments.length!==2)throw new Error("Expected exactly two mapped demo instruments; found "+instruments.map(x=>x.symbol).join(","));
+if(instruments.length!==2)throw new Error("Expected exactly two mapped pilot instruments; found "+instruments.map(x=>x.symbol).join(","));
 const plans=[
  {tf:1,unit:"minutes",interval:1,days:30,chunk:28},
  {tf:5,unit:"minutes",interval:5,days:180,chunk:28},
@@ -49,5 +51,21 @@ for(const inst of instruments){
   console.log("DEMO_PROGRESS "+JSON.stringify(audit[audit.length-1]));
  }
 }
-const summary={status:"success",symbols,instruments:2,requests,candles_upserted:total,plans:audit,completed_at:new Date().toISOString()};
+// Export the exact two-stock rows stored in Supabase and measure real JSONL/gzip bytes.
+const ids=instruments.map(x=>x.id);
+const select="instrument_id,timeframe_minutes,candle_at,open_paise,high_paise,low_paise,close_paise,volume,source";
+let offset=0,exported=[];
+while(true){
+ const path="market_candles?select="+select+"&instrument_id=in.("+ids.join(",")+")&order=instrument_id.asc,timeframe_minutes.asc,candle_at.asc&limit=1000&offset="+offset;
+ const page=await supa(path);
+ exported.push(...page);
+ if(page.length<1000)break;
+ offset+=page.length;
+}
+const jsonl=exported.map(row=>JSON.stringify(row)).join("\n")+"\n";
+const raw=Buffer.from(jsonl,"utf8"),gz=gzipSync(raw,{level:9});
+writeFileSync("two-stock-upstox.jsonl.gz",gz);
+writeFileSync("two-stock-upstox-export.jsonl",raw);
+const compression={exported_rows:exported.length,jsonl_bytes:raw.length,gzip_bytes:gz.length,compression_ratio:raw.length?Number((gz.length/raw.length).toFixed(4)):null};
+const summary={status:"success",symbols,instruments:2,requests,candles_upserted:total,plans:audit,compression,completed_at:new Date().toISOString()};
 console.log("DEMO_SUMMARY "+JSON.stringify(summary));

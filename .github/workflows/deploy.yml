@@ -276,6 +276,11 @@ jobs:
           grep -qi "sticky-market-bar" "$TMP"
           fetch_page "/interface2-private-data.js"
           fetch_page "/classic.html"
+          fetch_page "/original.html"
+          grep -qi "Cloudflare D1/R2 stored candles" "$TMP"
+          if grep -q "original-live-stream.js" "$TMP"; then echo "Classic page still loads a browser WebSocket client"; exit 1; fi
+          fetch_page "/original.js"
+          fetch_page "/original-replay.js"
           fetch_page "/live.html"
           grep -qi "Cloudflare D1/R2 stored candles" "$TMP"
           fetch_page "/live.js"

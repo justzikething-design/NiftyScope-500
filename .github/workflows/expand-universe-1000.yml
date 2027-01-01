@@ -1,0 +1,43 @@
+name: Expand NiftyScope universe to 1000 and seed history
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/expand-universe-1000.mjs"
+      - ".github/workflows/expand-universe-1000.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: niftyscope-universe-1000-expansion
+  cancel-in-progress: false
+jobs:
+  expand-and-fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate credentials
+        env:
+          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          test -n "$UPSTOX_ACCESS_TOKEN"
+          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+      - name: Add 450 verified NSE equities and fetch initial history
+        env:
+          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_URL: https://iqsmovlrlolrdtqbgieu.supabase.co
+        run: node scripts/expand-universe-1000.mjs
+      - name: Preserve universe and fetch audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: niftyscope-1000-universe-and-history-audit
+          path: out/
+          if-no-files-found: warn
+          retention-days: 30

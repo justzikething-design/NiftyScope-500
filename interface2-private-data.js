@@ -163,6 +163,16 @@
     const normalized=String(symbol||"").trim().toUpperCase();
     const tf = TIMEFRAMES[timeframe];
     if (!tf) throw new Error("Unsupported timeframe: " + timeframe);
+    // Database-first path: never silently fall back to Upstox or browser cache.
+    const dbResponse=await fetch("/api/market/candles?symbol="+encodeURIComponent(normalized)+"&timeframe="+encodeURIComponent(timeframe)+(options.date?"&date="+encodeURIComponent(options.date):""),{headers:{Accept:"application/json"},cache:"no-store"});
+    const dbBody=await dbResponse.json().catch(()=>({}));
+    if(!dbResponse.ok)throw new Error(dbBody.error||"Database candle request failed (HTTP "+dbResponse.status+").");
+    const dbCandles=(dbBody.candles||[]).map(x=>({...x,timestamp:Number(x.timestamp)||Date.parse(x.time)})).filter(x=>Number.isFinite(x.timestamp));
+    if(dbCandles.length<2)throw new Error("Database returned fewer than two valid candles for "+normalized+" "+timeframe+".");
+    const dbResult={status:"ok",source:dbBody.source||"Database",exchange:"NSE",symbol:normalized,instrumentKey:dbBody.instrumentKey||"",timeframe,fetchedAt:dbBody.fetchedAt||nowIso(),quote:dbBody.quote||null,lastPrice:dbBody.quote?.lastPrice??dbCandles.at(-1).close,quoteTimestamp:dbCandles.at(-1).time,candles:dbCandles,candleMode:"database_completed",latestCandleTime:dbCandles.at(-1).time,marketSession:marketSession()?"open":"closed",cached:false,dataQuality:"DATABASE · "+(dbBody.source||"STORED CANDLES"),databaseRows:dbBody.rows||dbCandles.length};
+    writeMarketCache(normalized,timeframe,dbResult);
+    connected=true;
+    return dbResult;
     // Historical candles remain available after NSE hours. Do not block the first load merely because the market is closed.
     const sessionOpen=marketSession();
     const instrument = options.instrumentKey&&/^NSE_EQ\|[A-Za-z0-9 ._-]{1,80}$/.test(options.instrumentKey)?{segment:"NSE_EQ",instrument_type:"EQ",trading_symbol:normalized,instrument_key:options.instrumentKey}:await getInstrument(normalized);
@@ -233,6 +243,12 @@
     const normalized=String(symbol||"").trim().toUpperCase();
     const tf=TIMEFRAMES[timeframe];
     if(!tf) throw new Error("Unsupported timeframe: "+timeframe);
+    const dbResponse=await fetch("/api/market/candles?symbol="+encodeURIComponent(normalized)+"&timeframe="+encodeURIComponent(timeframe)+"&date="+encodeURIComponent(date),{headers:{Accept:"application/json"},cache:"no-store"});
+    const dbBody=await dbResponse.json().catch(()=>({}));
+    if(!dbResponse.ok)throw new Error(dbBody.error||"Database historical request failed (HTTP "+dbResponse.status+").");
+    const dbCandles=(dbBody.candles||[]).map(x=>({...x,timestamp:Number(x.timestamp)||Date.parse(x.time)})).filter(x=>Number.isFinite(x.timestamp));
+    if(!dbCandles.length)throw new Error("No database candles for "+normalized+" on "+date+".");
+    return {status:"ok",source:dbBody.source||"Database",exchange:"NSE",symbol:normalized,instrumentKey:dbBody.instrumentKey||"",timeframe,date,fetchedAt:dbBody.fetchedAt||nowIso(),candles:dbCandles,candleMode:"database_historical",cached:false};
     if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date||"")) || Number.isNaN(Date.parse(date+"T00:00:00Z"))) throw new Error("Choose a valid trading date.");
     const instrument=await getInstrument(normalized);
     const [unit,interval,days,duration]=tf;

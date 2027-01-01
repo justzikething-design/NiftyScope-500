@@ -1,0 +1,28 @@
+name: NiftyScope two-stock Upstox storage pilot
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/upstox-storage-pilot.yml"
+      - "scripts/upstox-storage-pilot.mjs"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: niftyscope-upstox-storage-pilot
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch two-stock historical pilot into existing candle table
+        env:
+          SUPABASE_URL: https://iqsmovlrlolrdtqbgieu.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+        run: node scripts/upstox-storage-pilot.mjs

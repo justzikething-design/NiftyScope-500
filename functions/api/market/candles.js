@@ -33,16 +33,22 @@ export async function onRequestGet({request,env}){
  if(!validSymbol(symbol)||!tf)return json({error:"Valid NSE symbol and supported timeframe are required."},400);
  if((date&&!/^\d{4}-\d{2}-\d{2}$/.test(date))||(from&&!/^\d{4}-\d{2}-\d{2}$/.test(from))||(to&&!/^\d{4}-\d{2}-\d{2}$/.test(to))||(from&&to&&from>to))return json({error:"Invalid date range."},400);
  try{
-  const [d1Rows,r2Rows]=await Promise.all([
+  const [d1Result,r2Result]=await Promise.allSettled([
    fromD1(env,symbol,tf,from||date,to||null,limit),
    fromR2(env,symbol,tf,from||date,to||null,limit)
   ]);
+  if(d1Result.status==="rejected"&&r2Result.status==="rejected")throw new Error("Both Cloudflare data stores failed. D1: "+d1Result.reason?.message+"; R2: "+r2Result.reason?.message);
+  const d1Rows=d1Result.status==="fulfilled"?d1Result.value:[];
+  const r2Rows=r2Result.status==="fulfilled"?r2Result.value:[];
+  const storeWarnings={};
+  if(d1Result.status==="rejected")storeWarnings.d1=d1Result.reason?.message||"D1 query failed";
+  if(r2Result.status==="rejected")storeWarnings.r2=r2Result.reason?.message||"R2 query failed";
   const merged=new Map();
   for(const row of [...r2Rows,...d1Rows])merged.set(String(row.candle_at||row.time),row);
   const rows=[...merged.values()].sort((a,b)=>String(a.candle_at||a.time).localeCompare(String(b.candle_at||b.time))).slice(-limit);
   const source=d1Rows.length&&r2Rows.length?"Cloudflare D1 + R2":d1Rows.length?"Cloudflare D1":r2Rows.length?"Cloudflare R2":"Cloudflare D1/R2"; 
   const candles=validate(rows);
   if(!candles.length)return json({error:"No stored D1 or R2 candles found for "+symbol+" "+timeframe+(date?" on "+date:"")+".",symbol,timeframe,source,rows:0},404);
-  return json({status:"ok",symbol,companyName:symbol,timeframe,source,rows:candles.length,fetchedAt:new Date().toISOString(),candles,candleMode:"d1_r2_only",latestCandleTime:candles.at(-1).time,quote:{lastPrice:candles.at(-1).close,previousClose:candles.length>1?candles.at(-2).close:null,open:candles.at(-1).open,high:candles.at(-1).high,low:candles.at(-1).low,volume:candles.at(-1).volume,timestamp:candles.at(-1).time}});
+  return json({status:"ok",symbol,companyName:symbol,timeframe,source,rows:candles.length,storeWarnings:Object.keys(storeWarnings).length?storeWarnings:undefined,fetchedAt:new Date().toISOString(),candles,candleMode:"d1_r2_only",latestCandleTime:candles.at(-1).time,quote:{lastPrice:candles.at(-1).close,previousClose:candles.length>1?candles.at(-2).close:null,open:candles.at(-1).open,high:candles.at(-1).high,low:candles.at(-1).low,volume:candles.at(-1).volume,timestamp:candles.at(-1).time}});
  }catch(e){return json({error:e.message||"D1/R2 candle fetch failed."},502);}
 }

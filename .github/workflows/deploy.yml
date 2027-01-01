@@ -41,7 +41,7 @@ jobs:
           node --check tests/scanner-universe-runtime.test.cjs
           timeout 30s node tests/scanner-universe-runtime.test.cjs
           node --check tests/scanner-universe-runtime.test.mjs
-          timeout 30s node --experimental-default-type=module tests/scanner-universe-runtime.test.mjs
+          timeout 30s node tests/scanner-universe-runtime.test.mjs
           node --check tests/after-close-candles.test.cjs
           timeout 30s node tests/after-close-candles.test.cjs
           node --check original-replay.js
@@ -63,6 +63,10 @@ jobs:
           node --check functions/api/universe.js
           node --check functions/api/model/scan.js
           node --check functions/api/model/scanner-universe.js
+          node --check functions/api/market/candles.js
+          node --check functions/api/market/r2-audit.js
+          node --check functions/api/market/d1-audit.js
+          node --check scripts/audit-d1-schema.mjs
 
       - name: Validate required frontend files
         run: |

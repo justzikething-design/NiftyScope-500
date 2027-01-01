@@ -73,15 +73,14 @@ function modelShowCandles(candles,mode){
   model$("replayPlay").disabled=false;
   model$("replayPrev").disabled=false;model$("replayNext").disabled=false;
   modelSetIndex(modelReplayCandles.length-1);
-  model$("replayDataStatus").textContent=mode==="historical"?"HISTORICAL UPSTOX DATA":"UPSTOX · LIVE / CACHED";
+  model$("replayDataStatus").textContent=mode==="historical"?"HISTORICAL DATABASE DATA":"LATEST DATABASE DATA";
 }
 function modelStartStream(){
- if(state.replayMode!=="live"||!window.NiftyScopeLive)return;
- window.NiftyScopeLive.start(state.symbol,{
-  onStatus:(status,detail)=>{const el=model$("liveStreamState");if(el)el.textContent=status.toUpperCase();const note=model$("liveStreamDetail");if(note)note.textContent=detail||"Waiting for exchange updates";const badge=model$("marketStatus");if(badge)badge.innerHTML="<i></i> "+(status==="connected"?"LIVE STREAM":status==="closed"?"MARKET CLOSED":"STREAM "+status.toUpperCase());},
-  onTick:tick=>{state.liveQuote={lastPrice:tick.lastPrice,previousClose:tick.previousClose,fetchedAt:new Date(tick.receivedAt).toISOString(),timestamp:tick.lastTradeTime};modelReplayCandles=window.NiftyScopeLive.updateBars(modelReplayCandles,state.tf,tick);modelSetIndex(modelReplayCandles.length-1);const count=model$("liveTickCount");if(count){const n=(Number(count.dataset.count)||0)+1;count.dataset.count=String(n);count.textContent=String(n);}const qty=model$("lastTradeQty");if(qty)qty.textContent=String(tick.lastTradeQty||"—");const time=model$("lastTradeTime");if(time)time.textContent=tick.lastTradeTime?new Date(Number(tick.lastTradeTime)).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata"}):"—";const age=model$("tickAge");if(age)age.textContent="Updated just now";},
-  onPulse:(tick,meta)=>{if(!meta.newTick&&state.replayMode==="live"&&modelReplayCandles.length)modelSetIndex(modelReplayCandles.length-1);const age=model$("tickAge");if(age)age.textContent="Last exchange tick "+Math.max(0,Math.floor((Date.now()-tick.receivedAt)/1000))+"s ago · 1s processing";}
- });
+ window.NiftyScopeLive?.stop();
+ const stream=model$("liveStreamState"),detail=model$("liveStreamDetail"),badge=model$("marketStatus");
+ if(stream)stream.textContent="DATABASE";
+ if(detail)detail.textContent="Stored candles from Cloudflare D1/R2 · browser stream disabled";
+ if(badge)badge.innerHTML="<i></i> DATABASE · STORED CANDLES";
 }
 async function modelLoadLatest(){
   const requestId=++modelLoadRequestId;
@@ -100,13 +99,13 @@ async function modelLoadLatest(){
     state.liveQuote=data.quote||null;
     modelShowCandles(data.candles,"live");
     modelStartStream();
-    const source=data.dataQuality|| (data.cached?"CACHED DATA":"UPSTOX DATA");
+    const source=data.dataQuality||data.source||"DATABASE · STORED DATA";
     modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · latest candle "+new Date(data.latestCandleTime||data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST.");
     const connection=model$("connectionText");if(connection)connection.textContent=source+" · "+data.candles.length+" candles loaded";
     const priceStatus=model$("priceDataStatus");if(priceStatus)priceStatus.textContent=source;
-    const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(data.cached?"CACHED DATA":"UPSTOX CONNECTED");
+    const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(data.marketSession==="open"?"MARKET OPEN · STORED DATA":"LATEST STORED DATA");
   }catch(e){if(requestId===modelLoadRequestId){state.bars=[];render();modelSetStatus("Live data unavailable: "+e.message,true);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> UPSTOX UNAVAILABLE";const priceStatus=model$("priceDataStatus");if(priceStatus)priceStatus.textContent="DATA UNAVAILABLE";const connection=model$("connectionText");if(connection)connection.textContent=e.message;}}
-  finally{if(requestId===modelLoadRequestId){modelReplayBusy=false;if(button){button.disabled=false;button.textContent="Refresh live data";}if(top){top.disabled=false;top.querySelector(".refresh-symbol")?.classList.remove("is-refreshing");}}}
+  finally{if(requestId===modelLoadRequestId){modelReplayBusy=false;if(button){button.disabled=false;button.textContent="Refresh stored data";}if(top){top.disabled=false;top.querySelector(".refresh-symbol")?.classList.remove("is-refreshing");}}}
 }
 async function modelLoadHistorical(){
   if(modelReplayBusy)return;

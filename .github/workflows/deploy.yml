@@ -64,6 +64,7 @@ jobs:
           node --check functions/api/model/scan.js
           node --check functions/api/model/scanner-universe.js
           node --check functions/api/market/candles.js
+          node --check functions/api/market/quotes.js
           node --check functions/api/market/r2-audit.js
           node --check functions/api/market/d1-audit.js
           node --check scripts/audit-d1-schema.mjs

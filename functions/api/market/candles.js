@@ -11,30 +11,36 @@ function validate(rows){
  for(let i=0;i<out.length;i++){const c=out[i];if(c.low>Math.min(c.open,c.close)||c.high<Math.max(c.open,c.close)||c.high<c.low||(i&&c.timestamp<=out[i-1].timestamp))throw new Error("Stored candle validation failed: invalid OHLC or duplicate timestamp.");}
  return out;
 }
-async function fromD1(env,symbol,tf,from,to){
- if(!env.NIFTYSCOPE_DB)throw new Error("D1 binding NIFTYSCOPE_DB is missing.");
+async function fromD1(env,symbol,tf,from,to,limit){
+ if(!env.NIFTYSCOPE_DB)return [];
  const clauses=["symbol = ?","timeframe_minutes = ?"],args=[symbol,tf];
  if(from){clauses.push("candle_at >= ?");args.push(from+"T00:00:00+05:30");}
  if(to){clauses.push("candle_at <= ?");args.push(to+"T23:59:59+05:30");}
- const result=await env.NIFTYSCOPE_DB.prepare("SELECT candle_at,open,high,low,close,volume FROM market_candles WHERE "+clauses.join(" AND ")+" ORDER BY candle_at DESC LIMIT 500").bind(...args).all();
+ const result=await env.NIFTYSCOPE_DB.prepare("SELECT candle_at,open,high,low,close,volume FROM market_candles WHERE "+clauses.join(" AND ")+" ORDER BY candle_at DESC LIMIT ?").bind(...args,limit).all();
  return result.results||[];
 }
-async function fromR2(env,symbol,tf,from,to){
+async function fromR2(env,symbol,tf,from,to,limit){
  if(!env.MARKET_R2)throw new Error("R2 binding MARKET_R2 is missing.");
  const object=await env.MARKET_R2.get("market-data/v1/symbols/"+symbol+".jsonl.gz");
  if(!object)return [];
  const stream=object.body.pipeThrough(new DecompressionStream("gzip"));
  const raw=await new Response(stream).text();
  const rows=raw.split("\n").filter(Boolean).map(line=>JSON.parse(line));
- return rows.filter(x=>Number(x.timeframe_minutes)===tf&&(!from||x.candle_at>=from+"T00:00:00+05:30")&&(!to||x.candle_at<=to+"T23:59:59+05:30")).sort((a,b)=>String(a.candle_at).localeCompare(String(b.candle_at))).slice(-500);
+ return rows.filter(x=>Number(x.timeframe_minutes)===tf&&(!from||x.candle_at>=from+"T00:00:00+05:30")&&(!to||x.candle_at<=to+"T23:59:59+05:30")).sort((a,b)=>String(a.candle_at).localeCompare(String(b.candle_at))).slice(-limit);
 }
 export async function onRequestGet({request,env}){
- const q=new URL(request.url).searchParams,symbol=(q.get("symbol")||"").trim().toUpperCase(),timeframe=q.get("timeframe")||"15m",tf=TF[timeframe],date=q.get("date")||"",from=q.get("from")||"";
+ const q=new URL(request.url).searchParams,symbol=(q.get("symbol")||"").trim().toUpperCase(),timeframe=q.get("timeframe")||"15m",tf=TF[timeframe],date=q.get("date")||"",from=q.get("from")||"",to=q.get("to")||date,limit=Math.max(2,Math.min(10000,Number(q.get("limit"))||1000));
  if(!validSymbol(symbol)||!tf)return json({error:"Valid NSE symbol and supported timeframe are required."},400);
  if(date&&!/^\d{4}-\d{2}-\d{2}$/.test(date)||from&&!/^\d{4}-\d{2}-\d{2}$/.test(from))return json({error:"Invalid date."},400);
  try{
-  let rows=await fromD1(env,symbol,tf,from||date,date||null),source="Cloudflare D1";
-  if(!rows.length){rows=await fromR2(env,symbol,tf,from||date,date||null);source="Cloudflare R2";}
+  const [d1Rows,r2Rows]=await Promise.all([
+   fromD1(env,symbol,tf,from||date,to||null,limit),
+   fromR2(env,symbol,tf,from||date,to||null,limit)
+  ]);
+  const merged=new Map();
+  for(const row of [...r2Rows,...d1Rows])merged.set(String(row.candle_at||row.time),row);
+  const rows=[...merged.values()].sort((a,b)=>String(a.candle_at||a.time).localeCompare(String(b.candle_at||b.time))).slice(-limit);
+  const source=d1Rows.length&&r2Rows.length?"Cloudflare D1 + R2":d1Rows.length?"Cloudflare D1":r2Rows.length?"Cloudflare R2":"Cloudflare D1/R2"; 
   const candles=validate(rows);
   if(!candles.length)return json({error:"No stored D1 or R2 candles found for "+symbol+" "+timeframe+(date?" on "+date:"")+".",symbol,timeframe,source,rows:0},404);
   return json({status:"ok",symbol,companyName:symbol,timeframe,source,rows:candles.length,fetchedAt:new Date().toISOString(),candles,candleMode:"d1_r2_only",latestCandleTime:candles.at(-1).time,quote:{lastPrice:candles.at(-1).close,previousClose:candles.length>1?candles.at(-2).close:null,open:candles.at(-1).open,high:candles.at(-1).high,low:candles.at(-1).low,volume:candles.at(-1).volume,timestamp:candles.at(-1).time}});

@@ -112,7 +112,7 @@ async function modelLoadLatest(){
     modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · latest candle "+new Date(data.latestCandleTime||data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST.");
     const connection=model$("connectionText");if(connection)connection.textContent=source+" · "+data.candles.length+" candles loaded";
     const priceStatus=model$("priceDataStatus");if(priceStatus)priceStatus.textContent=source;
-    const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(data.marketSession==="open"?"MARKET OPEN · STORED DATA":"LATEST STORED DATA");
+    const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+("STORED DATA · NO LIVE FEED");
   }catch(e){if(requestId===modelLoadRequestId){state.bars=[];render();modelSetStatus("Stored database data unavailable: "+e.message,true);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> DATABASE UNAVAILABLE";const priceStatus=model$("priceDataStatus");if(priceStatus)priceStatus.textContent="DATA UNAVAILABLE";const connection=model$("connectionText");if(connection)connection.textContent=e.message;}}
   finally{if(requestId===modelLoadRequestId){modelReplayBusy=false;if(button){button.disabled=false;button.textContent="Refresh stored data";}if(top){top.disabled=false;top.querySelector(".refresh-symbol")?.classList.remove("is-refreshing");}}}
 }

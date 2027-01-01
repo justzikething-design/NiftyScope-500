@@ -1,5 +1,5 @@
 name: Deploy NiftyScope 500 to Cloudflare Pages
-# Final validation: Model 1 and Testing Model use Upstox and the official full NSE universe.
+# Validate the D1/R2-backed interfaces and deploy the private Pages application.
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: niftyscope-pages-production
+  group: niftyscope-pages-d1-r2-production
   cancel-in-progress: true
 
 jobs:
@@ -24,7 +24,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Validate JavaScript
         run: |

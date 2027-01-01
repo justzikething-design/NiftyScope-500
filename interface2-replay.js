@@ -76,13 +76,12 @@ function modelShowCandles(candles,mode){
   model$("replayDataStatus").textContent=mode==="historical"?"DATABASE · HISTORICAL":"DATABASE · LATEST STORED";
 }
 function modelStartStream(){
- if(state.replayMode!=="live"||!window.NiftyScopeLive)return;
- window.NiftyScopeLive.start(state.symbol,{
-  onStatus:(status,detail)=>{const el=model$("liveStreamState");if(el)el.textContent=status.toUpperCase();const note=model$("liveStreamDetail");if(note)note.textContent=detail||"Waiting for exchange updates";const badge=model$("marketStatus");if(badge)badge.innerHTML="<i></i> "+(status==="connected"?"LIVE STREAM":status==="closed"?"MARKET CLOSED":"STREAM "+status.toUpperCase());const connection=model$("connectionText");if(connection)connection.textContent=status==="connected"?"Live Upstox WebSocket · receiving exchange ticks":(detail||"Upstox stream "+status);},
-  onTick:tick=>{state.liveQuote={lastPrice:tick.lastPrice,previousClose:tick.previousClose,fetchedAt:new Date(tick.receivedAt).toISOString(),timestamp:tick.lastTradeTime};modelReplayCandles=window.NiftyScopeLive.updateBars(modelReplayCandles,state.tf,tick);modelSetIndex(modelReplayCandles.length-1);const count=model$("liveTickCount");if(count){const n=(Number(count.dataset.count)||0)+1;count.dataset.count=String(n);count.textContent=String(n);}const qty=model$("lastTradeQty");if(qty)qty.textContent=String(tick.lastTradeQty||"—");const time=model$("lastTradeTime");if(time)time.textContent=tick.lastTradeTime?new Date(Number(tick.lastTradeTime)).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata"}):"—";const age=model$("tickAge");if(age)age.textContent="Updated just now";const connection=model$("connectionText");if(connection)connection.textContent="Live Upstox WebSocket · last exchange tick "+new Date(tick.receivedAt).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata"})+" IST";},
-  onPulse:(tick,meta)=>{if(!meta.newTick&&state.replayMode==="live"&&modelReplayCandles.length)modelSetIndex(modelReplayCandles.length-1);const age=model$("tickAge");if(age)age.textContent="Last exchange tick "+Math.max(0,Math.floor((Date.now()-tick.receivedAt)/1000))+"s ago · 1s processing";}
- });
+ window.NiftyScopeLive?.stop();
+ const status=model$("liveStreamState"),detail=model$("liveStreamDetail");
+ if(status)status.textContent="DATABASE";
+ if(detail)detail.textContent="Stored candle feed · live Upstox requests disabled";
 }
+
 async function modelLoadLatest(){
   const requestId=++modelLoadRequestId;
   window.NiftyScopeLive?.stop();

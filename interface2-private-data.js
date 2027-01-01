@@ -183,8 +183,11 @@
     return result;
   }
   async function getHistoricalMarket(symbol,timeframe,date) {
-    if(!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(date||"")))throw new Error("Choose a valid trading date.");
-    return getMarket(symbol,timeframe,{date,limit:10000});
+    if(!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(date||""))||Number.isNaN(Date.parse(date+"T00:00:00+05:30")))throw new Error("Choose a valid trading date.");
+    const lookbackDays={"1m":30,"2m":30,"3m":30,"5m":182,"10m":182,"15m":365,"30m":730,"1h":1095,"2h":1095,"4h":1095,"1D":3650,"1W":3650};
+    if(!TIMEFRAMES[timeframe])throw new Error("Unsupported timeframe: "+timeframe);
+    const from=istDate(new Date(Date.parse(date+"T00:00:00+05:30")-(lookbackDays[timeframe]||365)*86400000));
+    return getMarket(symbol,timeframe,{from,to:date,limit:10000});
   }
   window.NiftyScopePrivate = {
     getMarket, getQuote, getUniverse, getStockDirectory, getScannerUniverse, getScannerQuotes, searchStocks, getInstrument, getHistoricalMarket, getCachedMarket:(symbol,timeframe)=>readMarketCache(String(symbol||"").trim().toUpperCase(),timeframe), isMarketOpen:marketSession, hasKey:() => connected,

@@ -8,6 +8,7 @@ const universe=fs.readFileSync("functions/api/model/scanner-universe.js","utf8")
 const stockSearch=fs.readFileSync("functions/api/stocks.js","utf8");
 const stockUniverse=fs.readFileSync("functions/api/universe.js","utf8");
 const candles=fs.readFileSync("functions/api/market/candles.js","utf8");
+const liveQuotes=fs.readFileSync("functions/api/market/quotes.js","utf8");
 const indexHtml=fs.readFileSync("index.html","utf8");
 const liveHtml=fs.readFileSync("live.html","utf8");
 
@@ -32,15 +33,18 @@ assert.ok(stockSearch.includes("env.NIFTYSCOPE_DB")&&!stockSearch.includes("api.
 assert.ok(stockUniverse.includes("env.NIFTYSCOPE_DB")&&!stockUniverse.includes("nsearchives.nseindia.com"));
 assert.ok(candles.includes("fromD1")&&candles.includes("fromR2")&&candles.includes("Cloudflare D1 + R2"));
 assert.ok(!candles.toLowerCase().includes("supabase"));
+assert.ok(liveQuotes.includes("env.NIFTYSCOPE_DB")&&liveQuotes.includes("live_quotes"));
+assert.ok(liveQuotes.includes("received_at")&&liveQuotes.includes("120000"),"scanner quotes must be fresh-only");
+assert.ok(!liveQuotes.includes("MARKET_R2"),"historical R2 candles must not be treated as live scanner quotes");
 
 assert.ok(modelPrivate.includes('requestJson("/api/model/scanner-universe",options)'));
 assert.ok(modelPrivate.includes('fetch("/api/market/candles?'));
 assert.ok(modelPrivate.includes("async function getScannerQuotes(stocks,options={})"));
-assert.ok(modelPrivate.includes("const quote=await getQuote(item.symbol)"));
+assert.ok(modelPrivate.includes('requestJson("/api/market/quotes?symbols="'));
 assert.ok(!modelPrivate.includes('"/api/upstox/quote?'));
 assert.ok(!modelPrivate.includes('"/api/upstox/candles?'));
 assert.ok(interface2Private.includes('fetch("/api/market/candles?'));
-assert.ok(interface2Private.includes("const quote=await getQuote(item.symbol)"));
+assert.ok(interface2Private.includes('requestJson("/api/market/quotes?symbols="'));
 assert.ok(!interface2Private.includes('"/api/upstox/quote?'));
 assert.ok(!interface2Private.includes('"/api/upstox/candles?'));
 

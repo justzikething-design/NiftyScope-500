@@ -82,6 +82,15 @@ function modelStartStream(){
  if(detail)detail.textContent="Stored candles from Cloudflare D1/R2 · browser stream disabled";
  if(badge)badge.innerHTML="<i></i> DATABASE · STORED CANDLES";
 }
+function modelUpdateStoredTape(candles,source){
+ const rows=Array.isArray(candles)?candles:[],last=rows.at(-1);
+ const count=model$("liveTickCount"),qty=model$("lastTradeQty"),time=model$("lastTradeTime"),age=model$("tickAge");
+ if(count)count.textContent=String(rows.length);
+ if(qty)qty.textContent=last?.volume==null?"Not supplied":Number(last.volume).toLocaleString("en-IN");
+ const stamp=last?.timestamp||last?.time;
+ if(time)time.textContent=stamp?new Date(stamp).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"—";
+ if(age)age.textContent="Stored source: "+(source||"Cloudflare D1/R2")+" · "+rows.length+" candles · latest candle timestamp shown above.";
+}
 async function modelLoadLatest(){
   const requestId=++modelLoadRequestId;
   window.NiftyScopeLive?.stop();
@@ -97,7 +106,7 @@ async function modelLoadLatest(){
     if(requestId!==modelLoadRequestId)return;
     if(data.symbol)state.symbol=data.symbol;
     state.liveQuote=data.quote||null;
-    modelShowCandles(data.candles,"live");
+    modelShowCandles(data.candles,"live");modelUpdateStoredTape(data.candles,data.source||data.dataQuality);
     modelStartStream();
     const source=data.dataQuality||data.source||"DATABASE · STORED DATA";
     modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · latest candle "+new Date(data.latestCandleTime||data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST.");
@@ -118,7 +127,7 @@ async function modelLoadHistorical(){
     const duration=modelDuration[state.tf]||60000;
     const eligible=data.candles.filter(c=>c.timestamp+duration<=target).slice(-1000);
     if(!eligible.length)throw new Error("No completed candles exist at or before "+time+" IST on "+date+".");
-    modelShowCandles(eligible,"historical");
+    modelShowCandles(eligible,"historical");modelUpdateStoredTape(eligible,"Cloudflare R2 historical replay");
     modelSetStatus("Historical snapshot · "+data.symbol+" · "+date+" "+time+" IST · "+eligible.length+" completed candles available. Calculations exclude all later candles.");
     const status=model$("marketStatus");if(status)status.innerHTML="<i></i> HISTORICAL REPLAY";
   }catch(e){state.bars=[];render();modelSetStatus("Historical data unavailable: "+e.message,true);}

@@ -39,6 +39,19 @@ export async function onRequestGet({request,env}){
  try{
   let rows=null,source="",instrument=null;
   try{const d=await fromD1(env,symbol,tf,from||date,date||null);if(d&&d.length){rows=d;source="Cloudflare D1";}}catch(e){console.warn("D1 read unavailable:",e.message);}
+  if(!rows&&env.MARKET_R2){
+   try{
+    const object=await env.MARKET_R2.get("market-data/v1/symbols/"+symbol+".jsonl.gz");
+    if(object){
+     const compressed=await object.arrayBuffer();
+     const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
+     const text=await new Response(stream).text();
+     const all=text.split("\\n").filter(Boolean).map(line=>JSON.parse(line));
+     rows=all.filter(x=>Number(x.timeframe_minutes)===tf&&(!from||x.candle_at>=from+"T00:00:00+05:30")&&(!date||x.candle_at<=date+"T23:59:59+05:30")).slice(-500);
+     source="Cloudflare R2 archive";
+    }
+   }catch(e){console.warn("R2 archive read unavailable:",e.message);}
+  }
   if(!rows){const s=await fromSupabase(env,symbol,tf,from||date,date||null);rows=s.rows;instrument=s.instrument;source="Supabase PostgreSQL";}
   const candles=validate(rows);
   if(!candles.length)return json({error:"No stored candles found for "+symbol+" "+timeframe+(date?" on "+date:"")+".",symbol,timeframe,source,rows:0},404);

@@ -1,0 +1,47 @@
+name: NiftyScope 1000-stock seven-timeframe backfill
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "15 12 * * 1-5"
+permissions:
+  contents: read
+concurrency:
+  group: niftyscope-1000-seven-timeframe-backfill
+  cancel-in-progress: false
+jobs:
+  backfill:
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify ingestion secrets
+        env:
+          UPSTOX_ACCESS_TOKEN: \${{ secrets.UPSTOX_ACCESS_TOKEN }}
+          SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          test -n "$UPSTOX_ACCESS_TOKEN"
+          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+      - name: Backfill shard
+        env:
+          UPSTOX_ACCESS_TOKEN: \${{ secrets.UPSTOX_ACCESS_TOKEN }}
+          SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_URL: https://iqsmovlrlolrdtqbgieu.supabase.co
+          SHARD_INDEX: \${{ matrix.shard }}
+          SHARD_COUNT: "10"
+        run: node scripts/backfill-1000-all-timeframes.mjs
+      - name: Upload audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: market-backfill-shard-\${{ matrix.shard }}
+          path: out/
+          if-no-files-found: warn
+          retention-days: 30

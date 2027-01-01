@@ -1,4 +1,4 @@
-// Model Lab: live Upstox refresh plus explicit historical date/time replay.
+// Classic interface: stored D1/R2 candles plus explicit historical date/time replay.
 // This module owns its replay state; it does not modify Interface 01 or 02 calculations.
 let modelReplayCandles=[];
 let modelReplaySymbol="",modelReplayTimeframe="";
@@ -13,7 +13,7 @@ const modelDuration={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600
 const model$=id=>document.getElementById(id);
 function modelIstDate(ts){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(ts));}
 function modelIstTime(ts){return new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(ts));}
-function modelSetStatus(message,isError=false){const el=model$("replayStatus");if(el){el.textContent=message;el.style.color=isError?"var(--red)":"";}const badge=model$("replayDataStatus");if(badge)badge.textContent=isError?"DATA UNAVAILABLE":"UPSTOX · "+(state.replayMode==="historical"?"HISTORICAL":"LIVE / CACHED");}
+function modelSetStatus(message,isError=false){const el=model$("replayStatus");if(el){el.textContent=message;el.style.color=isError?"var(--red)":"";}const badge=model$("replayDataStatus");if(badge)badge.textContent=isError?"DATABASE UNAVAILABLE":"DATABASE · "+(state.replayMode==="historical"?"HISTORICAL":"LATEST STORED");}
 const MODEL_SCROLL_KEY="niftyscope.model-lab.scroll.v1";
 let modelInitialScrollRestore=(()=>{try{const v=JSON.parse(sessionStorage.getItem(MODEL_SCROLL_KEY)||"null");return Number.isFinite(v?.y)?{x:Number(v.x)||0,y:Number(v.y)}:null;}catch{return null;}})();
 function modelSaveScrollPosition(){try{sessionStorage.setItem(MODEL_SCROLL_KEY,JSON.stringify({x:window.scrollX||0,y:window.scrollY||0,at:Date.now()}));}catch{}}
@@ -91,6 +91,11 @@ function modelShowCandles(candles,mode){
   modelReplaySymbol=state.symbol;modelReplayTimeframe=state.tf;
   modelReplayCandles=(candles||[]).filter(c=>Number.isFinite(c.timestamp||Date.parse(c.time))).map(c=>({...c,timestamp:c.timestamp||Date.parse(c.time)})).sort((a,b)=>a.timestamp-b.timestamp);
   if(!modelReplayCandles.length){state.bars=[];render();modelSetStatus("No verified candles were returned for this request.",true);return;}
+  const count=model$("liveTickCount"),qty=model$("lastTradeQty"),time=model$("lastTradeTime"),age=model$("tickAge"),last=modelReplayCandles.at(-1);
+  if(count)count.textContent=String(modelReplayCandles.length);
+  if(qty)qty.textContent=last.volume==null?"Not supplied":Number(last.volume).toLocaleString("en-IN");
+  if(time)time.textContent=new Date(last.timestamp).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"});
+  if(age)age.textContent="Stored candles from Cloudflare D1/R2 · "+modelReplayCandles.length+" records loaded.";
   state.replayMode=mode;
   const dates=[...new Set(modelReplayCandles.map(c=>modelIstDate(c.timestamp)))].sort();
   modelReplayGroups={};for(const d of dates)modelReplayGroups[d]=modelReplayCandles.filter(c=>modelIstDate(c.timestamp)===d);
@@ -104,7 +109,7 @@ function modelShowCandles(candles,mode){
   model$("replayPlay").disabled=false;
   model$("replayPrev").disabled=false;model$("replayNext").disabled=false;
   modelSetIndex(modelReplayCandles.length-1);
-  model$("replayDataStatus").textContent=mode==="historical"?"HISTORICAL DATABASE DATA":"UPSTOX · LIVE / CACHED";
+  model$("replayDataStatus").textContent=mode==="historical"?"HISTORICAL DATABASE DATA":"LATEST DATABASE DATA";
 }
 const modelTradePlanCache=new Map();
 async function modelLoadTradePlanVariants(symbol,requestId,mainTf,mainData,signal){
@@ -229,15 +234,15 @@ async function modelLoadLatest(){
     }
     tradePlanPromise=modelLoadTradePlanVariants(requestedSymbol,requestId,requestedTf,data,loadController.signal).catch(e=>console.warn("Trade plan data unavailable:",e?.message||e));
     if(data.symbol)state.symbol=data.symbol;
-    // Keep the independently running live stream while candles and indicators refresh.
+    // Refresh stored candles and indicators from the database API.
     state.liveQuote=data.quote||null;
     modelShowCandles(data.candles,"live");
-    const source=data.dataQuality|| (data.cached?"CACHED DATA":"UPSTOX DATA");
+    const source=data.dataQuality||data.source||"DATABASE · STORED DATA";
     const latestCandle=data.candles.at(-1);const latestDate=latestCandle?modelIstDate(latestCandle.timestamp||Date.parse(latestCandle.time)):"unknown";modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · latest candle "+new Date(data.latestCandleTime||latestCandle?.time||data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST."+(latestDate!==today?" · TODAY DATA NOT CONFIRMED"+(todayRefreshIssue?" · "+todayRefreshIssue:""):""));
     const connection=model$("connectionText");if(connection)connection.textContent=source+" · "+data.candles.length+" candles loaded";
     const priceStatus=model$("priceDataStatus");if(priceStatus)priceStatus.textContent=source;
     modelLastSuccessfulLoadAt=Date.now();if(modelRetryTimer){clearTimeout(modelRetryTimer);modelRetryTimer=null;}const usingCachedData=Boolean(data.cached)||String(data.dataQuality||"").includes("CACHED");if(usingCachedData)modelScheduleDataRetry();else modelRetryDelay=15000;
-    const sessionClock=modelSessionClock();if(todayRefreshIssue)modelScheduleDataRetry();if(sessionClock.minute>=935&&modelIsTradingDay(sessionClock)&&requestedTf!=="1W"&&latestDate!==sessionClock.date){modelAfterCloseRefreshDate="";modelScheduleDataRetry();const detail=model$("liveStreamDetail");if(detail)detail.textContent="Waiting for Upstox to publish today’s completed candles; automatic retry is active.";}else if(sessionClock.minute>=935)modelAfterCloseRefreshDate=sessionClock.date;if(sessionClock.minute>=540&&sessionClock.minute<555)modelPreOpenRefreshDate=sessionClock.date;
+    const sessionClock=modelSessionClock();if(todayRefreshIssue)modelScheduleDataRetry();if(sessionClock.minute>=935&&modelIsTradingDay(sessionClock)&&requestedTf!=="1W"&&latestDate!==sessionClock.date){modelAfterCloseRefreshDate="";modelScheduleDataRetry();const detail=model$("liveStreamDetail");if(detail)detail.textContent="Waiting for today’s stored candles; automatic retry is active.";}else if(sessionClock.minute>=935)modelAfterCloseRefreshDate=sessionClock.date;if(sessionClock.minute>=540&&sessionClock.minute<555)modelPreOpenRefreshDate=sessionClock.date;
     // WebSocket status is owned by modelStartStream onStatus; do not overwrite it with a generic HTTP-data status.
   }catch(e){if(requestId===modelLoadRequestId&&e?.name!=="AbortError"){const cooldownMatch=String(e?.message||"").match(/for (\d+) seconds/);if(/rate limit/i.test(String(e?.message||""))&&cooldownMatch)modelRetryDelay=Math.max(modelRetryDelay,Number(cooldownMatch[1])*1000);const hasExistingCandles=modelReplayCandles.length>0&&modelReplaySymbol===state.symbol&&modelReplayTimeframe===state.tf;if(!hasExistingCandles){state.bars=[];render();}modelSetStatus((hasExistingCandles?"Refresh failed; retaining existing chart and live connection: ":"Stored database data unavailable: ")+e.message,!hasExistingCandles);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(hasExistingCandles?"LIVE FEED RETAINED":"DATABASE UNAVAILABLE");const priceStatus=model$("priceDataStatus");if(priceStatus&&!hasExistingCandles)priceStatus.textContent="DATA UNAVAILABLE";const connection=model$("connectionText");if(connection)connection.textContent=e.message;modelScheduleDataRetry();}}
   finally{if(requestId===modelLoadRequestId){modelCurrentLoadController=null;modelReplayBusy=false;if(button){button.disabled=false;button.textContent="Refresh live data";}if(top){top.disabled=false;top.querySelector(".refresh-symbol")?.classList.remove("is-refreshing");}modelRestoreScrollAnchor(scrollAnchor);tradePlanPromise.finally(()=>modelRestoreScrollAnchor(scrollAnchor));}}
@@ -262,7 +267,7 @@ async function modelLoadHistorical(){
 function modelPauseLiveForReplay(){
  if(state.replayMode!=="live")return;
  window.NiftyScopeLive?.stop();state.replayMode="replay";
- modelSetStatus("Live stream paused for candle replay. Move through prior candles without the slider jumping forward; choose Return to live when ready.");
+ modelSetStatus("Latest stored view paused for candle replay. Move through prior candles without the slider jumping forward; choose Return to latest when ready.");
  const badge=model$("replayDataStatus");if(badge)badge.textContent="REPLAY · LIVE STREAM PAUSED";
  const stream=model$("liveStreamState");if(stream)stream.textContent="PAUSED FOR REPLAY";
 }
@@ -273,7 +278,7 @@ model$("replayDate").addEventListener("change",async e=>{
  const selected=e.target.value,group=modelReplayGroups[selected];
  const isToday=selected===modelIstDate(Date.now());
  modelPauseLiveForReplay();
- // TODAY must always be refreshed from Upstox; local groups may contain stale/partial live candles.
+ // TODAY must be checked against the stored database response; browser cache is not treated as current.
  if(group?.length&&!isToday){modelShowCandles(group,"replay");return;}
  if(modelReplayBusy)return;
  const requestId=++modelLoadRequestId;modelReplayBusy=true;
@@ -283,7 +288,7 @@ model$("replayDate").addEventListener("change",async e=>{
   const data=await window.NiftyScopePrivate.getHistoricalMarket(state.symbol,state.tf,selected,{forceRefresh:true});
   if(requestId!==modelLoadRequestId)return;
   const requested=(data.candles||[]).filter(c=>modelIstDate(c.timestamp||Date.parse(c.time))===selected);
-  if(!requested.length)throw new Error("Upstox returned no candles dated "+selected+" for "+state.symbol+" · "+state.tf+". The selected date remains available; check the Upstox response and instrument availability.");
+  if(!requested.length)throw new Error("Database returned no candles dated "+selected+" for "+state.symbol+" · "+state.tf+". The selected date remains available; check the D1/R2 archive and instrument mapping.");
   modelShowCandles(requested,"historical");
   modelSetStatus("Loaded "+selected+" · "+requested.length+" candles. Move the slider to inspect earlier candles without future data.");
  }catch(err){modelSetStatus("Could not load "+selected+": "+(err?.message||"historical data unavailable"),true);}

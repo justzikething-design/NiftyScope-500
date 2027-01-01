@@ -11,7 +11,7 @@ const modelDuration={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600
 const model$=id=>document.getElementById(id);
 function modelIstDate(ts){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(ts));}
 function modelIstTime(ts){return new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(ts));}
-function modelSetStatus(message,isError=false){const el=model$("replayStatus");if(el){el.textContent=message;el.style.color=isError?"var(--red)":"";}const badge=model$("replayDataStatus");if(badge)badge.textContent=isError?"DATA UNAVAILABLE":"UPSTOX · "+(state.replayMode==="historical"?"HISTORICAL":"LIVE / CACHED");}
+function modelSetStatus(message,isError=false){const el=model$("replayStatus");if(el){el.textContent=message;el.style.color=isError?"var(--red)":"";}const badge=model$("replayDataStatus");if(badge)badge.textContent=isError?"DATA UNAVAILABLE":"DATABASE · "+(state.replayMode==="historical"?"HISTORICAL":"LATEST STORED");}
 function modelMoney(v){return Number.isFinite(Number(v))?"₹"+Number(v).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}):"—";}
 function modelUpdateInspector(c){
  const put=(id,value)=>{const el=model$(id);if(el)el.textContent=value;};
@@ -73,7 +73,7 @@ function modelShowCandles(candles,mode){
   model$("replayPlay").disabled=false;
   model$("replayPrev").disabled=false;model$("replayNext").disabled=false;
   modelSetIndex(modelReplayCandles.length-1);
-  model$("replayDataStatus").textContent=mode==="historical"?"HISTORICAL UPSTOX DATA":"UPSTOX · LIVE / CACHED";
+  model$("replayDataStatus").textContent=mode==="historical"?"DATABASE · HISTORICAL":"DATABASE · LATEST STORED";
 }
 function modelStartStream(){
  if(state.replayMode!=="live"||!window.NiftyScopeLive)return;
@@ -91,7 +91,7 @@ async function modelLoadLatest(){
   if(top){top.disabled=true;top.querySelector(".refresh-symbol")?.classList.add("is-refreshing");}
   if(button){button.disabled=true;button.textContent="Loading data…";}
   modelSetStatus("Loading the latest available "+state.symbol+" · "+state.tf+" candles…");
-  const connection=model$("connectionText");if(connection)connection.textContent="Loading latest market candles";
+  const connection=model$("connectionText");if(connection)connection.textContent="Loading stored market candles";
   try{
     const requestedSymbol=state.symbol, requestedTf=state.tf;
     const data=await window.NiftyScopePrivate.getMarket(requestedSymbol,requestedTf);
@@ -100,7 +100,7 @@ async function modelLoadLatest(){
     state.liveQuote=data.quote||null;
     modelShowCandles(data.candles,"live");
     modelStartStream();
-    const source=data.dataQuality|| (data.cached?"CACHED DATA":"UPSTOX DATA");
+    const source=data.dataQuality||data.source||"DATABASE DATA";
     modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · latest candle "+new Date(data.latestCandleTime||data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST.");
     const connection=model$("connectionText");if(connection)connection.textContent=source+" · "+data.candles.length+" candles loaded";
     const priceStatus=model$("priceDataStatus");if(priceStatus)priceStatus.textContent=source;

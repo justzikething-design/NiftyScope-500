@@ -132,17 +132,14 @@
     return body;
   }
   async function getScannerQuotes(stocks){
-    const list=(stocks||[]).filter(x=>x?.instrumentKey);
-    if(!list.length)throw new Error("No verified instruments were supplied for live quote screening.");
-    if(list.length>500)throw new Error("Scanner quote batch exceeds the 500-instrument Upstox limit.");
-    const keys=list.map(x=>x.instrumentKey),url="/api/upstox/quote?instrument_key="+encodeURIComponent(keys.join(","));
-    const body=await requestJson(url,{cacheTtl:0}),rows=body?.data||{},out={};
-    for(const item of list){
-      const raw=rows[item.instrumentKey]||rows[item.instrumentKey.replace("|",":")];
-      if(!raw||!Number.isFinite(Number(raw.last_price))||Number(raw.last_price)<=0)continue;
-      const quote=normalizeQuote({data:{[item.instrumentKey]:raw}},item.instrumentKey);
-      out[item.symbol]={...quote,symbol:item.symbol,instrumentKey:item.instrumentKey,turnover:(Number(raw.volume)||0)*(Number(raw.last_price)||0)};
-    }
+    const list=(stocks||[]).filter(x=>x?.symbol);
+    if(!list.length)throw new Error("No symbols were supplied for stored-quote screening.");
+    const out={};let cursor=0;
+    const worker=async()=>{while(cursor<list.length){const item=list[cursor++];try{
+      const quote=await getQuote(item.symbol);
+      if(Number.isFinite(quote.lastPrice)&&quote.lastPrice>0)out[item.symbol]={...quote,symbol:item.symbol,instrumentKey:item.instrumentKey||"",turnover:(Number(quote.volume)||0)*quote.lastPrice};
+    }catch{} }};
+    await Promise.all(Array.from({length:Math.min(4,list.length)},worker));
     return out;
   }
   async function getQuoteByKey(instrumentKey) {
@@ -151,13 +148,21 @@
   }
   async function getQuote(symbol) {
     const normalized=String(symbol||"").trim().toUpperCase();
-    if(!marketSession()){
-      const cached=readMarketCache(normalized,"1m") || readMarketCache(normalized,"1h") || readMarketCache(normalized,"1D");
-      if(cached?.quote) return {...cached.quote,symbol:normalized,source:"Local cache",cached:true};
-      throw new Error("Market is closed. No Upstox request was made, and no previously cached quote exists on this device.");
+    if(!normalized)throw new Error("Enter a stock symbol.");
+    let lastError=null;
+    for(const timeframe of ["1m","5m","15m","1h","1D"]){
+      try{
+        const market=await getMarket(normalized,timeframe);
+        const last=market.candles?.at(-1);
+        if(!last)continue;
+        return {...(market.quote||{}),lastPrice:Number(market.quote?.lastPrice??last.close),
+          previousClose:market.quote?.previousClose??market.candles.at(-2)?.close??null,
+          open:last.open,high:last.high,low:last.low,volume:last.volume,timestamp:last.time,
+          symbol:normalized,source:market.source||market.dataQuality||"Cloudflare D1/R2",
+          cached:false,stale:!marketSession()};
+      }catch(error){lastError=error;}
     }
-    const instrument = await getInstrument(normalized);
-    return { ...await getQuoteByKey(instrument.instrument_key), instrumentKey:instrument.instrument_key, symbol:instrument.trading_symbol, source:"Upstox" };
+    throw new Error("No stored D1/R2 quote or candle data is available for "+normalized+". "+(lastError?.message||""));
   }
   async function getMarket(symbol, timeframe, options={}) {
     const normalized=String(symbol||"").trim().toUpperCase();

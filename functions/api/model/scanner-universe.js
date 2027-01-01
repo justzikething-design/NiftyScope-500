@@ -1,34 +1,21 @@
-const HEADERS={"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=900, stale-while-revalidate=3600"};
+const HEADERS={"content-type":"application/json; charset=utf-8","cache-control":"private, max-age=60"};
 function reply(data,status=200){return new Response(JSON.stringify(data),{status,headers:HEADERS});}
-const CACHE_KEY="https://niftyscope-500.pages.dev/api/model/scanner-universe";
-export async function onRequestGet({request,env}){
- const cache=typeof caches!=="undefined"?caches.default:null;
- const key=new Request(new URL("/api/model/scanner-universe",request.url).toString());
- if(cache){const hit=await cache.match(key);if(hit)return hit;}
+export async function onRequestGet({env}){
  try{
-  // The verified instrument_key mapping is already maintained in market_instruments
-  // by the scheduled bootstrap. Do not download Upstox's public instrument-master CDN
-  // at request time: that asset can return HTTP 403 from Pages Functions.
-  const base=String(env.SUPABASE_URL||"https://iqsmovlrlolrdtqbgieu.supabase.co").replace(/\/$/,"");
-  const secret=env.SUPABASE_SERVICE_ROLE_KEY;
-  if(!secret)throw new Error("SUPABASE_SERVICE_ROLE_KEY is not configured on Cloudflare Pages.");
-  const url=new URL(base+"/rest/v1/market_instruments");
-  url.searchParams.set("select","symbol,display_name,isin,instrument_key,universe");
-  url.searchParams.set("exchange","eq.NSE");
-  url.searchParams.set("segment","eq.NSE_EQ");
-  url.searchParams.set("is_active","eq.true");
-  url.searchParams.set("universe","eq.NIFTY500");
-  url.searchParams.set("order","symbol.asc");
-  const response=await fetch(url,{headers:{apikey:secret,Authorization:"Bearer "+secret,Accept:"application/json"}});
-  if(!response.ok)throw new Error("Supabase instrument directory returned HTTP "+response.status+": "+(await response.text()).slice(0,350));
-  const rows=await response.json();
-  const unique=[...new Map((Array.isArray(rows)?rows:[]).filter(x=>x.symbol&&x.instrument_key).map(x=>[String(x.symbol).toUpperCase(),{
-   symbol:String(x.symbol).toUpperCase(),name:x.display_name||x.symbol,isin:x.isin||"",
-   instrumentKey:x.instrument_key
+  if(!env.NIFTYSCOPE_DB)throw new Error("Cloudflare D1 binding NIFTYSCOPE_DB is missing.");
+  const schema=await env.NIFTYSCOPE_DB.prepare("PRAGMA table_info(market_instruments)").all();
+  const columns=new Set((schema.results||[]).map(x=>String(x.name||"")));
+  for(const required of ["symbol","instrument_key","universe","is_active"])if(!columns.has(required))throw new Error("D1 market_instruments is missing required column: "+required);
+  const nameColumn=columns.has("name")?"name":columns.has("display_name")?"display_name":"symbol";
+  const isinExpr=columns.has("isin")?"isin":"''";
+  const result=await env.NIFTYSCOPE_DB.prepare(
+   "SELECT symbol, "+nameColumn+" AS name, "+isinExpr+" AS isin, instrument_key FROM market_instruments WHERE is_active = 1 AND universe = 'NIFTY500' AND instrument_key IS NOT NULL AND instrument_key <> '' ORDER BY symbol ASC LIMIT 501"
+  ).all();
+  const unique=[...new Map((result.results||[]).filter(x=>x.symbol&&x.instrument_key).map(x=>[String(x.symbol).toUpperCase(),{
+   symbol:String(x.symbol).toUpperCase(),name:x.name||x.symbol,isin:x.isin||"",instrumentKey:x.instrument_key
   }])).values()].sort((a,b)=>a.symbol.localeCompare(b.symbol));
-  if(unique.length!==500)throw new Error("Supabase contains "+unique.length+" verified active NIFTY500 EQ mappings; expected exactly 500. Scanner will not silently scan an incomplete universe.");
-  const result=reply({source:"Supabase verified NIFTY500 instrument directory (seeded from NSE constituents and Upstox master)",updatedAt:new Date().toISOString(),count:unique.length,stocks:unique});
-  if(cache)await cache.put(key,result.clone());
-  return result;
+  if(unique.length!==500)throw new Error("D1 contains "+unique.length+" verified active NIFTY500 instrument mappings; expected exactly 500. Scanner will not scan an incomplete universe.");
+  if(unique.some(x=>!/^NSE_EQ\\|[A-Za-z0-9 ._-]{1,80}$/.test(x.instrumentKey)))throw new Error("D1 NIFTY500 directory contains an invalid NSE_EQ instrument key.");
+  return reply({source:"Cloudflare D1 verified NIFTY500 instrument directory",updatedAt:new Date().toISOString(),count:unique.length,stocks:unique});
  }catch(e){const detail=String(e?.message||e);return reply({error:"Unable to build the verified Nifty 500 scanner universe: "+detail,detail},502);}
 }

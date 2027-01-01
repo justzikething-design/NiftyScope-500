@@ -182,7 +182,7 @@ async function getAlignmentBars(symbol,tf,asOf,selectedBars=null,forceLive=false
  const bucket=historical?date:alignmentBucketKey(tf,asOf);
  const cached=alignmentDataCache.get(cacheKey);
  if(cached?.bucket===bucket)return alignmentCompletedBars(cached.bars,tf,asOf,!historical);
- // Reuse a recently verified local market snapshot before spending another Upstox request.
+ // Reuse a recently verified local market snapshot before requesting stored D1/R2 candles.
  if(!historical&&typeof window.NiftyScopePrivate.getCachedMarket==="function"){
   const local=window.NiftyScopePrivate.getCachedMarket(symbol,tf);
   const fetchedAt=Date.parse(local?.fetchedAt||"");
@@ -278,9 +278,9 @@ async function suggestions(q){const query=String(q||"").trim(),seq=++modelStockS
 window.addEventListener("resize",positionModelSuggestions);window.addEventListener("scroll",positionModelSuggestions,true);window.visualViewport?.addEventListener("resize",positionModelSuggestions);window.visualViewport?.addEventListener("scroll",positionModelSuggestions);$("symbolInput").addEventListener("input",e=>suggestions(e.target.value));$("symbolInput").addEventListener("focus",e=>suggestions(e.target.value));$("symbolSuggestions").addEventListener("click",e=>{let b=e.target.closest("[data-symbol]");if(b)choose(b.dataset.symbol)});$("symbolDrop").onclick=()=>suggestions($("symbolInput").value);$("timeframes").addEventListener("click",e=>{let b=e.target.closest("[data-tf]");if(!b)return;state.tf=b.dataset.tf;saveOriginalPreferences();document.querySelectorAll("[data-tf]").forEach(x=>x.classList.toggle("selected",x===b));if(typeof modelLoadLatest==="function")modelLoadLatest();restoreOpportunitySnapshot("5m+15m+30m+1h+4h",scannerMode())});document.querySelectorAll(".filter").forEach(b=>b.onclick=()=>{state.filter=b.dataset.filter;document.querySelectorAll(".filter").forEach(x=>x.classList.toggle("active",x===b));render()});$("refreshBtn").onclick=()=>{state.bars=[];render()};window.addEventListener("resize",()=>{const x=calc();if(x)drawChart(x);});$("symbolInput").addEventListener("change",e=>{const sym=e.target.value.trim().toUpperCase();if(sym){state.symbol=sym;saveOriginalPreferences();}});$("symbolInput").addEventListener("keydown",e=>{if(e.key==="Enter"){const sym=e.target.value.trim().toUpperCase();if(sym){state.symbol=sym;saveOriginalPreferences();}}});document.querySelectorAll("[data-tf]").forEach(b=>b.classList.toggle("selected",b.dataset.tf===state.tf));$("symbolInput").value=state.symbol;saveOriginalPreferences();state.bars=[];render();
 
 
-async function loadModelStockDirectory(){try{const index=await window.NiftyScopePrivate.getUniverse();STOCKS=index.stocks.map(x=>[x.symbol,x.name||x.symbol,true]);const el=$("universeStatus");if(el)el.textContent=index.stocks.length+" official Nifty 500 constituents · type any other NSE stock to search Upstox";}catch(e){const el=$("universeStatus");if(el)el.textContent="Nifty 500 list unavailable: "+e.message;}}
+async function loadModelStockDirectory(){try{const index=await window.NiftyScopePrivate.getUniverse();STOCKS=index.stocks.map(x=>[x.symbol,x.name||x.symbol,true]);const el=$("universeStatus");if(el)el.textContent=index.stocks.length+" active D1-mapped NSE instruments · search the stored stock directory";}catch(e){const el=$("universeStatus");if(el)el.textContent="Nifty 500 list unavailable: "+e.message;}}
 loadModelStockDirectory();
-// Interface 03 uses isolated Upstox live and historical data via replay.js; calculations are kept within Model Lab.
+// Model Lab reads stored D1/R2 candles through its isolated replay workspace.
 
 
 
@@ -317,7 +317,7 @@ function scannerTrendDirection(evaluations,frames){
  if(states.length&&states.every(x=>x==="SELL"))return {direction:"BEARISH",count:states.length,confidence:frames.reduce((sum,tf)=>sum+(100-evaluations[tf].score),0)/frames.length};
  return {direction:"MIXED",count:0,confidence:0};
 }
-// Scanner universe: match the official NSE Nifty 500 to Upstox instruments, qualify by live LTP <= ₹1,000,
+// Scanner universe: match the verified D1 Nifty 500 directory, qualify using the latest stored price <= ₹1,000,
 // then pre-screen 100 eligible stocks on 1H. Deep evaluation is deliberately limited to the 15 strongest 1H
 // directional candidates; this is shown in the scan diagnostics and does not relax any setup condition.
 async function scannerPrefilterSymbol(symbol,asOf,quote){
@@ -372,11 +372,11 @@ async function scanModelOpportunities(){
  if(!market?.getScannerUniverse||!market?.getScannerQuotes){if(status)status.textContent="Scanner stopped: verified Nifty 500 quote module is unavailable.";return;}
  if(typeof market.isMarketOpen==="function"&&!market.isMarketOpen()){
   restoreOpportunitySnapshot(scanTf,mode);
-  if(status)status.textContent="Market closed · no Upstox requests made. Showing the last saved scan; run a fresh scan during NSE market hours.";return;
+  if(status)status.textContent="Market session closed · using stored D1/R2 data. No live exchange feed is connected.";return;
  }
  if(btn){btn.disabled=true;btn.textContent="Scanning…";}
  if(rows)rows.innerHTML='<tr><td colspan="5">Loading verified NSE Nifty 500 universe and checking live prices…</td></tr>';
- if(status)status.textContent="Stage 0/3 · matching official Nifty 500 stocks with Upstox instruments…";
+ if(status)status.textContent="Stage 0/3 · loading the verified D1 Nifty 500 instrument directory…";
  const failures=[],prefiltered=[];let completed=0,rateLimited=false,quoteEligible=0,oneHourDirectional=0,oneHourNonDirectional=0;
  const rejectionCounts={HTF_MIXED:0,DIRECTION_NOT_ALLOWED:0,ENTRY_NOT_RETRACED:0,FULL_ALIGNMENT_NOT_MET:0};
  try{
@@ -400,7 +400,7 @@ async function scanModelOpportunities(){
     if(item&&Number(item.price)>0&&Number(item.price)<=SCANNER_PRICE_CEILING)prefiltered.push({...item,turnover:(Number(stock.quote.volume)||0)*(Number(stock.quote.lastPrice)||0)});
     else if(!item)oneHourNonDirectional++;
    }catch(e){const message=e?.message||"1H data unavailable";failures.push(stock.symbol+": "+message);if(/429|rate limit/i.test(message))rateLimited=true;}
-   finally{completed++;if(runId===scannerRunSequence&&status)status.textContent="Stage 1/3 · "+completed+"/"+candidates.length+" eligible stocks checked · "+prefiltered.length+" directional 1H candidates"+(rateLimited?" · Upstox rate limit; stopping safely":"");}
+   finally{completed++;if(runId===scannerRunSequence&&status)status.textContent="Stage 1/3 · "+completed+"/"+candidates.length+" eligible stocks checked · "+prefiltered.length+" directional 1H candidates"+(rateLimited?" · stored market-data API rate limit; stopping safely":"");}
   };
   for(let i=0;i<candidates.length&&!rateLimited;i+=2)await Promise.all(candidates.slice(i,i+2).map(prefilterWorker));
   oneHourDirectional=prefiltered.length;
@@ -432,7 +432,7 @@ async function scanModelOpportunities(){
   const snapshot={savedAt,asOf:new Date(scanAsOf).toISOString(),timeframe:scanTf,mode,universeCount:stocks.length,quoteEligible,scanned:completed,oneHourDirectional,oneHourDirectionFiltered,shortlisted:shortlist.length,detailed,oneHourNonDirectional,rejectionCounts,pullbackResults:selectedPullbacks,alignmentResults:selectedAlignments,unavailable:failures.length,rateLimited,priceCeiling:SCANNER_PRICE_CEILING};
   try{localStorage.setItem(scannerCacheKey(scanTf,mode),JSON.stringify(snapshot));}catch{}
   if(runId===scannerRunSequence&&scannerMode()===mode){
-   const finalStatus="Scan "+(rateLimited?"partially complete · Upstox rate limit; stopped safely":"complete")+" · Nifty 500: "+stocks.length+" · live quotes ≤₹"+SCANNER_PRICE_CEILING+": "+quoteEligible+"/"+SCANNER_TARGET+" target · 1H checked: "+completed+"/"+candidates.length+  " · directional: "+oneHourDirectional+" · mode-filtered: "+oneHourDirectionFiltered+" · 1H non-directional: "+oneHourNonDirectional+" · detailed: "+detailed+"/"+shortlist.length+" · directional not deeply checked: "+notDeeplyChecked+" · HTF mixed: "+rejectionCounts.HTF_MIXED+" · direction not allowed: "+rejectionCounts.DIRECTION_NOT_ALLOWED+" · no pullback: "+rejectionCounts.ENTRY_NOT_RETRACED+" · full alignment absent: "+rejectionCounts.FULL_ALIGNMENT_NOT_MET+" · retracements: "+selectedPullbacks.length+" · full alignment: "+selectedAlignments.length+(failures.length?" · data gaps: "+failures.length:"")+" · "+new Date(savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST";
+   const finalStatus="Scan "+(rateLimited?"partially complete · stored market-data API rate limit; stopped safely":"complete")+" · Nifty 500: "+stocks.length+" · stored prices ≤₹"+SCANNER_PRICE_CEILING+": "+quoteEligible+"/"+SCANNER_TARGET+" target · 1H checked: "+completed+"/"+candidates.length+  " · directional: "+oneHourDirectional+" · mode-filtered: "+oneHourDirectionFiltered+" · 1H non-directional: "+oneHourNonDirectional+" · detailed: "+detailed+"/"+shortlist.length+" · directional not deeply checked: "+notDeeplyChecked+" · HTF mixed: "+rejectionCounts.HTF_MIXED+" · direction not allowed: "+rejectionCounts.DIRECTION_NOT_ALLOWED+" · no pullback: "+rejectionCounts.ENTRY_NOT_RETRACED+" · full alignment absent: "+rejectionCounts.FULL_ALIGNMENT_NOT_MET+" · retracements: "+selectedPullbacks.length+" · full alignment: "+selectedAlignments.length+(failures.length?" · data gaps: "+failures.length:"")+" · "+new Date(savedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST";
    renderOpportunityResults([],{timeframe:scanTf,mode,savedAt,status:finalStatus,pullbackResults:selectedPullbacks,alignmentResults:selectedAlignments});
    if(!selectedPullbacks.length&&!selectedAlignments.length&&status)status.textContent=finalStatus+" · No candidate passed the unchanged strict timeframe rules"+(failures.length?" · First data issue: "+failures.slice(0,2).join(" | "):"");
   }

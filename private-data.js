@@ -108,7 +108,7 @@
     const normalized=String(symbol||"").trim().toUpperCase();
     if(!normalized)throw new Error("Enter an NSE trading symbol or company name.");
     if(instrumentCache.has(normalized))return instrumentCache.get(normalized);
-    // Resolve the instrument key directly through Upstox. The NSE constituent
+    // Resolve the instrument key from the D1-backed instrument directory. The NSE constituent
     // CSV contains names/symbols but no instrument_key, so waiting for it here
     // only delays the market-data request (especially on a cold market open).
     const rows=await searchStocks(normalized,options);

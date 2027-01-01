@@ -56,6 +56,8 @@ jobs:
           node --check private-data.js
           node --check live-stream.js
           node --check market-live-fallback.js
+          node --check tests/market-live-fallback.test.cjs
+          timeout 30s node tests/market-live-fallback.test.cjs
           node --check functions/api/stocks.js
           node --check functions/api/upstox/authorize.js
           node --check functions/api/upstox/quote.js

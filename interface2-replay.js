@@ -1,4 +1,4 @@
-// Model Lab: live Upstox refresh plus explicit historical date/time replay.
+// Model Lab: database-only latest stored data plus explicit historical date/time replay.
 // This module owns its replay state; it does not modify Interface 01 or 02 calculations.
 let modelReplayCandles=[];
 let modelReplayGroups={};
@@ -103,7 +103,7 @@ async function modelLoadLatest(){
     modelSetStatus(source+" · "+data.symbol+" · "+state.tf+" · latest candle "+new Date(data.latestCandleTime||data.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST.");
     const connection=model$("connectionText");if(connection)connection.textContent=source+" · "+data.candles.length+" candles loaded";
     const priceStatus=model$("priceDataStatus");if(priceStatus)priceStatus.textContent=source;
-    const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(data.cached?"CACHED DATA":"UPSTOX CONNECTED");
+    const status=model$("marketStatus");if(status)status.innerHTML="<i></i> "+(data.cached?"CACHED DATA":"DATABASE DATA");
   }catch(e){if(requestId===modelLoadRequestId){state.bars=[];render();modelSetStatus("Live data unavailable: "+e.message,true);const status=model$("marketStatus");if(status)status.innerHTML="<i></i> UPSTOX UNAVAILABLE";const priceStatus=model$("priceDataStatus");if(priceStatus)priceStatus.textContent="DATA UNAVAILABLE";const connection=model$("connectionText");if(connection)connection.textContent=e.message;}}
   finally{if(requestId===modelLoadRequestId){modelReplayBusy=false;if(button){button.disabled=false;button.textContent="Refresh live data";}if(top){top.disabled=false;top.querySelector(".refresh-symbol")?.classList.remove("is-refreshing");}}}
 }
